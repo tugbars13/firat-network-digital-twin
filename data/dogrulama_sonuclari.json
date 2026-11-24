@@ -101,14 +101,9 @@
    "ayrinti": "birincil 5888 + yedek 7629 = 13517; + dağıtım–çekirdek 5370 + veri merkezi 0 = 18887 m; K9 olup uzunluğu boş: yok; K9 dışı uzunluk: yok"
   },
   {
-   "test": "T21 Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü VLAN modeliyle eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor",
+   "test": "T21 Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü öğrenci/personel+kablolu ayrımıyla eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor",
    "sonuc": "BAŞARILI",
    "ayrinti": "hata: yok; dağıtım arızasında aşım: yok; kampüs beklenen yükü 45.78 Gbps"
-  },
-  {
-   "test": "T22 Adresleme modeli tutarlı (34 /31 omurga hattı, çakışma yok, VIP çakışması yok, VLAN boyutları yeterli)",
-   "sonuc": "BAŞARILI",
-   "ayrinti": "109 VLAN, 34 /31, 32 OSPF yönlendiricisi; hata: yok"
   },
   {
    "test": "T23 Senaryo B envanteri A ile aynı (yalnızca CS02'nin binası ve ilgili uzunluklar değişir)",

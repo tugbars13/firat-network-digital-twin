@@ -1,5 +1,8 @@
 """Kampüs Ağı Dijital İkizi — UML 2.x Use Case diyagramını çizer.
-Çıktı: use-case.png ve use-case.svg (docs/diagrams/ altına kopyalanır)."""
+Çıktı: docs/diagrams/use-case.png ve use-case.svg
+Çalıştırma: python3 docs/araclar/use_case_ciz.py"""
+from pathlib import Path
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -80,5 +83,6 @@ ax.plot([UCX + UCW / 2, YON_X - 26], [sim_y, sim_y], color=INK, lw=1.0, zorder=2
 
 ax.set_ylim(sys_bot + 30, 0)
 fig.set_size_inches(W / 100, (sys_bot + 30) / 100)
-fig.savefig("use-case.png", dpi=150, facecolor="white")
-fig.savefig("use-case.svg", facecolor="white")
+OUT = Path(__file__).resolve().parents[2] / "docs" / "diagrams"  # docs/araclar/ -> depo kökü
+fig.savefig(OUT / "use-case.png", dpi=150, facecolor="white")
+fig.savefig(OUT / "use-case.svg", facecolor="white")

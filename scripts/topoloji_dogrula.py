@@ -2,7 +2,6 @@
 
 Girdi : data/topoloji.csv, data/devices.csv, data/links.csv
         data/senaryo_b/devices.csv, data/senaryo_b/links.csv (fiziksel yedeklilik alternatifi)
-        data/vlans.csv, data/p2p_links.csv, data/routers.csv (Batfish–FRR adresleme modeli)
 Çıktı : docs/dogrulama_raporu.md, data/dogrulama_sonuclari.json
 Çıkış kodu: herhangi bir yapısal test BAŞARISIZ ise 1, aksi hâlde 0.
 
@@ -32,7 +31,7 @@ MBPS_PER_WIRELESS_DEVICE = 2 # tasarım parametresi: eşzamanlı kablosuz cihaz 
 MBPS_PER_WIRED_ENDPOINT = 5  # tasarım parametresi: kablolu uç başına ortalama trafik
 UPLINK_GBPS = 10             # K8: bina -> dağıtım
 DIST_CORE_GBPS = 40          # K8: dağıtım -> çekirdek
-STUDENT_SHARE = 0.85         # adresleme_uret.py ile aynı: eşzamanlı kablosuz cihazların öğrenci payı
+STUDENT_SHARE = 0.85         # tasarım varsayımı: eşzamanlı kablosuz cihazların öğrenci payı (aktif-aktif bölüşüm)
 EXPECTED_RING = 108          # birinci denetimde sayılan bina içi halka bağlantısı (değiştirilmedi)
 OLD_FIBER_M = 13517          # birinci denetim öncesi raporlanan toplam (yalnız bina hatları)
 
@@ -521,7 +520,7 @@ def capacity_ext(ctx):
 
 
 # ---------------------------------------------------------------------------
-# 5) Yeni testler (T16–T23)
+# 5) Yeni testler (T16–T23; T22 kaldırıldı)
 # ---------------------------------------------------------------------------
 def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     T = []
@@ -625,64 +624,32 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
             err.append(f"{x['bina']}: yedeksiz binada AA oranı farklı")
         if x["kullanim_aktif_pasif"] > 100:
             err.append(f"{x['bina']} AP > %100")
-    # Aktif-aktif bölüşüm, adresleme modelindeki VLAN ihtiyaçlarından bağımsız olarak yeniden hesaplanır:
-    # hat 1 = VLAN 100 (öğrenci kablosuz), hat 2 = VLAN 110 (personel kablosuz) + VLAN 200 (kablolu)
-    need = defaultdict(dict)
-    for v in csv.DictReader(open(ROOT / "data" / "vlans.csv", encoding="utf-8")):
-        need[v["building_id"]][int(v["vlan_id"])] = int(v["need_hosts"])
+    # Aktif-aktif bölüşüm, capacity_ext'ten bağımsız olarak doğrudan topoloji.csv'den yeniden hesaplanır:
+    # hat 1 = öğrenci kablosuz trafiği, hat 2 = personel kablosuz + kablolu trafik.
+    # (Önceden bu karşılaştırma data/vlans.csv üzerinden yapılıyordu; adresleme modeli kapsam dışı kalınca
+    # aynı formül topoloji.csv'ye taşındı. Mutasyon M12 bu kontrolle yakalanır.)
+    bina_sat = {r["kod"]: r for r in ctx.bld}
     for x in CAP["binalar"]:
         if not x["yedek_hat"]:
             continue
-        n = need.get(x["bina"], {})
-        h1 = n.get(100, 0) * MBPS_PER_WIRELESS_DEVICE / 1000
-        h2 = (n.get(110, 0) * MBPS_PER_WIRELESS_DEVICE + n.get(200, 0) * MBPS_PER_WIRED_ENDPOINT) / 1000
+        r = bina_sat[x["bina"]]
+        kablosuz, kablolu = int(r["cihaz"]), int(r["kablolu"])
+        ogrenci = math.ceil(kablosuz * STUDENT_SHARE)
+        h1 = ogrenci * MBPS_PER_WIRELESS_DEVICE / 1000
+        h2 = ((kablosuz - ogrenci) * MBPS_PER_WIRELESS_DEVICE + kablolu * MBPS_PER_WIRED_ENDPOINT) / 1000
         if abs(h1 - x["aa_hat1_gbps"]) > 0.011 or abs(h2 - x["aa_hat2_gbps"]) > 0.011:
-            err.append(f"{x['bina']} AA bölüşümü VLAN modeliyle uyuşmuyor")
+            err.append(f"{x['bina']} AA bölüşümü beklenen öğrenci/personel+kablolu ayrımıyla uyuşmuyor")
+        if x["aa_hat2_gbps"] <= 0:
+            err.append(f"{x['bina']} aktif-aktifte hat 2 yük taşımıyor")
     tot_ap = round(sum(d["ap_gbps"] for d in CAP["dagitim"]), 1)
     tot_aa = round(sum(d["aa_gbps"] for d in CAP["dagitim"]), 1)
     if tot_ap != tot_aa or abs(tot_ap - CAP["kampus_toplam_gbps"]) > 0.1:
         err.append("dağıtım yük toplamı tutarsız")
     over = [f"{s['arizali']}→{s['kalan']}" for s in CAP["dagitim_arizasi"] if s["kullanim_tek_hat"] > 100]
-    add("T21 Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü VLAN modeliyle eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor",
+    add("T21 Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü öğrenci/personel+kablolu ayrımıyla eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor",
         not err and not over, f"hata: {err or 'yok'}; dağıtım arızasında aşım: {over or 'yok'}; kampüs beklenen yükü {CAP['kampus_toplam_gbps']} Gbps")
 
-    # T22 Adresleme (Batfish–FRR hazırlığı)
-    vl = list(csv.DictReader(open(ROOT / "data" / "vlans.csv", encoding="utf-8")))
-    p2p = list(csv.DictReader(open(ROOT / "data" / "p2p_links.csv", encoding="utf-8")))
-    rt = list(csv.DictReader(open(ROOT / "data" / "routers.csv", encoding="utf-8")))
-    e = []
-    backbone = {l["link_id"] for l in links if l["link_type"] in ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT")}
-    if {p["link_id"] for p in p2p} != backbone:
-        e.append("p2p ≠ omurga bağlantıları")
-    rids = {r["device_id"] for r in rt}
-    for p in p2p:
-        if not p["subnet"].endswith("/31") or p["a_device"] not in rids or p["b_device"] not in rids:
-            e.append(f"{p['link_id']} /31 ya da uç hatası")
-    nets = [ipaddress.ip_network(v["subnet"]) for v in vl] + [ipaddress.ip_network(p["subnet"]) for p in p2p] \
-         + [ipaddress.ip_network(r["loopback_ip"]) for r in rt]
-    ov = [(str(a), str(b)) for a, b in itertools.combinations(nets, 2) if a.overlaps(b)]
-    if ov:
-        e.append(f"çakışan alt ağ: {ov[:3]}")
-    if len({r["loopback_ip"] for r in rt}) != len(rt):
-        e.append("loopback tekrarı")
-    small = [f"{v['building_id']}/{v['vlan_id']}" for v in vl if int(v["need_hosts"]) > int(v["capacity_hosts"])]
-    if small:
-        e.append(f"yetersiz VLAN: {small}")
-    mgmt = {d["management_ip"] for d in devs}
-    clash = [f"{v['building_id']}/{v['vlan_id']}" for v in vl if v["gateway_vip"] and v["gateway_vip"] in mgmt]
-    if clash:
-        e.append(f"VIP bir cihazın yönetim adresiyle çakışıyor: {clash}")
-    vset = defaultdict(set)
-    for v in vl:
-        vset[v["building_id"]].add(int(v["vlan_id"]))
-    miss = [b for b in vset if not {10, 11, 100, 110, 200} <= vset[b] or ((900 in vset[b]) != (b in back))]
-    if miss:
-        e.append(f"VLAN kümesi eksik/fazla: {miss}")
-    exp_r = 2 + 3 + len([r for r in ctx.bld if r["kod"] != "BIDB"]) + len(back)
-    if len(rt) != exp_r:
-        e.append(f"yönlendirici sayısı {len(rt)} ≠ {exp_r}")
-    add("T22 Adresleme modeli tutarlı (34 /31 omurga hattı, çakışma yok, VIP çakışması yok, VLAN boyutları yeterli)",
-        not e, f"{len(vl)} VLAN, {len(p2p)} /31, {len(rt)} OSPF yönlendiricisi; hata: {e or 'yok'}")
+    # T22 (adresleme modeli: VLAN, /31, OSPF) kaldırıldı: Batfish–FRR kapsam dışı. Numara boş bırakıldı.
 
     # T23 Senaryo B yalnızca CS02 konumu ve uzunluklarda farklı
     ida = {d["device_id"]: d["device_type"] for d in devs}
@@ -715,7 +682,7 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
     w(f"**Sonuç:** {len(T) - fails}/{len(T)} yapısal test başarılı. Tek hata noktası: {len(SP)}. "
       f"Başarısız test {'yok' if not fails else 'VAR – aşağıdaki tabloya bakınız'}.\n")
     w("Yeniden üretmek için: `python3 scripts/topoloji_uret.py && python3 scripts/ag_modeli_uret.py && "
-      "python3 scripts/adresleme_uret.py && python3 scripts/topoloji_dogrula.py`\n")
+      "python3 scripts/topoloji_dogrula.py`\n")
 
     w("## 1. Envanter\n")
     w("| Cihaz türü | Adet |\n|---|---:|")
@@ -728,7 +695,8 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
     w(f"| **Toplam** | **{sum(ltypes.values())}** |\n")
 
     w("## 2. Yapısal testler\n")
-    w("T1–T15 birinci denetimden korunmuştur; T16–T23 ikinci denetimde eklenmiştir.\n")
+    w("T1–T15 birinci denetimden korunmuştur; T16–T23 ikinci denetimde eklenmiştir. "
+      "T22 (adresleme modeli) Batfish–FRR kapsam dışı kalınca kaldırılmıştır.\n")
     w("| # | Test | Sonuç | Ayrıntı |\n|---|---|---|---|")
     for i, t in enumerate(T, 1):
         name = t["test"] if t["test"].startswith("T") and t["test"][1].isdigit() else f"T{i} {t['test']}"

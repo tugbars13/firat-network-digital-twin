@@ -70,10 +70,7 @@ MUTATIONS = [
      [("data/links.csv", setf(lambda r: r["link_id"] == "L0024", fiber_length_m=""))]),
     ("Aktif-aktif bölüşümü bozuldu (öğrenci payı yerine tüm yük hat 1'e)", ["T21"],
      [("scripts/topoloji_dogrula.py", None)]),
-    ("İki VLAN'a aynı alt ağ verildi", ["T22"],
-     [("data/vlans.csv", setf(lambda r: r["building_id"] == "ILH" and r["vlan_id"] == "110", subnet="172.16.48.0/21"))]),
-    ("VRRP VIP bir switch'in yönetim adresine eşit", ["T22"],
-     [("data/vlans.csv", setf(lambda r: r["building_id"] == "MUH" and r["vlan_id"] == "10", gateway_vip="10.1.3.1"))]),
+    # Eski M13–M14 (VLAN alt ağ çakışması, VRRP VIP çakışması; hedef T22) kaldırıldı: adresleme modeli kapsam dışı.
     ("Senaryo B'de fazladan cihaz", ["T23"],
      [("data/senaryo_b/devices.csv", lambda rows: rows + [dict(rows[-1], device_id="FAZLA-AP")])]),
 ]

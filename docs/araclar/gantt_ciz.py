@@ -13,16 +13,15 @@ import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # docs/araclar/ -> depo kökü
 OUT = ROOT / "docs" / "diagrams"
 
 # --- İçerik (değiştirmeden önceki Gantt ile birebir aynı) -------------------------
 TITLE = "Kampüs Ağı Dijital İkizi — Zaman Planı (21 Eylül - 31 Aralık 2026)"
 START, END = date(2026, 9, 21), date(2026, 12, 31)
-TODAY = date(2026, 11, 10)
+TODAY = date(2026, 11, 12)
 D = date
 TASKS = [  # (bölüm, ad, başlangıç, bitiş, durum)  durum: done / active / plan / other / milestone
-    ("Hazırlık", "TEKNOFEST katılımı (proje dışı)", D(2026, 9, 28), D(2026, 10, 4), "other"),
     ("Hazırlık", "Proje araştırması", D(2026, 10, 5), D(2026, 10, 18), "done"),
     ("Hazırlık", "Kaynak taraması", D(2026, 10, 5), D(2026, 12, 13), "active"),
     ("Analiz ve modelleme", "Kapsam ve kullanım durumları", D(2026, 10, 19), D(2026, 10, 31), "done"),

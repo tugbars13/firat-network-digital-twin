@@ -4,9 +4,9 @@
 > Bütün veriler **sentetiktir**. Fırat Üniversitesi'nin gerçek ağ altyapısına ait hiçbir veri kullanılmamıştır;
 > bina konumları dışında kalan her değer `docs/topoloji.md` ve `docs/ag_modeli.md` içindeki kurallardan üretilmiştir.
 
-**Sonuç:** 23/23 yapısal test başarılı. Tek hata noktası: 25. Başarısız test yok.
+**Sonuç:** 22/22 yapısal test başarılı. Tek hata noktası: 25. Başarısız test yok.
 
-Yeniden üretmek için: `python3 scripts/topoloji_uret.py && python3 scripts/ag_modeli_uret.py && python3 scripts/adresleme_uret.py && python3 scripts/topoloji_dogrula.py`
+Yeniden üretmek için: `python3 scripts/topoloji_uret.py && python3 scripts/ag_modeli_uret.py && python3 scripts/topoloji_dogrula.py`
 
 ## 1. Envanter
 
@@ -31,7 +31,7 @@ Yeniden üretmek için: `python3 scripts/topoloji_uret.py && python3 scripts/ag_
 
 ## 2. Yapısal testler
 
-T1–T15 birinci denetimden korunmuştur; T16–T23 ikinci denetimde eklenmiştir.
+T1–T15 birinci denetimden korunmuştur; T16–T23 ikinci denetimde eklenmiştir. T22 (adresleme modeli) Batfish–FRR kapsam dışı kalınca kaldırılmıştır.
 
 | # | Test | Sonuç | Ayrıntı |
 |---|---|---|---|
@@ -55,8 +55,7 @@ T1–T15 birinci denetimden korunmuştur; T16–T23 ikinci denetimde eklenmişti
 | T18 | Yedeklilik sınıflandırması (8 yedek hatlı bina = hat+dağıtım yedekli; 9 dayanıklı = 8 + BIDB) | ✅ BAŞARILI | kural (K7): ['EGT', 'IIBF', 'KUT', 'MUH', 'REK', 'TEK', 'TIP', 'YEM']; YEDEK hattı olan: ['EGT', 'IIBF', 'KUT', 'MUH', 'REK', 'TEK', 'TIP', 'YEM']; testle yedekli: ['EGT', 'IIBF', 'KUT', 'MUH', 'REK', 'TEK', 'TIP', 'YEM']; tek arızaya dayanıklı: ['BIDB', 'EGT', 'IIBF', 'KUT', 'MUH', 'REK', 'TEK', 'TIP', 'YEM'] |
 | T19 | Fiziksel ortak arıza (SRLG tanımlı; A'da BIDB kaybı 20 binanın tamamını düşürür; A'da DS–BIDB güzergâh kesintisi dağıtımı çekirdekten koparır ve yalnız bina transiti kalır; B'de tek bina/güzergâh kaybı başka binayı düşürmez ve transite gerek kalmaz) | ✅ BAŞARILI | SRLG'siz bağlantı: 0; A/BIDB kaybı: 20 bina çevrimdışı; A/DS–BIDB kesintisinde bina transiti: MUH-DS01 → MUH (%120.4); TEK-DS01 → EGT, IIBF, TEK, KUT, YEM (%42.1); REK-DS01 → REK, TIP (%63.5); B'de başka bina düşmüyor: True; B'de transit gerekmiyor: True |
 | T20 | Fiber uzunluğu bileşenleri toplamla tutarlı (13.517 + dağıtım–çekirdek = toplam; uzunluk yalnız K9 hatlarında) | ✅ BAŞARILI | birincil 5888 + yedek 7629 = 13517; + dağıtım–çekirdek 5370 + veri merkezi 0 = 18887 m; K9 olup uzunluğu boş: yok; K9 dışı uzunluk: yok |
-| T21 | Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü VLAN modeliyle eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor | ✅ BAŞARILI | hata: yok; dağıtım arızasında aşım: yok; kampüs beklenen yükü 45.78 Gbps |
-| T22 | Adresleme modeli tutarlı (34 /31 omurga hattı, çakışma yok, VIP çakışması yok, VLAN boyutları yeterli) | ✅ BAŞARILI | 109 VLAN, 34 /31, 32 OSPF yönlendiricisi; hata: yok |
+| T21 | Aktif-pasif ve aktif-aktif kapasite hesapları tutarlı (AA bölüşümü öğrenci/personel+kablolu ayrımıyla eşleşiyor); N-1 durumunda hiçbir hat %100'ü aşmıyor | ✅ BAŞARILI | hata: yok; dağıtım arızasında aşım: yok; kampüs beklenen yükü 45.78 Gbps |
 | T23 | Senaryo B envanteri A ile aynı (yalnızca CS02'nin binası ve ilgili uzunluklar değişir) | ✅ BAŞARILI | cihaz: 733, bağlantı: 763; binası değişen: ['BIDB-CS02'] |
 
 ## 3. Tek arıza senaryoları (bilgi amaçlı)
