@@ -1,0 +1,398 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import * as THREE from 'three'
+import { enlemBoylamMetre } from './geo.js'
+import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './3b/geo3d.js'
+import Bina from './3b/Bina.jsx'
+import Hat from './3b/Hat.jsx'
+import Cevre from './3b/Cevre.jsx'
+import Pencereler from './3b/Pencereler.jsx'
+import Etiketler from './3b/Etiketler.jsx'
+import { DURUM_RENK_3B, DURUM_AD, OMURGA_BINA, KAYNAK_AD, CEPHE_STILLERI } from './sabitler.js'
+
+// Okunabilirlik için binalar görsel olarak büyütülür (taban + yükseklik); konumlar gerçek kalır.
+// Hedef katsayı 1.6; birbirine çok yakın binalarda (örn. EGT/KUT, gerçekte ~131 m ayrı) çakışmayı
+// önlemek çakışmama kuralı asıl öncelik olduğu için ölçek gerçek boyuta (1.0x) kadar küçülebilir.
+const HEDEF_OLCEK = 1.6
+const MIN_BOSLUK_M = 8
+const KAMERA_FOV = 38
+
+// Kampüsün üç coğrafi kümesi (gerçek enlem/boylama göre doğrulandı — bkz. topoloji.csv "bölge"
+// alanı: Batı=Mühendislik Y., Orta=Merkez, Doğu+BIDB(Çekirdek)=Rektörlük Y.)
+const BOLGE_KODLARI = {
+  REK: ['BIDB', 'REK', 'TIP', 'FEN', 'ITB', 'VET'],
+  MERKEZ: ['TEK', 'EGT', 'KUT', 'YEM', 'SAG', 'SPB', 'SUR', 'IIBF'],
+  MUH: ['MUH', 'ILH', 'ECZ', 'MIM', 'AKM', 'MUZ'],
+}
+const BOLGE_ETIKET = { REK: 'Rektörlük yerleşkesi', MERKEZ: 'Merkez', MUH: 'Mühendislik yerleşkesi', TUM: 'Tüm kampüs' }
+
+// Seçim değişince (ya da bölge/''Tüm kampüs'' düğmesiyle) kamerayı hedefe doğru YUMUŞAKÇA uçurur.
+// Varışa yakın kendini durdurur; sonrasında OrbitControls'a tamamen serbest bırakır
+// (yoksa kullanıcı fareyle döndürmeye çalışsa da kamera sürekli hedefe geri çekilir).
+function KameraUcusu({ hedef, controlsRef }) {
+  const { camera } = useThree()
+  const aktif = useRef(false)
+  const hedefPos = useRef(new THREE.Vector3())
+  const hedefBak = useRef(new THREE.Vector3())
+
+  useEffect(() => {
+    if (!hedef) return
+    hedefPos.current.set(...hedef.pos)
+    hedefBak.current.set(...hedef.target)
+    aktif.current = true
+  }, [hedef])
+
+  useFrame(() => {
+    if (!aktif.current || !controlsRef.current) return
+    camera.position.lerp(hedefPos.current, 0.07)
+    controlsRef.current.target.lerp(hedefBak.current, 0.07)
+    controlsRef.current.update()
+    if (camera.position.distanceTo(hedefPos.current) < 1.5) aktif.current = false
+  })
+  return null
+}
+
+// Sis, SABİT bir uzaklık aralığında değil, kameranın o anki bakış mesafesine göre ayarlanır:
+// yakın binalar hiç sislenmez, yalnızca mesafenin birkaç katı ötesi (ufuk) hafifçe puslanır.
+// Böylece uzaklaşınca bütün sahne bembeyaz kesilmez.
+function SisAyari({ controlsRef }) {
+  const { scene, camera } = useThree()
+  useFrame(() => {
+    if (!controlsRef.current || !scene.fog) return
+    const d = camera.position.distanceTo(controlsRef.current.target)
+    scene.fog.near = d * 1.6
+    scene.fog.far = d * 5.5
+  })
+  return null
+}
+
+// Verilen bina alt kümesinin (ya da null ise tümünün) 3B sınır küresine göre ~45° eğik,
+// fit-to-bounds bir kamera görünümü hesaplar.
+function gorunumHesapla(binaVerisi, kodListesi, pay) {
+  const altKume = kodListesi ? binaVerisi.filter((v) => kodListesi.includes(v.kod)) : binaVerisi
+  if (!altKume.length) return null
+  const xs = [], zs = []
+  let maxH = 0
+  altKume.forEach((v) => v.parcalar.forEach((p) => {
+    maxH = Math.max(maxH, p.yukseklik)
+    p.disYerel.forEach(([x, y]) => { xs.push(x); zs.push(-y) })
+  }))
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, cy = maxH * 0.3
+  const r = Math.max(30, Math.sqrt(((maxX - minX) / 2) ** 2 + ((maxZ - minZ) / 2) ** 2 + (maxH - cy) ** 2))
+  const fovRad = (KAMERA_FOV * Math.PI) / 180
+  const mesafe = (r / Math.sin(fovRad / 2)) * pay
+  const yon = [0.5, Math.SQRT1_2, 0.5]
+  return { pos: [cx + mesafe * yon[0], cy + mesafe * yon[1], cz + mesafe * yon[2]], target: [cx, cy, cz], mesafe, r }
+}
+
+// İki dikdörtgenin (AABB) en kısa kenar-kenar mesafesi — iç içe/çakışıyorsa 0
+function dikdortgenMesafe(a, b) {
+  const dx = Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX))
+  const dy = Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY))
+  return Math.hypot(dx, dy)
+}
+
+function olcekliSinir(disYerel, ankE, ankN, s) {
+  return sinirKutusu(disYerel.map(([x, y]) => [ankE + (x - ankE) * s, ankN + (y - ankN) * s]))
+}
+
+// t1, t2'nin TÜM kanatları arasındaki en kısa mesafe, verilen ölçekte (her ikisi de kendi
+// anchor'u etrafında s ile büyütülmüş varsayılarak)
+function ikiBinaMesafe(t1, t2, s) {
+  let enKisa = Infinity
+  t1.parcalarHam.forEach((pA) => {
+    const rA = olcekliSinir(pA.disYerel, t1.ankE, t1.ankN, s)
+    t2.parcalarHam.forEach((pB) => {
+      const rB = olcekliSinir(pB.disYerel, t2.ankE, t2.ankN, s)
+      const d = dikdortgenMesafe(rA, rB)
+      if (d < enKisa) enKisa = d
+    })
+  })
+  return enKisa
+}
+
+export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili, setSecili, toggleKopan, durum }) {
+  const [ipucu, setIpucu] = useState(null)
+  const [gece, setGece] = useState(false)
+  const [kameraBolgesi, setKameraBolgesi] = useState('REK') // açılış görünümü: Rektörlük yerleşkesi
+  const controlsRef = useRef()
+
+  const merkez = useMemo(() => binalar.find((b) => b.kod === 'BIDB') ?? binalar[0], [binalar])
+  const turByKod = useMemo(() => Object.fromEntries(binalar.map((b) => [b.kod, b.tur])), [binalar])
+
+  const sekilByKod = useMemo(() => {
+    if (!binaSekilleri) return {}
+    return Object.fromEntries(binaSekilleri.features.map((f) => [f.properties.kod, f]))
+  }, [binaSekilleri])
+
+  const binaVerisi = useMemo(() => {
+    if (!merkez) return []
+
+    // 1. geçiş: ölçeksiz (gerçek) taban verisi + anchor (OSM binalarında şeklin kendi ağırlık
+    // merkezi — topoloji.csv noktası gerçek şekilden onlarca metre uzakta olabiliyor)
+    const taslaklar = binalar.map((b) => {
+      const f = sekilByKod[b.kod]
+      if (!f) return null
+      const parcalarHam = f.properties.parcalar.map((pp) => ({
+        disYerel: halkaYerelMetre(pp.d_poligon, merkez),
+        yukseklik: pp.yukseklik_m, cam: pp.cam,
+      }))
+      let ankE, ankN
+      if (f.properties.kaynak === 'OpenStreetMap') {
+        const tum = parcalarHam.flatMap((p) => p.disYerel)
+        ankE = tum.reduce((s, p) => s + p[0], 0) / tum.length
+        ankN = tum.reduce((s, p) => s + p[1], 0) / tum.length
+      } else {
+        ;[ankE, ankN] = enlemBoylamMetre(Number(b.enlem), Number(b.boylam), merkez)
+      }
+      return { b, f, ankE, ankN, parcalarHam }
+    }).filter(Boolean)
+
+    // 2. geçiş: çakışma kontrolünü binaların SON (şablon+dönüş+ölçek uygulanmış) taban
+    // poligonlarıyla yap — kanatlar hep eksen hizalı dikdörtgen olduğu için bu TAM (yaklaşık
+    // değil) bir hesaptır. İki bina arasında en az MIN_BOSLUK_M olacak şekilde, ikili arama ile
+    // her çift için güvenli ölçeği bul; HEDEF_OLCEK (1.6) bir hedeftir ama çakışmama kuralı
+    // ondan önce gelir — aşırı yakın çiftlerde (örn. EGT–KUT, gerçekte ~131 m) ölçek gerçek
+    // boyuta (1.0x) kadar inebilir, asla 1.0'ın altına inmez.
+    const olcekByKod = {}
+    taslaklar.forEach((t1) => {
+      let guvenli = HEDEF_OLCEK
+      taslaklar.forEach((t2) => {
+        if (t1 === t2) return
+        if (ikiBinaMesafe(t1, t2, guvenli) >= MIN_BOSLUK_M) return // mevcut güvenli değerde zaten sorun yok
+        if (ikiBinaMesafe(t1, t2, 1.0) < MIN_BOSLUK_M) { guvenli = Math.min(guvenli, 1.0); return }
+        let lo = 1.0, hi = guvenli
+        for (let i = 0; i < 24; i++) {
+          const orta = (lo + hi) / 2
+          if (ikiBinaMesafe(t1, t2, orta) >= MIN_BOSLUK_M) lo = orta; else hi = orta
+        }
+        guvenli = Math.min(guvenli, lo)
+      })
+      olcekByKod[t1.b.kod] = Math.max(1.0, Math.min(HEDEF_OLCEK, guvenli))
+    })
+
+    // 3. geçiş: gerçek (çakışmasız) geometriyi, gövde (bütün kanatların birleşik sınır kutusu),
+    // çatı dahil en üst yüksekliği ve cephe stilini üret
+    return taslaklar.map((t) => {
+      const olcek = olcekByKod[t.b.kod]
+      const buyut = (pts) => pts.map(([x, y]) => [t.ankE + (x - t.ankE) * olcek, t.ankN + (y - t.ankN) * olcek])
+      const parcalar = t.parcalarHam.map((pp) => {
+        const disYerel = buyut(pp.disYerel)
+        const sinir = sinirKutusu(disYerel)
+        const genislik = sinir.maxX - sinir.minX
+        const derinlik = sinir.maxY - sinir.minY
+        return {
+          disYerel, yukseklik: pp.yukseklik * olcek, cam: pp.cam,
+          genislik, derinlik, alan: genislik * derinlik,
+          merkez: [(sinir.minX + sinir.maxX) / 2, -(sinir.minY + sinir.maxY) / 2],
+        }
+      })
+      const opaklar = parcalar.filter((p) => !p.cam)
+      const govdeSinir = sinirKutusu(opaklar.flatMap((p) => p.disYerel))
+      const govde = {
+        merkez: [(govdeSinir.minX + govdeSinir.maxX) / 2, -(govdeSinir.minY + govdeSinir.maxY) / 2],
+        genislik: govdeSinir.maxX - govdeSinir.minX, derinlik: govdeSinir.maxY - govdeSinir.minY,
+      }
+      const tur = turByKod[t.b.kod]
+      const catiTuru = t.b.kod === 'BIDB' || t.b.kod === 'KUT' ? 'duz'
+        : t.f.properties.sablon === 'TONOZ' ? 'tonoz'
+        : (tur === 'Fakülte' || tur === 'İdari') ? 'kiremit' : 'duz'
+      // Etiket/hat gibi şeylerin çatıya gömülmemesi için çatı dahil en üst nokta
+      const catiPayi = (p) => {
+        if (p.cam) return 0
+        if (catiTuru === 'tonoz') return Math.min(p.genislik, p.derinlik) / 2
+        if (catiTuru === 'kiremit') return Math.max(2.4, Math.min(30, Math.min(p.genislik, p.derinlik) * 0.35))
+        return 1.4 // düz + parapet payı
+      }
+      const yukseklikUst = Math.max(...parcalar.map((p) => p.yukseklik + catiPayi(p)))
+      const yukseklikMax = Math.max(...parcalar.map((p) => p.yukseklik))
+      const cepheStili = CEPHE_STILLERI[kodHash(t.b.kod) % CEPHE_STILLERI.length]
+      return {
+        kod: t.b.kod, ad: t.b.ad, tur, sablon: t.f.properties.sablon, kaynak: t.f.properties.kaynak,
+        durum: durum(t.b.kod), parcalar, govde, catiTuru, olcek, cepheStili,
+        etiketPos: govde.merkez, yukseklikMax, yukseklikUst,
+      }
+    })
+  }, [binalar, sekilByKod, merkez, turByKod, durum])
+
+  const binaMerkezByKod = useMemo(
+    () => Object.fromEntries(binaVerisi.map((v) => [v.kod, v.govde.merkez])),
+    [binaVerisi]
+  )
+  const binaYukseklikByKod = useMemo(
+    () => Object.fromEntries(binaVerisi.map((v) => [v.kod, v.yukseklikUst])),
+    [binaVerisi]
+  )
+
+  const pencereKonumlari = useMemo(() => {
+    const liste = []
+    binaVerisi.forEach((v) => v.parcalar.forEach((p) => {
+      if (p.cam) return
+      const katSayisi = Math.max(1, Math.round(p.yukseklik / 3.5))
+      kenarPencereleri(p.disYerel, katSayisi).forEach((pk) => liste.push({ ...pk, renk: v.cepheStili.pencereGunduz }))
+    }))
+    return liste
+  }, [binaVerisi])
+
+  const etiketListesi = useMemo(
+    () => binaVerisi.map((v) => ({
+      kod: v.kod, renk: OMURGA_BINA[v.kod] || '#20242B',
+      pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
+    })),
+    [binaVerisi]
+  )
+
+  const aglantiDislama = useMemo(
+    () => binaVerisi.map((v) => ({ x: v.govde.merkez[0], y: v.govde.merkez[1], r: Math.max(v.govde.genislik, v.govde.derinlik) / 2 + 6 })),
+    [binaVerisi]
+  )
+
+  // Kampüsün tam sınır küresi — zemin/ızgara/ışık boyutu ve "Tüm kampüs" görünümü bundan gelir
+  const { merkezX, merkezZ, yaricap, kureYaricap } = useMemo(() => {
+    if (!binaVerisi.length) return { merkezX: 0, merkezZ: 0, yaricap: 300, kureYaricap: 400 }
+    const xs = [], zs = []
+    binaVerisi.forEach((v) => v.parcalar.forEach((p) => p.disYerel.forEach(([x, y]) => { xs.push(x); zs.push(-y) })))
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
+    return {
+      merkezX: (minX + maxX) / 2, merkezZ: (minZ + maxZ) / 2,
+      yaricap: Math.max(maxX - minX, maxZ - minZ) / 2,
+      kureYaricap: Math.hypot((maxX - minX) / 2, (maxZ - minZ) / 2),
+    }
+  }, [binaVerisi])
+
+  const gorunumler = useMemo(() => ({
+    REK: gorunumHesapla(binaVerisi, BOLGE_KODLARI.REK, 1.15),
+    MERKEZ: gorunumHesapla(binaVerisi, BOLGE_KODLARI.MERKEZ, 1.15),
+    MUH: gorunumHesapla(binaVerisi, BOLGE_KODLARI.MUH, 1.15),
+    TUM: gorunumHesapla(binaVerisi, null, 1.08),
+  }), [binaVerisi])
+
+  const genelBakis = gorunumler.REK || gorunumler.TUM
+
+  const hedefUcus = useMemo(() => {
+    if (secili) {
+      const v = binaVerisi.find((b) => b.kod === secili)
+      if (v) {
+        const [fx, fz] = v.govde.merkez
+        const fy = v.yukseklikUst * 0.5
+        const mesafe = Math.max(v.govde.genislik, v.govde.derinlik) * 2.4 + 25
+        return { pos: [fx + mesafe * 0.6, fy + mesafe * 0.5, fz + mesafe * 0.6], target: [fx, fy, fz] }
+      }
+    }
+    return gorunumler[kameraBolgesi] || gorunumler.TUM
+  }, [secili, binaVerisi, gorunumler, kameraBolgesi])
+
+  if (!merkez || !binaSekilleri || !genelBakis) {
+    return <div className="harita"><div className="yukleniyor-3b">3B sahne hazırlanıyor…</div></div>
+  }
+
+  const ipucuGoster = (e, icerik) => setIpucu({ x: e.clientX, y: e.clientY, icerik })
+  const ipucuGizle = () => setIpucu(null)
+  const bolgeyeGit = (bolge) => { setSecili(null); setKameraBolgesi(bolge) }
+
+  return (
+    <div className="harita">
+      <Canvas shadows camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
+        <color attach="background" args={[gece ? '#0F1420' : '#EEF1F4']} />
+        <fog attach="fog" args={[gece ? '#0F1420' : '#EEF1F4', genelBakis.mesafe * 1.6, genelBakis.mesafe * 5.5]} />
+        <ambientLight intensity={gece ? 0.16 : 0.6} />
+        <hemisphereLight args={[gece ? '#1B2330' : '#E4ECF7', gece ? '#0C0E12' : '#CFCFCF', gece ? 0.22 : 0.45]} />
+        <directionalLight
+          position={[merkezX + kureYaricap, kureYaricap * 1.6, merkezZ + kureYaricap * 0.5]}
+          intensity={gece ? 0.22 : 1.15}
+          color={gece ? '#AEC2E8' : '#FFFFFF'}
+          castShadow
+          shadow-mapSize-width={2048} shadow-mapSize-height={2048}
+          shadow-camera-left={-kureYaricap * 1.5} shadow-camera-right={kureYaricap * 1.5}
+          shadow-camera-top={kureYaricap * 1.5} shadow-camera-bottom={-kureYaricap * 1.5}
+          shadow-camera-far={kureYaricap * 6}
+        />
+
+        <Cevre merkezX={merkezX} merkezZ={merkezZ} boyut={Math.max(yaricap, kureYaricap) * 2.8} disla={aglantiDislama} gece={gece} />
+        <Pencereler konumlar={pencereKonumlari} gece={gece}
+          merkez3B={[merkezX, 10, merkezZ]} esikMesafe={kureYaricap * 1.8} />
+
+        {binaVerisi.map((v) => (
+          <Bina
+            key={v.kod} veri={v} gece={gece}
+            secili={secili === v.kod} hoverli={ipucu?.kod === v.kod}
+            onClick={() => setSecili(v.kod)}
+            onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { kod: v.kod, tip: 'bina' }) : ipucuGizle())}
+          />
+        ))}
+
+        <Etiketler liste={etiketListesi} />
+
+        {hatlar.map((l) => {
+          const m1 = binaMerkezByKod[l.a], m2 = binaMerkezByKod[l.b]
+          if (!m1 || !m2) return null
+          // Hat uçları, binanın GERÇEK (çatı dahil) yüksekliğinde başlar/biter
+          const p1 = [m1[0], binaYukseklikByKod[l.a] + 0.3, m1[1]]
+          const p2 = [m2[0], binaYukseklikByKod[l.b] + 0.3, m2[1]]
+          return (
+            <Hat
+              key={l.link_id} hat={l} p1={p1} p2={p2} gece={gece}
+              kesildi={kopan.includes(l.link_id)} hoverli={ipucu?.linkId === l.link_id}
+              onClick={() => toggleKopan(l.link_id)}
+              onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { linkId: l.link_id, tip: 'hat' }) : ipucuGizle())}
+            />
+          )
+        })}
+
+        <OrbitControls ref={controlsRef} enableDamping dampingFactor={0.08}
+          maxPolarAngle={Math.PI / 2.05} minDistance={kureYaricap * 0.08} maxDistance={gorunumler.TUM.mesafe * 1.8} />
+        <KameraUcusu hedef={hedefUcus} controlsRef={controlsRef} />
+        <SisAyari controlsRef={controlsRef} />
+      </Canvas>
+
+      {ipucu && (() => {
+        if (ipucu.tip === 'bina') {
+          const v = binaVerisi.find((b) => b.kod === ipucu.kod)
+          if (!v) return null
+          return (
+            <div className="ipucu-3b" style={{ left: ipucu.x + 14, top: ipucu.y + 10 }}>
+              <b>{v.kod}</b> · {v.ad}<br />
+              {DURUM_AD[v.durum]}<br />
+              <span className="ipucu-3b-kaynak">Şekil: {KAYNAK_AD[v.kaynak] || v.kaynak}</span>
+            </div>
+          )
+        }
+        const l = hatlar.find((x) => x.link_id === ipucu.linkId)
+        if (!l) return null
+        const yedek = l.primary_or_backup === 'BACKUP'
+        const cekirdek = l.link_type === 'DIST_CORE'
+        return (
+          <div className="ipucu-3b" style={{ left: ipucu.x + 14, top: ipucu.y + 10 }}>
+            <b>{l.link_id}</b> · {l.source_device} → {l.target_device}<br />
+            {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.bandwidth_gbps} Gbps
+            {l.fiber_length_m ? ` · ~${l.fiber_length_m} m (tahmini)` : ''}<br />
+            <i>{kopan.includes(l.link_id) ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
+          </div>
+        )
+      })()}
+
+      <div className="bolge-kameralari">
+        {['REK', 'MERKEZ', 'MUH', 'TUM'].map((b) => (
+          <button key={b} className={!secili && kameraBolgesi === b ? 'aktif' : ''} onClick={() => bolgeyeGit(b)}>
+            {BOLGE_ETIKET[b]}
+          </button>
+        ))}
+      </div>
+
+      <div className="sahne-kontrolleri">
+        <button onClick={() => setGece((g) => !g)}>{gece ? '☀ Gündüz' : '🌙 Gece'}</button>
+      </div>
+
+      <div className="lejant">
+        <div><span className="nokta" style={{ background: DURUM_RENK_3B.ayakta }} />Ayakta</div>
+        <div><span className="nokta" style={{ background: DURUM_RENK_3B.kismi }} />Kısmi</div>
+        <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
+        <div><span className="nokta" style={{ background: OMURGA_BINA.BIDB }} />Veri merkezi (BIDB)</div>
+        <div><span className="nokta" style={{ background: OMURGA_BINA.MUH }} />Dağıtım binası</div>
+        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; yükseklikler kat sayısından tahminidir. Binalar okunabilirlik için büyütülmüştür, konumlar gerçektir.</div>
+      </div>
+    </div>
+  )
+}
