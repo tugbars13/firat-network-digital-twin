@@ -270,7 +270,7 @@ Her bina için dört arıza **ayrı ayrı** uygulanmıştır. Durum: *ayakta* (b
 | TEK–BIDB fiber güzergâhı kazıda kesildi | TEK-DS01 | EGT, IIBF, TEK, KUT, YEM | 50 Gbps | 21.03 Gbps | %42.1 |
 | REK–BIDB fiber güzergâhı kazıda kesildi | REK-DS01 | REK, TIP | 20 Gbps | 12.71 Gbps | %63.5 |
 
-Senaryo B'de aynı kazı yalnızca bir hattı keser; dağıtım switch'i diğer çekirdeğe doğrudan bağlı kalır, transite gerek olmaz. Erişim katmanının transit olup olmayacağı Batfish–FRR aşamasında açıkça seçilecektir (bkz. `docs/batfish_frr_hazirlik.md`).
+Senaryo B'de aynı kazı yalnızca bir hattı keser; dağıtım switch'i diğer çekirdeğe doğrudan bağlı kalır, transite gerek olmaz. Batfish–FRR analizi gelecek çalışmalara bırakılmıştır.
 
 Birden fazla omurga hattının paylaştığı fiziksel risk grupları (SRLG):
 
@@ -360,7 +360,7 @@ Kampüs toplam beklenen yükü: 45.78 Gbps.
 
 ## 9. Sınırlılıklar
 
-- Erişilebilirlik, grafik bağlılığıyla ölçülür (AP → herhangi bir çekirdek). Yönlendirme protokolünün yakınsama süresi, VRRP geçişi ve RSTP davranışı bu testte modellenmez; Batfish/FRR aşamasında ele alınacaktır.
+- Erişilebilirlik, grafik bağlılığıyla ölçülür (AP → herhangi bir çekirdek). Yönlendirme protokolünün yakınsama süresi, VRRP geçişi ve RSTP davranışı bu testte modellenmez; Batfish–FRR analizi gelecek çalışmalara bırakılmıştır.
 - Bina içi halka (ACCESS_RING) bir Katman 2 döngüsüdür; döngü RSTP (IEEE 802.1w) ile engellenir. Grafik testi döngüyü bir yedek yol olarak görür; bu, RSTP'nin bir portu blokladığı ve arızada açtığı varsayımına dayanır.
 - Kapasite hesapları ortalama yük üzerindendir; ani tepe (burst) ve uygulama karışımı modellenmez.
 - Senaryo B yalnızca karşılaştırma içindir; mevcut topoloji (A) değiştirilmemiştir.

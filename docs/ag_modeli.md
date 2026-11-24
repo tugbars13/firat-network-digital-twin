@@ -25,7 +25,7 @@ Ek sütunlar: `role` (çekirdek, dağıtım, birincil/yedek yukarı bağlantı s
 | `10.1.<b>.0/24` | `b` numaralı binanın erişim/sunucu switch'leri |
 | `10.2.<b>.0/24` | `b` numaralı binanın AP'leri |
 
-`b`, binanın `data/topoloji.csv` içindeki sıra numarasıdır (BIDB = 1). Her blok en fazla 254 cihaz alır; en kalabalık bina 64 AP ve 10 switch içerir. Adreslerin benzersiz ve özel olduğu doğrulama betiğiyle sınanır. Kullanıcı VLAN'ları, noktadan noktaya hat adresleri ve OSPF tasarımı `docs/batfish_frr_hazirlik.md` belgesindedir.
+`b`, binanın `data/topoloji.csv` içindeki sıra numarasıdır (BIDB = 1). Her blok en fazla 254 cihaz alır; en kalabalık bina 64 AP ve 10 switch içerir. Adreslerin benzersiz ve özel olduğu doğrulama betiğiyle sınanır. Kullanıcı VLAN'ları, noktadan noktaya hat adresleri ve OSPF tasarımı gelecek çalışma olarak `arsiv/docs/batfish_frr_hazirlik.md` belgesinde saklanmaktadır.
 
 ## 2. Bağlantı envanteri (`data/links.csv`)
 
@@ -128,6 +128,6 @@ Oranın dayandığı varsayım: uçların hepsi aynı anda tam hızda veri gönd
 
 **Yedek hattın rolü:** Normal çalışmada bina yedek hatları trafik taşımaz. Birincil hat, birincil switch ya da bölgenin dağıtım switch'i arızalandığında trafik yedek hatta geçer ve komşu bölgenin dağıtım switch'ine yük biner. En kötü durum TEK-DS01 arızasıdır: Orta bölgenin yedekli binaları REK-DS01'e geçer ve REK-DS01'in çekirdek hattındaki beklenen trafik ~28,5 Gbps'ye çıkar (tek 40G hattın %71'i). Kapasite yetersizliği oluşmaz.
 
-## 5. Batfish ve FRR için hazırlık
+## 5. Batfish ve FRR (gelecek çalışma)
 
-Adres ve yönlendirme verisi `scripts/adresleme_uret.py` ile `data/vlans.csv`, `data/p2p_links.csv` ve `data/routers.csv` dosyalarına üretilir. Tasarım `docs/batfish_frr_hazirlik.md` belgesindedir. Bu aşamada FRR yapılandırma dosyası **üretilmemiştir**.
+Batfish–FRR analizi gelecek çalışmalara bırakılmıştır (kapsam değişikliği, 24 Kasım 2026). Daha önce hazırlanan adres ve yönlendirme verisi (`vlans.csv`, `p2p_links.csv`, `routers.csv`), üretici betik (`adresleme_uret.py`) ve tasarım belgesi (`batfish_frr_hazirlik.md`) silinmemiş, `arsiv/` klasörüne taşınmıştır. FRR yapılandırma dosyası **üretilmemiştir**.

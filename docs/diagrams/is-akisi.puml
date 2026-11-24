@@ -20,31 +20,32 @@ start
 #C8E6C9:Gereksinim analizi
 (kapsam, kullanım durumları, UML);
 repeat
-  #C8E6C9:Sentetik ağ modelleme
+  #C8E6C9:Sentetik ağ modelleme — Fırat örnek kampüsü
   (binalar, K1–K9 kuralları, cihaz ve bağlantılar);
   #C8E6C9:Doğrulama
-  (23 otomatik test, hata enjeksiyonu);
+  (22 otomatik test, 13 hata enjeksiyonu);
 repeat while (Bütün testler geçti mi?) is (hayır) not (evet)
-#BBDEFB:Mimari tasarım
+#C8E6C9:Mimari tasarım
 (bağlam ve mimari diyagramları);
-#BBDEFB:Danışmana sunum;
+#C8E6C9:İlk görünen sürüm
+(FastAPI + 3B/2B arayüz, arıza senaryosu);
+#BBDEFB:Kapsam güncellemesi
+(her kampüs için düzenlenebilir sistem);
 note right
   <b>Şu an buradayız</b>
-  (10 Kasım 2026)
+  (24 Kasım 2026)
 end note
 repeat
-  fork
-    :Backend ve
-    telemetri simülatörü;
-  fork again
-    :Web arayüzü ve
-    3B görünüm;
-  end fork
-  :Arıza ve kapasite senaryoları,
-  uyarılar;
-  :Batfish–FRR deneyleri;
-  :Test ve entegrasyon;
+  :H1 · Veritabanı
+  (PostgreSQL + Docker);
+  :H2 · CRUD API
+  (kampüs, bina, cihaz, kablo);
+  :H3 · Düzenleme arayüzü;
+  :H4 · Taslak modu, yedek hat önerisi,
+  maliyet tahmini, ikinci örnek kampüs;
+  :H5 · Test ve entegrasyon;
 repeat while (Başarı ölçütleri sağlandı mı?) is (hayır) not (evet)
+:Kod dondurma (27 Aralık 2026);
 :Bitirme raporu ve sunum;
 :Teslim (31 Aralık 2026);
 stop
@@ -54,5 +55,6 @@ legend right
   <color:#64B5F6>██</color> Sürüyor
   <color:#BBBBBB>██</color> Planlanan
   Kaynak taraması tüm süreç boyunca sürer.
+  Gelecek çalışma: telemetri/MQTT, Batfish–FRR.
 endlegend
 @enduml

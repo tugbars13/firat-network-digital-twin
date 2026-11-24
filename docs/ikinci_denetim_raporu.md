@@ -1,3 +1,5 @@
+Not: kapsam 24 Kasım 2026'da değişti; ayrıntı CLAUDE.md'de.
+
 # İkinci Teknik Denetim ve Topoloji İyileştirmesi
 
 **Tarih:** 10 Kasım 2026

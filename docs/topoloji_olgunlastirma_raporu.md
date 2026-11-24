@@ -1,3 +1,5 @@
+Not: kapsam 24 Kasım 2026'da değişti; ayrıntı CLAUDE.md'de.
+
 # Topoloji Olgunlaştırma ve Doğrulama Raporu
 
 **Tarih:** 10 Kasım 2026

@@ -4,31 +4,23 @@ skinparam defaultFontName Arial
 LAYOUT_TOP_DOWN()
 HIDE_STEREOTYPE()
 
-AddElementTag("planlanan", $bgColor="#FFFFFF", $fontColor="#555555", $borderColor="#888888", $borderStyle=DashedLine(), $legendText="Planlanan (henüz yapılmadı)")
 AddElementTag("kapsamdisi", $bgColor="#EEEEEE", $fontColor="#777777", $borderColor="#AAAAAA", $borderStyle=DottedLine(), $legendText="Kapsam dışı (bağlantı yok)")
-AddRelTag("planlanan", $lineStyle=DashedLine(), $textColor="#666666", $lineColor="#888888", $legendText="Planlanan ilişki")
 
 title Kampüs Ağı Dijital İkizi — Bağlam Diyagramı (C4 Seviye 1)
 
-Person(tek, "Teknik personel", "Kampüs ağını izler, uyarıları görür ve onaylar, bina/cihaz/hat detayına bakar")
-Person(yon, "Ağ yöneticisi", "Teknik personelin yaptıklarına ek olarak arıza ve kapasite senaryosu çalıştırır, topolojiyi içe aktarır")
+Person(yon, "Ağ yöneticisi", "Tek kullanıcı. Kampüs ağını görüntüler; kampüs, bina, cihaz ve kablo ekler, düzenler, siler; taslakları karşılaştırıp onaylar; arıza analizi yapar, yedek hat önerisi alır")
 
-System(dt, "Kampüs Ağı Dijital İkizi", "Sentetik kampüs ağını 3B gösterir, telemetriyi canlı izler, arıza ve kapasite senaryolarının etkisini hesaplar")
+System(dt, "Kampüs Ağı Dijital İkizi", "Herhangi bir üniversite kampüsünün sentetik ağını 3B/2B gösterir; düzenleme ve taslak karşılaştırma; arıza etkisi, tasarım uyarıları, yedek hat önerisi ve maliyet tahmini")
 
-System_Ext(top, "Sentetik topoloji kaynağı", "Kurallarla üretilmiş binalar, cihazlar, bağlantılar ve adresler (CSV)")
-System_Ext(sim, "Telemetri simülatörü", "Hat doluluğu, gecikme, cihaz durumu ve Wi-Fi istemci sayısı üretir")
-System_Ext(bf, "Batfish", "Ağ yapılandırmasının statik analizi", $tags="planlanan")
-System_Ext(frr, "FRR emülasyonu", "Sanal yönlendiricilerde OSPF ve VRRP davranışı", $tags="planlanan")
+System_Ext(top, "Örnek kampüs verisi", "Fırat örnek kampüsü ve ikinci örnek kampüs: kurallarla üretilmiş binalar, cihazlar, bağlantılar (CSV)")
+System_Ext(osm, "OpenStreetMap", "Bina konumu ve taban şekli (bir kerelik indirilip önbelleğe alınır)")
 System_Ext(real, "Fırat Üniversitesi gerçek ağı", "Kullanılmaz; hiçbir veri alınmaz", $tags="kapsamdisi")
 
-Rel(tek, dt, "İzler, inceler, uyarı onaylar", "Web tarayıcı")
-Rel(yon, dt, "Senaryo çalıştırır, topoloji içe aktarır", "Web tarayıcı")
-Rel(top, dt, "Topoloji verisi", "CSV")
-Rel(sim, dt, "Telemetri mesajları", "MQTT")
-Rel(dt, bf, "Üretilen yapılandırmalar", "Dosya", $tags="planlanan")
-Rel(dt, frr, "Yapılandırma ve arıza komutları", "", $tags="planlanan")
+Rel(yon, dt, "Görüntüler, düzenler, taslak onaylar, analiz yapar", "Web tarayıcı")
+Rel(top, dt, "Topoloji içe aktarma", "CSV")
+Rel(osm, dt, "Bina şekilleri", "GeoJSON")
 
-Lay_R(tek, yon)
+Lay_R(top, osm)
 Lay_D(dt, real)
 
 skinparam legend {
@@ -41,8 +33,8 @@ legend right
 <color:#333333><b>Gösterim</b></color>
 <back:#08427B><color:#FFFFFF> Kişi </color></back><color:#333333> sistemi kullanan rol</color>
 <back:#1168BD><color:#FFFFFF> Sistem </color></back><color:#333333> geliştirilen yazılım</color>
-<back:#999999><color:#FFFFFF> Dış sistem </color></back><color:#333333> veri alışverişi yapan sistem</color>
-<color:#333333>Kesik çizgi: planlanan (henüz yapılmadı)</color>
+<back:#999999><color:#FFFFFF> Dış sistem </color></back><color:#333333> veri alınan kaynak</color>
 <color:#333333>Gri noktalı kutu: kapsam dışı</color>
+<color:#333333>Gelecek çalışma (gösterilmez): telemetri/MQTT, Batfish–FRR</color>
 endlegend
 @enduml

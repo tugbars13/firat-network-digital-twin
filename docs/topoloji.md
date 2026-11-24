@@ -1,6 +1,6 @@
 # Ağ Topolojisi Tablosu
 
-Bu tablo Fırat Üniversitesi kampüs ağının sentetik (uydurma ama kurallı) modelidir. Cihaz sayıları aşağıdaki kurallardan hesaplanmıştır, elle yazılmamıştır.
+Bu tablo Fırat Üniversitesi kampüs ağının sentetik (uydurma ama kurallı) modelidir. Fırat, sistemin **örnek kampüsüdür**; K1–K9 kuralları başka kampüsler için de aynı şekilde uygulanır. Cihaz sayıları aşağıdaki kurallardan hesaplanmıştır, elle yazılmamıştır.
 
 ## 0. Veri türleri
 
@@ -10,7 +10,7 @@ Fırat Üniversitesi'nin gerçek ağ altyapısı bu çalışmada kullanılmamı�
 |---|---|---|
 | **A. Gerçek coğrafi veri** | Fakülte isimleri; bina konumları (Merkez Yemekhane hariç); iki yerleşkeli kampüs yapısı | Fırat Üniversitesi resmî sitesi (fakülte listesi: https://www.firat.edu.tr/tr/page/event/fakulteler-mezuniyet-toreni-ikinci-grup-7452; yerleşkeler: SKS Daire Başkanlığı sitesi); Google Haritalar, OpenStreetMap, Wikipedia (her binanın konum kaynağı tabloda) |
 | **B. Sentetik tasarım parametresi** | Kat ve kullanıcı sayıları; AP, switch ve port sayıları; cihaz adları; IP adresleri; bağlantılar ve yedeklilik ilişkileri; hat kapasiteleri ve fiber uzunlukları | Bu belgedeki K1–K9 kuralları ve `docs/ag_modeli.md`; katsayıların bir kısmı kaynaklarla desteklenmiştir (bkz. `docs/kaynaklar.md`) |
-| **C. Simülasyon verisi** | Gecikme, paket kaybı, trafik, CPU ve bellek kullanımı, arıza durumları | Henüz üretilmemiştir; şema ve senaryo mantığı `docs/telemetri_semasi.md` dosyasındadır |
+| **C. Simülasyon verisi** | Arıza senaryoları ve beklenen (sentetik) trafik | `scripts/topoloji_dogrula.py` içinde kurallarla hesaplanır. Telemetri (gecikme, paket kaybı, CPU, bellek) gelecek çalışmaya bırakılmıştır; eski şema `arsiv/docs/telemetri_semasi.md` |
 
 ## 1. Boyutlandırma kuralları
 

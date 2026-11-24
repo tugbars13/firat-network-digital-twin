@@ -1,5 +1,7 @@
 # Sistem Bağlamı ve Mimari
 
+> **Not:** Kapsam 24 Kasım 2026'da değişti. Sistem herhangi bir üniversite kampüsü için kullanılabilecek bir ağ tasarım aracıdır; Fırat Üniversitesi örnek kampüstür. Telemetri/simülatör/MQTT ve Batfish–FRR gelecek çalışmalara bırakılmıştır. Ayrıntı: `CLAUDE.md`.
+
 Bu belge iki diyagramı açıklar. Diyagramlar C4 modeline göre çizilmiştir (Brown, *The C4 model for visualising software architecture*, c4model.com). C4, bir yazılımı yakından uzağa doğru seviyelerle anlatır. Burada ilk iki seviye kullanılmıştır:
 
 - **Seviye 1, Bağlam:** Sistem tek bir kutudur. Kimin kullandığı ve hangi dış sistemlerle konuştuğu gösterilir.
@@ -7,7 +9,7 @@ Bu belge iki diyagramı açıklar. Diyagramlar C4 modeline göre çizilmiştir (
 
 Kaynak dosyalar: `docs/diagrams/baglam.puml`, `docs/diagrams/mimari.puml` (PlantUML + C4-PlantUML). Görseller aynı klasörde `.png` ve `.svg` olarak bulunur.
 
-> **Durum (10 Kasım 2026):** Şu an yalnızca sentetik topoloji kaynağı (`scripts/` ve `data/`) çalışır durumdadır. Diyagramdaki diğer bileşenler planlanan mimaridir ve 16 Kasım 2026'dan itibaren geliştirilecektir. Fırat Üniversitesi'nin gerçek ağına hiçbir bağlantı yoktur.
+> **Durum (24 Kasım 2026):** Web arayüzü (3B + 2B) ve API'nin ilk sürümü çalışıyor; veriyi CSV/GeoJSON dosyalarından okuyor. Veritabanı, düzenleme (CRUD), taslak modu, yedek hat önerisi ve maliyet tahmini planlanandır (yol haritası H1–H4, `CLAUDE.md`). Fırat Üniversitesi'nin gerçek ağına hiçbir bağlantı yoktur.
 
 ## 1. Bağlam diyagramı
 
@@ -15,50 +17,47 @@ Kaynak dosyalar: `docs/diagrams/baglam.puml`, `docs/diagrams/mimari.puml` (Plant
 
 | Öğe | Tür | Sistemle ilişkisi |
 |---|---|---|
-| Teknik personel | Kişi | Ağı izler, uyarıları görür ve onaylar, bina/cihaz/hat detayına bakar (UC-01 – UC-08) |
-| Ağ yöneticisi | Kişi | Teknik personelin yaptıklarına ek olarak geçmişi oynatır, arıza ve kapasite senaryosu çalıştırır, topolojiyi içe aktarır (UC-09 – UC-13) |
-| Sentetik topoloji kaynağı | Dış sistem | Binalar, cihazlar, bağlantılar ve adresler CSV olarak sisteme verilir |
-| Telemetri simülatörü | Dış sistem | Ölçüm verisini MQTT ile gönderir (UC-14) |
-| Batfish | Dış sistem, planlanan | Üretilecek yapılandırmaların statik analizi |
-| FRR emülasyonu | Dış sistem, planlanan | Sanal yönlendiricilerde OSPF ve VRRP davranışının denenmesi |
+| Ağ yöneticisi | Kişi | Sistemin tek kullanıcısı. Kampüs ağını görüntüler; kampüs, bina, cihaz ve kablo ekler, düzenler, siler; taslakları karşılaştırıp onaylar; arıza analizi yapar, yedek hat önerisi alır (UC-01 – UC-05, UC-07, UC-10 – UC-13, UC-15 – UC-20) |
+| Örnek kampüs verisi | Dış kaynak | Fırat örnek kampüsü (ve ikinci örnek kampüs) için kurallarla üretilmiş binalar, cihazlar ve bağlantılar; CSV olarak içe aktarılır (UC-13) |
+| Açık harita verisi (OpenStreetMap) | Dış kaynak | Bina konumu ve taban şekli; bir kerelik indirilip önbelleğe alınır |
 | Fırat Üniversitesi gerçek ağı | Kapsam dışı | Bağlantı yoktur; diyagramda bunun açıkça görülmesi için yer alır |
+| Telemetri simülatörü, Batfish, FRR | Gelecek çalışma | Bu sürümde yoktur; diyagramda gösterilmez |
 
-Kişiler ve simülatör, kullanım durumu diyagramındaki aktörlerle aynıdır (`docs/kullanim-durumlari.md`). Böylece iki diyagram birbiriyle tutarlıdır.
+Kişi, kullanım durumu diyagramındaki aktörle aynıdır (`docs/kullanim-durumlari.md`). Böylece iki diyagram birbiriyle tutarlıdır.
 
 ## 2. Mimari diyagram (kapsayıcılar)
 
 ![Mimari diyagram](diagrams/mimari.png)
 
-| Kapsayıcı | Teknoloji | Görevi |
-|---|---|---|
-| Web arayüzü | React, Three.js | Kullanıcının gördüğü her şey: 3B kampüs, detay panelleri, uyarılar, senaryo ekranları |
-| API ve analiz motoru | Python, FastAPI, networkx | Topolojiyi sunar, telemetriyi işler, eşik aşılınca uyarı üretir, "şu koparsa ne olur" hesabını yapar |
-| Mesaj aracısı | MQTT, Mosquitto | Simülatörün ürettiği mesajları alıp API'ye iletir |
-| Veritabanı | PostgreSQL, TimescaleDB, PostGIS | Topoloji, bina konumları (PostGIS), zamana bağlı telemetri (TimescaleDB), uyarılar |
-
-Bütün kapsayıcılar Docker Compose ile tek komutla birlikte çalıştırılır.
+| Kapsayıcı | Teknoloji | Görevi | Durum |
+|---|---|---|---|
+| Web arayüzü | React, Three.js, Leaflet | 3B/2B kampüs görünümü, detay panelleri, arıza senaryosu; düzenleme ekranları, taslak karşılaştırma, tasarım uyarıları | Görüntüleme ve arıza senaryosu hazır; düzenleme planlanan (H3–H4) |
+| API ve analiz motoru | Python, FastAPI, networkx | Topolojiyi sunar; kampüs/bina/cihaz/bağlantı ekleme-düzenleme-silme; doğrulama kuralları ve tasarım uyarıları; "şu koparsa ne olur" hesabı; yedek hat önerisi; maliyet tahmini | Okuma ve arıza hesabı hazır; CRUD, öneri ve maliyet planlanan (H2, H4) |
+| Veritabanı | PostgreSQL (Docker) | Kampüsler, binalar, cihazlar, bağlantılar, taslaklar | Planlanan (H1) |
 
 **Veri nasıl akar?**
 
-1. Topoloji (binalar, cihazlar, bağlantılar) CSV dosyalarından API aracılığıyla veritabanına yüklenir.
-2. Simülatör her birkaç saniyede bir ölçüm üretir ve MQTT'ye yayınlar.
-3. API bu mesajları alır, veritabanına yazar, bir eşik aşılırsa uyarı oluşturur.
-4. Web arayüzü topolojiyi bir kez REST ile ister, canlı değişiklikleri WebSocket ile anında alır.
-5. Kullanıcı bir arıza senaryosu seçtiğinde API etkiyi hesaplar ve arayüz etkilenen binaları gösterir.
+1. Örnek kampüs verisi (CSV) API aracılığıyla veritabanına içe aktarılır.
+2. Web arayüzü seçilen kampüsün topolojisini REST ile ister ve 3B/2B olarak çizer.
+3. Ağ yöneticisi bina, cihaz ya da kablo eklediğinde, düzenlediğinde ya da sildiğinde değişiklik önce bir **taslağa** yazılır.
+4. API her değişiklikten sonra doğrulama kurallarını ve etki analizini çalıştırır, tasarım uyarılarını üretir ve isteğe bağlı olarak yedek hat önerisi ile maliyet tahminini hesaplar.
+5. Arayüz taslağı mevcut tasarımla önce/sonra olarak karşılaştırır. Ağ yöneticisi onaylarsa taslak mevcut tasarım olur.
+6. Kullanıcı bir arıza senaryosu seçtiğinde API etkiyi hesaplar; arayüz etkilenen binaları gösterir.
 
 **Neden bu teknolojiler?**
 
 | Seçim | Gerekçe |
 |---|---|
-| MQTT | Telemetri gibi sık ve küçük mesajlar için tasarlanmış, hafif bir yayınla/abone ol protokolüdür |
-| TimescaleDB | Zamana bağlı ölçümleri PostgreSQL içinde verimli saklar ve sorgular |
-| PostGIS | Bina koordinatlarını ve mesafe hesaplarını veritabanında yapar |
-| WebSocket | Sunucunun tarayıcıya sormadan veri göndermesini sağlar; canlı izleme için gereklidir |
-| networkx | Doğrulama betiğinde zaten kullanılan grafik kütüphanesi; arıza etkisi hesabı aynen taşınır |
-| Docker Compose | Bütün parçaları tek komutla, her bilgisayarda aynı şekilde çalıştırır |
+| PostgreSQL | Kampüs, bina, cihaz ve bağlantılar arasındaki ilişkileri (yabancı anahtar) ve tutarlılığı veritabanı düzeyinde korur; taslaklar ayrı tutulabilir |
+| Docker | Veritabanını her bilgisayarda aynı şekilde, tek komutla çalıştırır |
+| FastAPI | Python ile hızlı API yazımı; otomatik belge (`/docs`) ve veri doğrulama (pydantic) |
+| networkx | Doğrulama betiğinde zaten kullanılan grafik kütüphanesi; arıza etkisi ve yedek hat önerisi aynı grafik üzerinde hesaplanır |
+| Three.js (react-three-fiber) | Tarayıcıda 3B kampüs görünümü |
+| Leaflet | Gerçek harita üzerinde 2B görünüm ve konum seçme |
 
 ## 3. Kapsam sınırı
 
-- Gerçek ağ cihazlarından veri **alınmaz**; bütün telemetri simülatörden gelir.
-- Kullanıcı girişi ve rol yönetimi bu prototipin kapsamında değildir (bkz. `docs/kullanim-durumlari.md`).
-- Batfish ve FRR planlanan bileşenlerdir; veri modeli `docs/batfish_frr_hazirlik.md` belgesinde hazırdır.
+- Gerçek ağ cihazlarından veri **alınmaz**; bütün ağ verileri sentetiktir.
+- Kullanıcı girişi ve rol yönetimi bu prototipin kapsamında değildir; tek kullanıcı ağ yöneticisidir (bkz. `docs/kullanim-durumlari.md`).
+- Telemetri, simülatör ve MQTT gelecek çalışmalara bırakılmıştır.
+- Batfish–FRR analizi gelecek çalışmalara bırakılmıştır. Hazırlanmış adresleme verisi ve tasarım belgesi `arsiv/` klasöründedir.

@@ -785,7 +785,7 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
                 k = f"**{k} (aşırı yük)**"
             w(f"| {olay} | {t['dagitim']} | {', '.join(t['transit_binalar']) or '—'} | {t['kapasite_gbps']} Gbps | {t['yuk_gbps']} Gbps | {k} |")
         w("\nSenaryo B'de aynı kazı yalnızca bir hattı keser; dağıtım switch'i diğer çekirdeğe doğrudan bağlı kalır, transite gerek olmaz. "
-          "Erişim katmanının transit olup olmayacağı Batfish–FRR aşamasında açıkça seçilecektir (bkz. `docs/batfish_frr_hazirlik.md`).\n")
+          "Batfish–FRR analizi gelecek çalışmalara bırakılmıştır.\n")
     w("Birden fazla omurga hattının paylaştığı fiziksel risk grupları (SRLG):\n")
     for tag in ("A", "B"):
         g = PH["paylasilan_srlg"][tag]
@@ -847,7 +847,7 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
     w("")
 
     w("## 9. Sınırlılıklar\n")
-    w("- Erişilebilirlik, grafik bağlılığıyla ölçülür (AP → herhangi bir çekirdek). Yönlendirme protokolünün yakınsama süresi, VRRP geçişi ve RSTP davranışı bu testte modellenmez; Batfish/FRR aşamasında ele alınacaktır.")
+    w("- Erişilebilirlik, grafik bağlılığıyla ölçülür (AP → herhangi bir çekirdek). Yönlendirme protokolünün yakınsama süresi, VRRP geçişi ve RSTP davranışı bu testte modellenmez; Batfish–FRR analizi gelecek çalışmalara bırakılmıştır.")
     w("- Bina içi halka (ACCESS_RING) bir Katman 2 döngüsüdür; döngü RSTP (IEEE 802.1w) ile engellenir. Grafik testi döngüyü bir yedek yol olarak görür; bu, RSTP'nin bir portu blokladığı ve arızada açtığı varsayımına dayanır.")
     w("- Kapasite hesapları ortalama yük üzerindendir; ani tepe (burst) ve uygulama karışımı modellenmez.")
     w("- Senaryo B yalnızca karşılaştırma içindir; mevcut topoloji (A) değiştirilmemiştir.")

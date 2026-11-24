@@ -8,7 +8,7 @@ Bu dosya, modeldeki hangi bilginin hangi kaynağa dayandığını ve kaynağın 
 |---|---|---|
 | **A. Gerçek coğrafi veri** | Fakülte isimleri, bina konumları, iki yerleşkeli kampüs yapısı | Kamuya açık kaynaklar (bölüm 2) |
 | **B. Sentetik tasarım parametresi** | Cihaz, kullanıcı, AP ve switch sayıları; IP adresleri; bağlantılar; kapasiteler; yedeklilik ilişkileri | Projenin tasarımıdır. Bazı katsayılar kaynaklarla desteklenmiştir (bölüm 3); desteklenmeyenler açıkça varsayım olarak işaretlenmiştir (bölüm 5). |
-| **C. Simülasyon verisi** | Gecikme, paket kaybı, trafik, CPU ve bellek, arıza durumları | Kaynağı yoktur; `scripts/telemetri_uret.py` tarafından kurallarla üretilir |
+| **C. Simülasyon verisi** | Arıza senaryoları ve beklenen (sentetik) trafik | Kaynağı yoktur; `scripts/topoloji_dogrula.py` içinde kurallarla hesaplanır. Telemetri (gecikme, paket kaybı, CPU, bellek) gelecek çalışmaya bırakılmıştır; eski üretici `arsiv/scripts/telemetri_uret.py` |
 
 ## 2. Coğrafi veriler (A)
 
@@ -23,7 +23,7 @@ Bu dosya, modeldeki hangi bilginin hangi kaynağa dayandığını ve kaynağın 
 | Kaynak | Desteklediği kural | Kaynakta bulunan bilgi | İçerik doğrulaması |
 |---|---|---|---|
 | Okumura & Fujimura (2023) | K1, K1b, AP sayısı karşılaştırması | Ders günlerinde ~12.000 günlük öğrenci kullanıcı; 9:00–18:00 arasında aynı anda 4.000–7.000 kullanıcı (%33–58); kullanıcı başına 1,2–1,3 cihaz; merkezi Wi-Fi'de 630 AP | Tam metin okundu |
-| Mohottige vd. (2022) | K1; simülatörde doluluk–Wi-Fi ilişkisi | Derse gelen öğrencilerin ortalama %18'i Wi-Fi'ye bağlanmıyor; kayıtlı öğrenci sayısı derse gelenden belirgin şekilde fazla | Tam metin okundu |
+| Mohottige vd. (2022) | K1; doluluk–Wi-Fi ilişkisi (telemetri simülatörü için; gelecek çalışma) | Derse gelen öğrencilerin ortalama %18'i Wi-Fi'ye bağlanmıyor; kayıtlı öğrenci sayısı derse gelenden belirgin şekilde fazla | Tam metin okundu |
 | Florwick & Whiteaker (2013), Cisco | K2, K1b, K8 | Tipik ofiste AP hücresi başına en fazla 20–30 kullanıcı; kullanıcılar birincil cihazın yanında ikinci bir cihaz taşır; erişim katmanı 20:1 aşırı abonelikle tasarlanır | Rehberin web sürümü okundu |
 | Teare & Paquet (2006) | Üç katmanlı hiyerarşik yapı | Erişim, dağıtım ve çekirdek katmanlarından oluşan hiyerarşik model | **Yalnızca Google Akademik özeti görüldü; tam metin okunmadı.** Rapordan önce ilgili bölüm okunmalıdır. |
 | Paguigan vd. (2022) | Üç katman yerine iki katman tartışması | Tek binalı, ~45 personel ve ~600 öğrencili yerleşkede maliyet gerekçesiyle iki katmanlı (collapsed-core) yapı önerilmiş | Tam metin okundu. Not: "iki katman daha ucuz" iddiası makalede bir firma web sayfasına dayanır; yalnızca örnek olarak kullanılmalıdır. |
@@ -51,8 +51,8 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | Yedek hat eşiği 1.500 kullanıcı ve kritik hizmet listesi (K7) | `topoloji_uret.py` | Tasarım kararı |
 | Çekirdek çift bağlantısı, bina içi katlar arası Ethernet halkası (10 Gbps, RSTP ile döngü önleme), 40 Gbps çekirdek arası kapasite, 1 Gbps AP portu | `ag_modeli_uret.py` | Tasarım kararı (ikinci denetimde "40 Gbps yığın" düzeltildi) |
 | Senaryo B: CS02'nin Kütüphane (KUT) binasına taşınması | `ag_modeli_uret.py` → `data/senaryo_b/` | Yalnızca karşılaştırma; konum ve uzunluklar sentetik |
-| Eşzamanlı kablosuz cihazların %85'i öğrenci, %15'i personel | `adresleme_uret.py`, `topoloji_dogrula.py` | Tasarım varsayımı (VLAN boyutu ve aktif-aktif bölüşüm için) |
-| Alt ağ boyutlandırmada %25 adres payı | `adresleme_uret.py` | Tasarım varsayımı |
-| OSPF maliyetleri (bina hattı 10/100, dağıtım–çekirdek 5/50, çekirdek arası 5, bina transit 10), tek alan (alan 0) | `adresleme_uret.py` | Tasarım kararı; Batfish–FRR aşamasında sınanacak |
-| Cihaz başına 2 Mbps, kablolu uç başına 5 Mbps beklenen trafik | `topoloji_dogrula.py`, `telemetri_uret.py` | Tasarım varsayımı |
-| Telemetri formülleri (gecikme, kayıp, CPU, bellek) | `telemetri_uret.py` | Basitleştirilmiş simülasyon modeli |
+| Eşzamanlı kablosuz cihazların %85'i öğrenci, %15'i personel | `topoloji_dogrula.py` | Tasarım varsayımı (aktif-aktif bölüşüm için) |
+| Cihaz başına 2 Mbps, kablolu uç başına 5 Mbps beklenen trafik | `topoloji_dogrula.py` | Tasarım varsayımı |
+| Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına) | Planlanan (H4) | Henüz belirlenmedi; kaynağı bulunamayan fiyatlar "tasarım varsayımı" olarak işaretlenecek |
+
+Arşivlenen (gelecek çalışma) varsayımlar: alt ağ boyutlandırmada %25 adres payı ve OSPF maliyetleri (`arsiv/scripts/adresleme_uret.py`), telemetri formülleri (`arsiv/scripts/telemetri_uret.py`). Bu değerler bu sürümde kullanılmaz.
