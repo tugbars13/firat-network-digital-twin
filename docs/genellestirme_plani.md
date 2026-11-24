@@ -6,6 +6,14 @@
 > 1. **ORM:** SQLModel.
 > 2. **Senaryo B:** veritabanında Fırat kampüsüne bağlı bir **taslak** olarak tutulur. `data/senaryo_b/` CSV'leri regresyon testleri (T19, T23, M15) için olduğu gibi kalır.
 > 3. **Fiyatlar:** Türk lirası (TL). Her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlenir; kaynak bulunursa eklenir.
+> 4. **İkinci kampüs:** kurgusal ad ve konum (bölüm 9).
+> 5. **Düzenleme yalnız 2B'de;** 3B salt görüntüleme (bölüm 6).
+> 6. **Port:** dolu porta yeni kablo HATA (kayıt reddedilir); içe aktarılan veride port aşımı UYARI (bölüm 5).
+> 7. **Bina silme:** içinde cihaz olan bina silinirken önce onay istenir; onaylanınca cihaz ve bağlantılarıyla birlikte silinir (bölüm 5–6).
+> 8. **Yedek hat hedefleri:** şimdilik yalnız dağıtım ya da çekirdek switch'i; başka binanın switch'i (erişim katmanı transit) danışmana sorulacak (bölüm 8).
+> 9. **Eski API adresleri** (`/api/binalar` vb.) H3 sonunda, 16 Aralık'ta kaldırılır (bölüm 5).
+> 10. **Adreslerde kampüs kodu** kullanılır: `/api/kampusler/firat/...` (bölüm 3, 5).
+>
 > Bütün veriler sentetiktir; Fırat Üniversitesi **örnek kampüstür**. Bu plandaki fiyatlar, kampüsler ve sayılar da sentetiktir.
 
 ## 0. Özet: ne yapacağız, hangi sırayla?
@@ -398,6 +406,9 @@ Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
 **Yazma kuralları:**
 - **Yazma yanıtı:** her yazma isteği `{kayit, hatalar: [], uyarilar: [...], ozet}` döndürür. `ozet` şunları içerir: tek hata noktası sayısı, yedeksiz bina sayısı, 20:1 aşan bina sayısı.
 - **HATA varsa** kayıt yazılmaz; yanıt 422 olur.
+- **Port kuralı (karar 6):** boş portu olmayan cihaza yeni bağlantı eklemek HATA'dır. İçe aktarılan veride (CSV) port aşımı varsa aktarım durmaz; ilgili cihazlar için UYARI üretilir.
+- **Bina silme (karar 7):** binada cihaz varsa `DELETE` önce 409 döndürür ve silinecek cihaz ile bağlantıların listesini verir. Arayüz bu listeyle onay ister; kullanıcı onaylarsa istek `?zincir=true` ile tekrarlanır ve hepsi tek işlemde silinir.
+- **Kampüs kodu (karar 10):** adreslerde sayısal kimlik değil kampüs kodu kullanılır (`/api/kampusler/firat/...`). Kod kampüs oluşturulurken bir kez verilir ve sonradan değiştirilemez.
 - **`?taslak=<id>` verilirse** değişiklik tablolara değil, taslağa yazılır.
 
 | Yöntem | Adres | Görev | UC |
@@ -427,7 +438,7 @@ Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
 | POST | `/api/kampusler/{k}/taslaklar/{id}/onayla` | Taslağı uygula (tek işlemde; `surum` kontrolü) | UC-20 |
 | GET / POST / PATCH | `/api/katalog/cihazlar`, `/api/katalog/kablolar` | Katalog ve kablo türleri | — |
 
-- **Eski adresler** (`/api/binalar` vb.) H1'de `firat` kampüsüne yönlenen takma ad olarak kalır, H3 sonunda kaldırılır. Böylece arayüz hiçbir an bozulmaz.
+- **Eski adresler** (`/api/binalar` vb., karar 9) H1'de `firat` kampüsüne yönlenen takma ad olarak kalır ve **16 Aralık'ta (H3 sonu)** kaldırılır. Böylece geçiş sırasında arayüz hiçbir an bozulmaz, teslimde de tek adres sistemi kalır.
 - **Performans:** her değişiklikte tam analiz Fırat'ta kabaca 1 saniyenin altında olmalı (ölçülecek). Gerekirse:
   - SPOF için her elemanı tek tek düşürmek yerine networkx'in `articulation_points` ve `bridges` fonksiyonları kullanılır;
   - sonuç kampüs `surum`'una göre önbelleğe alınır.
@@ -443,13 +454,13 @@ Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
 | Bina ekle | Haritaya tıkla → form (kod, ad, tür, kat, kullanıcı, kritik). Sistem K1–K5'e göre önerilen AP/switch sayısını gösterir; "önerilen cihazları da ekle" kutusu. |
 | Cihaz ekle | Bina panelinde "Cihaz ekle": tür, kat, katalog modeli. Kod ve IP otomatik doldurulur. |
 | **Kablo çek** | 1) Kaynak binaya tıkla → listeden cihaz seç; 2) hedef binaya tıkla → cihaz seç. Sistem kablo türünü ve K9 uzunluğunu önerir. Boş portu olmayan cihaz soluk gösterilir ve seçilemez. |
-| Sil | Seçili öğe için onay penceresi; bina silinirken etkilenecek cihaz ve bağlantı sayısı gösterilir. |
+| Sil | Seçili öğe için onay penceresi. Bina silinirken (karar 7) "Bu binada N cihaz ve M bağlantı var, hepsi silinsin mi?" sorulur ve liste gösterilir. |
 | **Port doluluğu** | Her switch satırında çubuk: "12/48". %80 üstü turuncu, dolu kırmızı. |
 | **Uyarı paneli (UC-07)** | Yan panelde sekme: hata / uyarı / bilgi sayıları; her satıra tıklayınca ilgili binaya odaklanır. Her değişiklikten sonra kendini yeniler. |
 | **Taslak şeridi** | Ekran üstünde: "Taslak · 3 değişiklik — Karşılaştır · Onayla · Vazgeç · Geri al". |
 | **Karşılaştırma ekranı** | İki sütun (Önce / Sonra): SPOF, yedeksiz bina, 20:1 aşan bina, uyarı sayısı, toplam maliyet; farklar renkli. Haritada eklenen öğeler yeşil, silinenler kırmızı kesik çizgi, değişenler turuncu. Altında değişiklik listesi. |
 | **Yedek hat önerisi** | Yedeksiz binanın panelinde "Yedek hat öner" düğmesi. Önerilen hat haritada kesik çizgiyle, uzunluğu ve maliyetiyle çizilir. "Taslağa ekle" düğmesi. |
-| **3B uyumu** | 3B görünüm **salt görüntüleme** olarak kalır (düzenleme yalnız 2B'de). Taslak açıksa 3B de taslağı gösterir. Şekli olmayan yeni bina, `BASIT` şablonla kat ve kullanıcıdan otomatik boyutlanır (`boyutlar()` mantığı frontend'e ya da API'ye taşınır). Bölge düğmeleri ve vurgular veriden üretilir (bölüm 1.4). |
+| **3B uyumu** | 3B görünüm **salt görüntüleme** olarak kalır (karar 5: düzenleme yalnız 2B'de). Taslak açıksa 3B de taslağı gösterir. Şekli olmayan yeni bina, `BASIT` şablonla kat ve kullanıcıdan otomatik boyutlanır (`boyutlar()` mantığı frontend'e ya da API'ye taşınır). Bölge düğmeleri ve vurgular veriden üretilir (bölüm 1.4). |
 
 ---
 
@@ -482,7 +493,7 @@ Basit ve savunması kolay olduğu için ana yöntem budur.
    - Tek switch'li binada aynı switch kullanılır ve "switch arızasına karşı korumaz" notu düşülür.
 2. **Aday hedefler:**
    - Birincil dağıtım switch'i **dışındaki** bütün dağıtım switch'leri. Dağıtım katmanı olmayan kampüste: birincil çekirdek dışındaki çekirdek.
-   - Başka bir binanın erişim switch'i aday değildir. Bu, "erişim katmanı transit olsun mu" açık kararına bağlıdır (bölüm 11.3, bekleyen soru 5).
+   - Başka bir binanın erişim switch'i aday değildir (karar 8). Danışman "erişim katmanı transit olabilir" derse yalnızca aday listesi genişler; algoritmanın geri kalanı değişmez.
 3. **Her aday için:**
    - uzunluk = K9 (haversine × güzergâh katsayısı)
    - maliyet = uzunluk × `metre_fiyati` + `sabit_maliyet` (+ boş port yoksa yeni switch maliyeti)
@@ -504,7 +515,7 @@ Basit ve savunması kolay olduğu için ana yöntem budur.
 
 ## 9. İkinci sentetik örnek kampüs
 
-**Öneri:** Gerçek bir üniversiteye benzemeyen **kurgusal** bir kampüs: "Örnek Kampüs B (kurgusal)". Fırat'tan bilerek farklı olsun ki genelleştirme gerçekten sınansın.
+**Karar (4):** Gerçek bir üniversiteye benzemeyen **kurgusal** bir kampüs: "Örnek Kampüs B (kurgusal)". Fırat'tan bilerek farklı olsun ki genelleştirme gerçekten sınansın.
 
 | Özellik | Fırat (örnek A) | Örnek B |
 |---|---|---|
@@ -523,7 +534,7 @@ Basit ve savunması kolay olduğu için ana yöntem budur.
 
 ## 10. Haftalık görev listesi
 
-Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların cevaplanması içindir.
+Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez gözden geçirilmesi içindir.
 
 ### H1 · 26 Kasım – 2 Aralık: Veritabanı
 | Gün | Görev | Bitti ölçütü |
@@ -534,13 +545,13 @@ Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların c
 | 29 Kas (Paz) | SQLModel tabloları + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için) | `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
 | 30 Kas (Pzt) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
 | 1 Ara (Sal) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri` | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; otomatik test geçiyor |
-| 2 Ara (Çar) | Okuma uç noktaları veritabanından; eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
+| 2 Ara (Çar) | Okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
 
 ### H2 · 3 – 9 Aralık: CRUD API
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
 | 3 Ara | `AgModeli` (bellekte model, `uygula(degisiklik)`), HATA/UYARI ayrımı, genel kuralların uyarı üretmesi | Birim testleri: her genel kural için bir "bozuk" ve bir "sağlam" örnek; Fırat + Senaryo B taslağı = `data/senaryo_b/` (kanıt 4) |
-| 4 Ara | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; silmede 409 / zincir) | Uç nokta testleri; Fırat REG bozulmuyor |
+| 4 Ara | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; içi dolu binada 409 + liste, onayla `?zincir=true`) | Uç nokta testleri; Fırat REG bozulmuyor |
 | 5 Ara | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
 | 6 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
 | 7 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir) |
@@ -556,7 +567,7 @@ Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların c
 | 13 Ara | Kablo çek (iki adımlı seçim) + sil | İki bina arasında hat çekilip uzunluğu gösteriliyor |
 | 14 Ara | Uyarı paneli + tıklayınca odaklanma | Yedeksiz bina eklenince uyarı anında çıkıyor |
 | 15 Ara | 3B uyumu (yeni binalar şablonla; bölgeler veriden; çakışma testi yeni binalarla) | 3B'de yeni bina görünüyor; `bina_cakisma_testi.mjs` geçiyor |
-| 16 Ara | Tampon gün + danışmana kısa gösterim | Uçtan uca senaryo: bina → cihaz → kablo → uyarı |
+| 16 Ara | Eski API adreslerinin kaldırılması (karar 9) + tampon gün + danışmana kısa gösterim | Uçtan uca senaryo: bina → cihaz → kablo → uyarı; kodda `/api/binalar` gibi eski adres kalmadı (grep) |
 
 ### H4 · 17 – 23 Aralık: Taslak, öneri, maliyet, ikinci kampüs
 | Gün | Görev | Bitti ölçütü |
@@ -581,7 +592,7 @@ Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların c
 
 ---
 
-## 11. Riskler, kırpma sırası, açık sorular
+## 11. Riskler, kırpma sırası, kararlar
 
 ### 11.1 Riskler
 | Risk | Etki | Önlem |
@@ -607,15 +618,21 @@ Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların c
 
 **Kırpılmayacak çekirdek:** veritabanı + kayıpsız aktarım, CRUD API, 2B düzenleme, uyarı paneli, taslak karşılaştırma ve onay, bina bazında yedek hat önerisi, temel maliyet tahmini, ikinci örnek kampüs.
 
-### 11.3 Açık sorular
+### 11.3 Kararlar (açık soru kalmadı)
 
-**Karar verildi (24 Kasım 2026):** ORM → SQLModel · Senaryo B → salt okunur taslak, `data/senaryo_b/` regresyon için kalır · Fiyatlar → TL, "Kasım 2026 tasarım varsayımı".
+Bütün sorular 24 Kasım 2026'da cevaplandı:
 
-**Bekleyen (senin kararın):**
-1. **İkinci kampüs:** kurgusal ad ve konum mu (önerilen), yoksa başka bir üniversitenin kamuya açık bina konumları mı?
-2. **Düzenleme yalnız 2B'de mi** (önerilen), yoksa 3B'de de mi?
-3. **Port aşımı:** yeni bağlantıda HATA (önerilen), mevcut veride UYARI. Uygun mu?
-4. **Bina silme:** bağlı cihaz varsa engelle ve sor (önerilen), yoksa otomatik zincirleme silme mi?
-5. **Yedek hat hedefleri:** yalnız dağıtım/çekirdek switch'leri mi (önerilen), başka binanın switch'i de olabilir mi (erişim katmanı transit kararı, danışmanla)?
-6. **Eski API adresleri** H3 sonunda kaldırılsın mı?
-7. **URL'de kampüs kodu** (`/api/kampusler/firat/...`) mı (önerilen, okunur), sayısal kimlik mi?
+| # | Soru | Karar |
+|---|---|---|
+| 1 | ORM | SQLModel |
+| 2 | Senaryo B | Fırat'a bağlı, salt okunur taslak; `data/senaryo_b/` regresyon için kalır |
+| 3 | Fiyatlar | TL, "Kasım 2026 tasarım varsayımı"; kaynak bulunursa eklenir |
+| 4 | İkinci kampüs | Kurgusal ad ve konum |
+| 5 | Düzenleme | Yalnız 2B; 3B salt görüntüleme |
+| 6 | Port aşımı | Yeni kabloda HATA; içe aktarılan veride UYARI |
+| 7 | İçinde cihaz olan bina silme | Önce onay istenir; onaylanınca cihaz ve bağlantılarıyla birlikte silinir |
+| 8 | Yedek hat hedefleri | Şimdilik yalnız dağıtım/çekirdek switch'i |
+| 9 | Eski API adresleri | 16 Aralık'ta (H3 sonu) kaldırılır |
+| 10 | Adreslerde kampüs | Kampüs kodu: `/api/kampusler/firat/...` |
+
+**Danışmana sorulacak (projeyi beklemeye almaz):** Yedek hat başka bir binanın switch'ine bağlanabilir mi (erişim katmanı transit)? Cevap "evet" olursa yalnızca yedek hat önerisinin aday listesi genişler (bölüm 8.1). Bu soru `CLAUDE.md`'deki "Açık kararlar (danışmanla)" listesinde de var.
