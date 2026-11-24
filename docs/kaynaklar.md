@@ -53,6 +53,6 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | Senaryo B: CS02'nin Kütüphane (KUT) binasına taşınması | `ag_modeli_uret.py` → `data/senaryo_b/` | Yalnızca karşılaştırma; konum ve uzunluklar sentetik |
 | Eşzamanlı kablosuz cihazların %85'i öğrenci, %15'i personel | `topoloji_dogrula.py` | Tasarım varsayımı (aktif-aktif bölüşüm için) |
 | Cihaz başına 2 Mbps, kablolu uç başına 5 Mbps beklenen trafik | `topoloji_dogrula.py` | Tasarım varsayımı |
-| Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına) | Planlanan (H4) | Henüz belirlenmedi; kaynağı bulunamayan fiyatlar "tasarım varsayımı" olarak işaretlenecek |
+| Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına, sabit kablo maliyeti) | Planlanan: `cihaz_katalogu` ve `kablo_turu` tabloları (H1 tohum verisi, H4 maliyet tahmini) | Türk lirası (TL); her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlidir. Kaynak bulunursa künyesi `fiyat_kaynagi` alanına ve bu belgeye eklenir. Bkz. `docs/genellestirme_plani.md` |
 
 Arşivlenen (gelecek çalışma) varsayımlar: alt ağ boyutlandırmada %25 adres payı ve OSPF maliyetleri (`arsiv/scripts/adresleme_uret.py`), telemetri formülleri (`arsiv/scripts/telemetri_uret.py`). Bu değerler bu sürümde kullanılmaz.

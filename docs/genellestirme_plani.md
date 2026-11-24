@@ -1,0 +1,621 @@
+# Genelleştirme Planı: Her Kampüs İçin Düzenlenebilir Ağ İkizi
+
+> **Durum:** Plan (24 Kasım 2026). Henüz kod yazılmadı. Kapsam ve H1–H5 yol haritası `CLAUDE.md`'den alınmıştır.
+>
+> **Verilen kararlar (24 Kasım 2026):**
+> 1. **ORM:** SQLModel.
+> 2. **Senaryo B:** veritabanında Fırat kampüsüne bağlı bir **taslak** olarak tutulur. `data/senaryo_b/` CSV'leri regresyon testleri (T19, T23, M15) için olduğu gibi kalır.
+> 3. **Fiyatlar:** Türk lirası (TL). Her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlenir; kaynak bulunursa eklenir.
+> Bütün veriler sentetiktir; Fırat Üniversitesi **örnek kampüstür**. Bu plandaki fiyatlar, kampüsler ve sayılar da sentetiktir.
+
+## 0. Özet: ne yapacağız, hangi sırayla?
+
+1. **Önce taşı, sonra değiştir.** Analiz kodu (`load`, `graph`, `Ctx`) `backend/app/analiz/` paketine taşınır. Fırat'a özel sabitler bir `KampusAyarlari` nesnesine çekilir. Bu adımda hiçbir sonuç değişmemelidir. Kanıt: doğrulama raporu satırı satırına aynı kalır, 22/22 ve 13/13 korunur.
+2. **Sonra veritabanı.** PostgreSQL (Docker) kurulur, Fırat CSV'leri **kayıpsız** aktarılır. Veritabanından geri dışa aktarılan CSV'lerle doğrulayıcı yine 22/22 ve 13/13 verir.
+3. **Sonra yazma.** Ekleme/düzenleme/silme API'si gelir; her değişiklikten sonra kurallar ve uyarılar yeniden hesaplanır.
+4. **Sonra arayüz, taslak, öneri, maliyet, ikinci kampüs.**
+
+Temel ilke: **Fırat, regresyon güvencesidir.** Fırat'a özel sayılar (733 cihaz, 108 halka, 13.517 m) silinmez. Yalnızca "her kampüse uygulanan kural" olmaktan çıkarılıp "Fırat örnek verisinin değişmediğini kanıtlayan test" hâline getirilir.
+
+---
+
+## 1. Koda gömülü Fırat'a özel değerler ve çözümleri
+
+Çözüm türleri:
+- **AYAR:** kampüs ayarı olur (`KampusAyarlari`); Fırat'ın değeri varsayılan olarak kalır.
+- **VERİ:** veriden hesaplanır (örneğin "çekirdek switch'lerin bulunduğu bina" = veri merkezi).
+- **REG:** Fırat'a özel regresyon testi olarak kalır; yalnızca Fırat verisinde çalışır.
+- **KALIR:** Fırat'ın kendi üretici betiğinde kalır. Bu betikler Fırat örnek verisini üretir; genelleştirilmez.
+
+### 1.1 `scripts/topoloji_dogrula.py` (doğrulayıcı, projenin kalbi)
+
+| Satır | Değer | Ne için kullanılıyor | Çözüm |
+|---|---|---|---|
+| 25 | `ROOT` + `DT_ROOT` | Veri klasörü | Taşınınca `load(klasor)` parametresi olur; `DT_ROOT` betikte kalır (mutasyon testi kullanıyor) |
+| 28 | `OVERSUB_TARGET = 20` | 20:1 eşiği | AYAR (kaynak: Cisco 2013) |
+| 29–33 | 1 Gbps uç port, 2 / 5 Mbps trafik, 10 / 40 Gbps hat | Kapasite hesabı | AYAR. Hat hızları ileride `baglanti.hiz_gbps` alanından okunur (VERİ) |
+| 34 | `STUDENT_SHARE = 0.85` | Aktif-aktif bölüşüm (T21) | AYAR |
+| 35 | `EXPECTED_RING = 108` | T17 toplam halka sayısı | REG. Bina başına halka biçimi kontrolü (satır 556) genel kural olarak kalır |
+| 36 | `OLD_FIBER_M = 13517` | T20 tarihsel toplam | REG |
+| 152 | `"BIDB-CS01 ↔ BIDB-CS02"` | T10 açıklama metni | VERİ (çekirdek cihaz kodları veriden yazılır) |
+| 165–166 | 0,6 · 1,2 · 25 · 0,15 · 1,2 · 48 | K1–K5 katsayıları (T12) | AYAR (kampüsün kural katsayıları) |
+| 171 | `kod != "BIDB"` | Toplamlardan veri merkezini hariç tutma | VERİ (veri merkezi = çekirdek cihazların binası) |
+| 175 | `(20900, 611, 21020, 617)` | T13 toplamları | REG |
+| 178 | `from ag_modeli_uret import mesafe` | K9 mesafe hesabı | `analiz/geo.py`'ye taşınır; 1,3 katsayısı AYAR |
+| 351–361, 373, 383 | `BIDB`, `BIDB-SS01`, `BIDB-CS01/02` | Bina başına yedeklilik testleri | VERİ (veri merkezi binası, sunucu switch'leri ve çekirdekler veriden bulunur) |
+| 393–395 | `"BIDB"`, `"KUT"`, `{"BIDB-CS01","BIDB-CS02"}` | Fiziksel ortak arıza olayları | BIDB ve çekirdekler → VERİ; KUT (Senaryo B) → REG |
+| 396–399 | `("MUH","TEK","REK")`, `"SRLG-BIDB-KUT"` | Dağıtım–BIDB güzergâh kesintileri | VERİ (dağıtım switch'leri ve SRLG grupları veriden). BIDB–KUT → REG |
+| 445, 467 | `"BIDB"` | Sunucu switch kaybı, kapasite tablosu | VERİ |
+| 533–538 | T16 `exp = 2/3/109/2/617`, `BIDB` | Cihaz türü sayıları | İkiye bölünür: "sunucu switch'i veri merkezinde ve iki çekirdeğe bağlı" genel kural (VERİ); sayılar REG |
+| 573 | T18 `len(hatdag) == 8`, `{"BIDB"}` | Yedekli bina sayısı | "K7 kuralı ile yedek hatlar uyumlu" genel kural; `8` REG |
+| 581–584 | T19 `BIDB`, `KUT` | Senaryo A/B fiziksel karşılaştırma | REG (Senaryo B Fırat'a özgü) |
+| 661 | T23 `moved == ["BIDB-CS02"]` | Senaryo B envanteri | REG |
+| 862 | `load("data/senaryo_b")` | Senaryo B yükleme | REG (yalnızca Fırat çalıştırmasında) |
+
+### 1.2 Veri üreticileri (Fırat örnek verisini üretenler)
+
+| Dosya:satır | Değer | Çözüm |
+|---|---|---|
+| `topoloji_uret.py:5–24` | 20 binanın adı, kodu, konumu, kullanıcısı | KALIR (Fırat örnek verisi) |
+| `topoloji_uret.py:27` | Bölge sınırları: boylam 39,192 / 39,199 | KALIR. Genel sistemde bölge binanın kendi alanıdır (`bina.bolge`) |
+| `topoloji_uret.py:28–30` | Yerleşke adları, bölge → dağıtım, yedek yönü | KALIR. Genel üreticide (bölüm 9) kampüs tanım dosyasından okunur |
+| `topoloji_uret.py:36`, `ag_modeli_uret.py:168` | Güzergâh katsayısı 1,3 (K9) | AYAR (`guzergah_katsayisi`) |
+| `topoloji_uret.py:41–45` | K1–K5 katsayıları | AYAR |
+| `topoloji_uret.py:49` | Yedek hat eşiği 1.500 kullanıcı (K7) | AYAR (`yedek_hat_esigi`) |
+| `ag_modeli_uret.py:20–21` | `CORE_DEVICES`, `DIST_BY_REGION` | KALIR (Fırat); genel üreticide parametre |
+| `ag_modeli_uret.py:22–28` | Hat hızları, AP port hızı, çift bağlantı | Katalog ve kablo türü tablolarına (bölüm 3) |
+| `ag_modeli_uret.py:30` | Senaryo B: CS02 → KUT | REG |
+| `ag_modeli_uret.py:33–35` | Yönetim IP şeması (`10.0.0.0/24`, `10.1.{b}`, `10.2.{b}`) | AYAR (`yonetim_ip_sablonu`); yeni cihaza IP otomatik verilir |
+
+### 1.3 Backend
+
+| Dosya:satır | Değer | Çözüm |
+|---|---|---|
+| `backend/app/main.py:22` | `sys.path.insert(... "scripts")` | Kalkar (bölüm 2) |
+| `backend/app/main.py:34–35` | Açılışta tek kampüs yüklenir (`BLD, DEVICES, LINKS`, `CTX`) | Her istekte `kampus_id` ile veritabanından (önbellekli) |
+| `backend/app/main.py:89, 102` | Açıklamada "763", örnekte `TEK-DS01` | Genel metin; örnekler Fırat olarak kalabilir |
+| `backend/tests/test_api.py:15–41` | 20/733/763, koordinat aralığı, 8 yedek, 38 omurga, TEK-DS01 | REG: `tests/firat/` altına taşınır; genel API testleri ayrıca yazılır |
+
+### 1.4 Frontend
+
+| Dosya:satır | Değer | Çözüm |
+|---|---|---|
+| `Harita2B.jsx:5` | `MERKEZ = [38.6775, 39.1965]` | AYAR (`kampus.merkez_enlem/boylam`, `varsayilan_zoom`) |
+| `Harita2B.jsx:61` | `b.kod === 'BIDB'` rengi | VERİ (çekirdek barındıran bina) |
+| `geo.js:1` | "Orijin BIDB" | Yorum; orijin = kampüs merkezi |
+| `Sahne3B.jsx:23–28` | `BOLGE_KODLARI`, `BOLGE_ETIKET` (REK/MERKEZ/MUH) | VERİ (`bina.bolge` ve `bina.yerleske` alanlarından gruplanır) |
+| `Sahne3B.jsx:119` | Açılış görünümü `'REK'` | AYAR (`acilis_bolgesi`, yoksa "Tüm kampüs") |
+| `Sahne3B.jsx:122` | Sahne merkezi `BIDB` | AYAR / VERİ (kampüs merkezi) |
+| `Sahne3B.jsx:199` | `BIDB` ve `KUT` düz çatı | VERİ (`bina.sekil` içinde çatı türü) |
+| `Sahne3B.jsx:266–268, 377, 392–393` | Bölge düğmeleri ve lejant | VERİ |
+| `3b/Bina.jsx:112, 213` | `BIDB` soğutma üniteleri ve vurgu | VERİ (bina türü "Veri merkezi") |
+| `sabitler.js:14` | `OMURGA_BINA` (BIDB/MUH/TEK/REK) | VERİ (çekirdek ya da dağıtım switch'i barındıran binalar) |
+| `sabitler.js:31–35` | Hazır senaryolar (TEK-DS01, MUH-DS01, iki çekirdek) | VERİ (her dağıtım switch'i için ve "bütün çekirdekler" için otomatik üretilir) |
+| `App.jsx:132` | Altbilgide "Fırat Üniversitesi" | Kampüse göre: "Bütün veriler sentetiktir." Fırat'ta ek cümle korunur |
+
+### 1.5 Bina şekilleri ve testleri
+
+| Dosya:satır | Değer | Çözüm |
+|---|---|---|
+| `bina_sekilleri_uret.py:28` | OSM `BBOX` | VERİ (binaların sınır kutusu + pay) |
+| `bina_sekilleri_birlestir.py:29` | `KABUL_OSM = {"KUT","EGT","TEK"}` | `bina.sekil_kaynagi` alanı |
+| `bina_sekilleri_birlestir.py:32–38` | Bina koduna göre şablon (`REK: T`, ...) | `bina.sekil` alanı; yeni binada varsayılan `BASIT` + `boyutlar()` |
+| `bina_cakisma_testi.mjs:75` | Merkez `BIDB` | Kampüs merkezi; test her kampüs için çalışır |
+
+### 1.6 Mutasyon testi
+
+| Dosya:satır | Değer | Çözüm |
+|---|---|---|
+| `mutasyon_testi.py:48–76` | Belirli kimlikler (`L0118`, `L0002`, `L0048`, `L0495`, `L0004`, `L0024`, `MUH-AS02`, `BIDB-SS02`) | REG (Fırat verisi üzerinde çalışır). Kod taşınınca M12'nin değiştirdiği satır yeni dosyada aranmalı (bölüm 2.4) |
+
+---
+
+## 2. Backend yeniden düzenlemesi (refactor)
+
+### 2.1 Yeni paket yapısı
+```
+backend/app/
+├── main.py                 # FastAPI uygulaması, yönlendiricileri bağlar
+├── ayarlar.py              # KampusAyarlari (pydantic) + Fırat varsayılanları
+├── db.py                   # Veritabanı bağlantısı (DATABASE_URL, .env'den)
+├── modeller.py             # Veritabanı tabloları (SQLModel)
+├── api/                    # kampusler.py, binalar.py, cihazlar.py, baglantilar.py, taslaklar.py, analiz.py
+└── analiz/                 # VERİTABANINDAN BAĞIMSIZ saf Python
+    ├── geo.py              # mesafe (K9), enlem/boylam yardımcıları
+    ├── graf.py             # load(), graph(), Ctx (impact, service)  ← topoloji_dogrula.py'den taşınır
+    ├── ag_modeli.py        # AgModeli: binalar/cihazlar/bağlantılar sözlüğü + değişiklik uygulama
+    ├── kurallar.py         # Genel kurallar (her kampüs) → hata ve uyarı listesi (UC-07)
+    ├── kapasite.py         # capacity_ext, 20:1
+    ├── senaryolar.py       # scenarios, spof, physical_events (veriye dayalı)
+    ├── oneri.py            # Yedek hat önerisi (bölüm 8)
+    └── maliyet.py          # Maliyet tahmini
+```
+
+- `scripts/topoloji_dogrula.py` **dosya olarak kalır.** Hesap fonksiyonlarını `backend.app.analiz`'den alır; rapor yazma ve Fırat'a özel (REG) testler bu dosyada kalır. Böylece `python3 scripts/topoloji_dogrula.py` komutu ve raporu aynen çalışır.
+- `sys.path` hilesi backend'den kalkar. Yalnızca `scripts/` altındaki betikler depo kökünü yola ekler; bu, araç betikleri için kabul edilebilir.
+- **`analiz/` paketi veritabanını hiç bilmez.** Girdisi düz Python sözlükleridir. Bunun üç faydası var:
+  - Testler veritabanı olmadan çalışır.
+  - Taslak "kopya model üzerinde dene" mantığıyla kolayca kurulur.
+  - Doğrulayıcı CSV ile de, veritabanı ile de aynı sonucu verir.
+
+### 2.2 `KampusAyarlari` nesnesi
+
+Pydantic modeli olarak tanımlanır ve `kampus.ayarlar` (JSONB) alanında saklanır. Varsayılanlar bugünkü Fırat sabitleridir; böylece Fırat sonuçları değişmez.
+
+| Grup | Alanlar (Fırat varsayılanı) |
+|---|---|
+| K1–K5 | `eszamanli_oran` 0,6 · `cihaz_carpani` 1,2 · `ap_basina_cihaz` 25 · `kablolu_oran` 0,15 · `buyume_payi` 1,2 · `switch_port` 48 |
+| K7, K9 | `yedek_hat_esigi` 1500 · `guzergah_katsayisi` 1,3 |
+| Kapasite | `asiri_abonelik_hedefi` 20 · `kablosuz_cihaz_mbps` 2 · `kablolu_uc_mbps` 5 · `ogrenci_payi` 0,85 · `uc_port_gbps` 1 · `bina_hatti_gbps` 10 · `dagitim_cekirdek_gbps` 40 |
+| Adresleme | `yonetim_ip_sablonu` (altyapı `10.0.0.0/24`, erişim `10.1.{b}.0/24`, AP `10.2.{b}.0/24`) |
+| Görünüm | `merkez_enlem`, `merkez_boylam`, `varsayilan_zoom`, `acilis_bolgesi` |
+
+Kaynağı olmayan her ayar `docs/kaynaklar.md`'de "tasarım varsayımı" olarak kalır.
+
+### 2.3 Yirmi iki test: genel kural mı, Fırat'a özel mi?
+
+T1–T15'in adları kodda numarasızdır; numaralar rapordaki sıradan gelir.
+
+| Test | İçerik | Sınıf | Not |
+|---|---|---|---|
+| T1 | Cihaz kimliği benzersiz | **Genel (HATA)** | Yazma sırasında engeller |
+| T2 | Bağlantı kimliği benzersiz | **Genel (HATA)** | |
+| T3 | Bağlantının iki ucu var | **Genel (HATA)** | Veritabanında yabancı anahtar ile de korunur |
+| T4 | Kendine bağlanan cihaz yok | **Genel (HATA)** | |
+| T5 | Aynı iki cihaz arasında aynı türde ikinci bağlantı yok | **Genel (HATA)** | |
+| T6 | İzole cihaz yok | **Genel (UYARI)** | Düzenleme sırasında geçici olarak olabilir |
+| T7 | Ağ tek parça | **Genel (UYARI)** | |
+| T8 | Yönetim IP benzersiz ve özel | **Genel (HATA)** | |
+| T9 | Her dağıtım switch'i çekirdeğe bağlı | **Genel (UYARI)** | Dağıtım katmanı olmayan kampüste (bölüm 9) boş geçer |
+| T10 | Çekirdekler birbirine bağlı | **Genel (UYARI)** | Tek çekirdekli kampüste "uygulanamaz" |
+| T11 | Envanter `topoloji.csv` ile uyumlu | **Genel → UYARI** | Yeni sistemde "binadaki AP/switch sayısı K2/K5 önerisinden az" uyarısı olur |
+| T12 | K1–K5 yeniden hesap | **Genel (AYAR ile)** | Yalnızca "hesaplanan" değerli binalara uygulanır |
+| T13 | Toplamlar 20.900 / 611 / 21.020 / 617 | **Fırat (REG)** | |
+| T14 | Fiber uzunluğu K9 ile tutarlı | **Genel (AYAR ile)** | |
+| T15 | Her yedek hat binayı ayakta tutuyor | **Genel (UYARI)** | |
+| T16 | Sunucu switch'i ayrımı ve sayılar | **Bölünür** | "Veri merkezinde, iki çekirdeğe bağlı" genel; 2/3/109/2/617 REG |
+| T17 | Halka biçimi + toplam 108 | **Bölünür** | Bina başına halka genel (UYARI); 108 REG |
+| T18 | K7 ile yedek hat uyumu + 8 bina | **Bölünür** | Kural uyumu genel (UYARI); 8 REG |
+| T19 | Senaryo A/B fiziksel ortak arıza | **Fırat (REG)** | SRLG tanımlı olması genel uyarı olabilir |
+| T20 | Fiber toplamı 13.517 + bileşenler | **Bölünür** | "Uzunluk yalnız K9 hatlarında" genel; 13.517 REG |
+| T21 | Aktif-pasif / aktif-aktif kapasite | **Genel (AYAR ile)** | 20:1 aşımı UC-07 uyarısı olur |
+| T23 | Senaryo B envanteri | **Fırat (REG)** | |
+
+**Sonuç:**
+- Fırat çalıştırmasında rapor yine **22 test** gösterir; numaralar değişmez.
+- Her kampüse şu kurallar uygulanır: **tamamen genel 15 test** (T1–T12, T14, T15, T21) ve bölünen dört testin (T16, T17, T18, T20) genel kısımları; toplam 19 kontrol. Tamamen Fırat'a özel olanlar: T13, T19, T23 ve bölünen testlerin sayı kısımları. Bunlar yazma anında **HATA** (kayıt reddedilir) ya da **UYARI** (kayıt kabul edilir, uyarı panelinde görünür) üretir.
+- Fırat'a özel kontroller `backend/tests/firat/` altında pytest olarak da çalışır.
+
+### 2.4 Mutasyon testine etkisi
+- `mutasyon_testi.py` bugün `scripts/` klasörünü geçici klasöre kopyalıyor. Taşımadan sonra `backend/app/analiz/` de kopyalanmalı ve geçici klasör `PYTHONPATH`'in başına konmalı. Aksi hâlde mutasyon gerçek koda değil, kopyaya uygulanmamış olur.
+- M12'nin aradığı `s1 = math.ceil(cihaz * STUDENT_SHARE) ...` satırı `analiz/kapasite.py`'ye taşınacak; mutasyon hedef dosyası güncellenmeli. `STUDENT_SHARE` ayara dönüşünce satırın metni de değişir; mutasyon yeni metne göre yazılmalı.
+- Kabul ölçütü: taşımadan sonra **13/13** ve hatasız kontrol kopyası çıkış kodu 0.
+
+---
+
+## 3. Veri modeli (PostgreSQL)
+
+### 3.1 Teknoloji seçimi
+- **SQLModel** (karar verildi, 24 Kasım):
+  - FastAPI ile aynı yazarın kütüphanesi; tablo ve API şeması tek sınıfta yazılır. 5 haftalık süre ve öğrenme eğrisi için en kısa yol.
+  - Altında SQLAlchemy 2.0 çalışır. Gerekirse JSONB gibi özel alanlar `sa_column` ile yazılır; işler büyürse doğrudan SQLAlchemy'ye geçilebilir.
+- **Alembic:** şema değişiklikleri için. Her tablo değişikliği numaralı bir dosya olur (`alembic upgrade head`). Danışmana "şema nasıl evrildi" sorusunun cevabı da budur.
+- **Sürücü:** `psycopg` (sürüm 3). Senkron çalışılır: networkx hesapları zaten CPU'da; async karmaşıklığına gerek yok.
+- **PostGIS kullanılmaz.** Mesafe hesabı (K9) Python'da haversine ile yapılıyor ve sonuç doğrulayıcıyla aynı kalmalı. Bu, `docs/mimari.md`'deki eski PostGIS planından bilinçli bir sapmadır.
+
+### 3.2 Tablolar
+
+**Kayıpsızlık ilkesi:** Fırat CSV'lerindeki her sütun ya bir tablo sütununa ya da `ek` (JSONB) alanına yazılır. Böylece veritabanından geri dışa aktarılan CSV birebir aynı olur.
+
+```sql
+-- Taslak şema; Alembic ile üretilecek. Adlar Türkçe, ASCII.
+CREATE TABLE kampus (
+  id            SERIAL PRIMARY KEY,
+  kod           TEXT UNIQUE NOT NULL,          -- URL'de kullanılır: 'firat', 'ornek-b'
+  ad            TEXT NOT NULL,
+  aciklama      TEXT,
+  sentetik      BOOLEAN NOT NULL DEFAULT TRUE, -- arayüzde "sentetik" rozeti
+  ayarlar       JSONB NOT NULL,                -- KampusAyarlari
+  surum         INTEGER NOT NULL DEFAULT 1,    -- her onaylı değişiklikte +1 (taslak çakışma kontrolü)
+  olusturma     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  guncelleme    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE bina (
+  id            SERIAL PRIMARY KEY,
+  kampus_id     INTEGER NOT NULL REFERENCES kampus(id) ON DELETE CASCADE,
+  kod           TEXT NOT NULL,                 -- 'MUH'
+  ad            TEXT NOT NULL,
+  tur           TEXT NOT NULL,                 -- 'Fakülte', 'Veri merkezi', 'Destek binası', 'İdari'
+  kat           INTEGER NOT NULL CHECK (kat >= 1),
+  kullanici     INTEGER NOT NULL CHECK (kullanici >= 0),   -- tepe kullanıcı (K1 girdisi)
+  kritik        BOOLEAN NOT NULL DEFAULT FALSE,             -- K7
+  enlem         DOUBLE PRECISION NOT NULL,
+  boylam        DOUBLE PRECISION NOT NULL,
+  bolge         TEXT,                          -- 'Batı' / 'Orta' / 'Doğu' / 'Çekirdek'
+  yerleske      TEXT,
+  konum_kaynagi TEXT,
+  deger_turu    TEXT,                          -- 'hesaplanan' ya da elle girilen alanların listesi
+  elle_degerler JSONB,                         -- ör. BIDB: {"ap":6,"kablolu":60,"sw":2}
+  sekil         JSONB,                         -- 3B taban parçaları (GeoJSON benzeri), şablon, çatı türü
+  sekil_kaynagi TEXT,                          -- 'OpenStreetMap' / 'temsilî' / ...
+  ek            JSONB,                         -- CSV'deki diğer sütunlar (birincil, yedek, kural_yedek...)
+  UNIQUE (kampus_id, kod)
+);
+
+CREATE TABLE cihaz_katalogu (
+  id               SERIAL PRIMARY KEY,
+  kampus_id        INTEGER REFERENCES kampus(id) ON DELETE CASCADE,  -- NULL = bütün kampüsler
+  model            TEXT NOT NULL,              -- sentetik ad: 'Erişim-48G-4X'
+  tur              TEXT NOT NULL,              -- CORE / DISTRIBUTION / ACCESS / SERVER_SWITCH / AP
+  port_sayisi      INTEGER NOT NULL,           -- erişim portları
+  port_hizi_gbps   NUMERIC NOT NULL,
+  uplink_sayisi    INTEGER NOT NULL DEFAULT 0,
+  uplink_hizi_gbps NUMERIC,
+  birim_fiyat      NUMERIC(12,2),              -- TL
+  para_birimi      TEXT NOT NULL DEFAULT 'TRY',
+  fiyat_kaynagi    TEXT NOT NULL DEFAULT 'Kasım 2026 tasarım varsayımı'  -- kaynak bulunursa künyesi yazılır
+);
+
+CREATE TABLE kablo_turu (
+  id             SERIAL PRIMARY KEY,
+  kampus_id      INTEGER REFERENCES kampus(id) ON DELETE CASCADE,    -- NULL = bütün kampüsler
+  ad             TEXT NOT NULL,                -- 'Tek modlu fiber 10G'
+  ortam          TEXT NOT NULL,                -- 'fiber' / 'bakır'
+  hiz_gbps       NUMERIC NOT NULL,
+  metre_fiyati   NUMERIC(12,2),                -- TL / metre
+  sabit_maliyet  NUMERIC(12,2),                -- TL; iki uç modül + işçilik
+  para_birimi    TEXT NOT NULL DEFAULT 'TRY',
+  fiyat_kaynagi  TEXT NOT NULL DEFAULT 'Kasım 2026 tasarım varsayımı'
+);
+
+CREATE TABLE cihaz (
+  id            SERIAL PRIMARY KEY,
+  kampus_id     INTEGER NOT NULL REFERENCES kampus(id) ON DELETE CASCADE,
+  kod           TEXT NOT NULL,                 -- 'MUH-AS02'
+  ad            TEXT NOT NULL,
+  tur           TEXT NOT NULL,                 -- CORE / DISTRIBUTION / ACCESS / SERVER_SWITCH / AP
+  rol           TEXT,                          -- core / distribution / uplink-primary / uplink-backup / access / server / wireless
+  bina_id       INTEGER NOT NULL REFERENCES bina(id) ON DELETE RESTRICT,
+  katalog_id    INTEGER REFERENCES cihaz_katalogu(id),
+  kat           INTEGER,
+  yonetim_ip    INET NOT NULL,
+  durum         TEXT NOT NULL DEFAULT 'up',
+  ek            JSONB,                         -- region, layer gibi CSV sütunları
+  UNIQUE (kampus_id, kod),
+  UNIQUE (kampus_id, yonetim_ip)               -- T8
+);
+
+CREATE TABLE baglanti (
+  id               SERIAL PRIMARY KEY,
+  kampus_id        INTEGER NOT NULL REFERENCES kampus(id) ON DELETE CASCADE,
+  kod              TEXT NOT NULL,              -- 'L0047'
+  kaynak_cihaz_id  INTEGER NOT NULL REFERENCES cihaz(id) ON DELETE RESTRICT,
+  hedef_cihaz_id   INTEGER NOT NULL REFERENCES cihaz(id) ON DELETE RESTRICT,
+  tur              TEXT NOT NULL,              -- BUILDING_UPLINK / DIST_CORE / CORE_INTERCONNECT / SERVER_UPLINK / ACCESS_RING / AP_ACCESS
+  kablo_turu_id    INTEGER REFERENCES kablo_turu(id),
+  hiz_gbps         NUMERIC NOT NULL,
+  uzunluk_m        INTEGER,                    -- yalnız binalar arası; K9 ile hesaplanır
+  uzunluk_dayanagi TEXT,
+  birincil_yedek   TEXT NOT NULL CHECK (birincil_yedek IN ('PRIMARY','BACKUP')),
+  srlg             TEXT,
+  durum            TEXT NOT NULL DEFAULT 'up',
+  UNIQUE (kampus_id, kod),
+  CHECK (kaynak_cihaz_id <> hedef_cihaz_id)   -- T4
+);
+
+CREATE TABLE taslak (
+  id           SERIAL PRIMARY KEY,
+  kampus_id    INTEGER NOT NULL REFERENCES kampus(id) ON DELETE CASCADE,
+  ad           TEXT NOT NULL,
+  aciklama     TEXT,
+  durum        TEXT NOT NULL DEFAULT 'acik' CHECK (durum IN ('acik','onaylandi','vazgecildi')),
+  salt_okunur  BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE: karşılaştırılabilir ama onaylanamaz/değiştirilemez (Senaryo B)
+  temel_surum  INTEGER NOT NULL,               -- açıldığı andaki kampus.surum
+  olusturma    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  kapanis      TIMESTAMPTZ
+);
+
+CREATE TABLE taslak_degisiklik (
+  id         SERIAL PRIMARY KEY,
+  taslak_id  INTEGER NOT NULL REFERENCES taslak(id) ON DELETE CASCADE,
+  sira       INTEGER NOT NULL,
+  islem      TEXT NOT NULL CHECK (islem IN ('ekle','guncelle','sil')),
+  varlik     TEXT NOT NULL CHECK (varlik IN ('bina','cihaz','baglanti')),
+  kod        TEXT NOT NULL,                    -- etkilenen kaydın kodu
+  veri       JSONB,                            -- yeni değerler (sil için boş)
+  UNIQUE (taslak_id, sira)
+);
+```
+
+**İlişkiler:**
+- kampus 1–N bina, cihaz, bağlantı, taslak.
+- bina 1–N cihaz.
+- cihaz 1–N bağlantı (kaynak ya da hedef olarak).
+- katalog 1–N cihaz; kablo_turu 1–N bağlantı.
+- taslak 1–N taslak_degisiklik.
+
+**Neden bu tercihler?**
+- **Kodlar kampüs içinde benzersiz** (`UNIQUE (kampus_id, kod)`). Böylece "MUH" iki kampüste ayrı ayrı var olabilir. URL'lerde ve CSV'de kod kullanılır, iç kimlik (`id`) görünmez.
+- **Taslak, değişiklik listesi olarak tutulur; tabloların kopyası olarak değil.**
+  - Karşılaştırma için mevcut model belleğe alınır ve değişiklikler sırayla uygulanır (`AgModeli.uygula`). Sonra iki model aynı analizden geçirilir.
+  - Tek kullanıcı olduğu için çakışma riski düşük. Yine de onayda `temel_surum == kampus.surum` kontrol edilir.
+  - **Senaryo B** (karar 2) Fırat kampüsüne bağlı, `salt_okunur = TRUE` bir taslaktır: "Senaryo B: CS02 Kütüphane'de (karşılaştırma)". Değişiklik listesi kısadır: `BIDB-CS02` cihazının binası `KUT` olur; CS02'ye giden hatların uzunluğu, dayanağı ve SRLG'si güncellenir (T23 farkın yalnız bunlar olduğunu zaten sınıyor). Salt okunur olduğu için yanlışlıkla onaylanıp Fırat'ın mevcut tasarımını değiştiremez. Arayüzde "Taslaklar" listesinde hazır bir karşılaştırma örneği olarak görünür; taslak özelliğinin de ilk gösterimi olur.
+  - Fırat sonradan düzenlenirse (kampüs `surum` artarsa) Senaryo B taslağı yine güncel tasarımın üstüne uygulanarak karşılaştırılır; regresyon güvencesi ise değişmeyen `data/senaryo_b/` CSV'lerindedir.
+- **Port doluluğu ayrı bir sütunda tutulmaz,** bağlantı sayısından hesaplanır. Böylece tutarsızlık olmaz.
+
+---
+
+## 4. Docker Compose ve Fırat verisinin aktarılması
+
+### 4.1 `docker-compose.yml` taslağı (yalnızca PostgreSQL)
+```yaml
+# Kampüs Ağı Dijital İkizi — geliştirme veritabanı
+services:
+  db:
+    image: postgres:18-alpine          # sürüm H1'de kontrol edilip sabitlenecek
+    container_name: dijital-ikiz-db
+    restart: unless-stopped
+    env_file: .env                     # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+    ports:
+      - "127.0.0.1:5432:5432"          # yalnızca bu bilgisayardan erişilebilir
+    volumes:
+      - pgdata:/var/lib/postgresql     # PostgreSQL 18 imajı bu yolu bekler (17 ve öncesi: .../data)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
+```
+
+- **`.env`** (depoya girmez; `.gitignore`'da zaten var) şu anahtarları içerir: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`.
+- **`.env.example`** depoya girer; değerler boş ya da açıkça örnektir.
+- Backend bağlantı adresini `DATABASE_URL`'den okur.
+- Testler için ayrı veritabanı (`..._test`) aynı konteynerde açılır.
+- Not: Docker Desktop komutları `~/.docker/bin` altında. Tuğba'nın terminalinde `.zprofile` ile PATH'te; Claude'un çalıştırdığı kabukta PATH'te görünmüyor. Claude komutları tam yolla çalıştırmalı ya da Tuğba'ya çalıştırtmalı.
+
+### 4.2 Aktarım ve kanıt
+Yeni araç: `python -m backend.app.aktarim ice --kampus firat --klasor data` ve `... disa --kampus firat --klasor <hedef>`.
+
+1. `docker compose up -d` → `alembic upgrade head`.
+2. **İçe aktarma:** `data/topoloji.csv`, `devices.csv`, `links.csv` → kampüs `firat`; `bina_sekilleri.geojson` → `bina.sekil`. Sentetik katalog ve kablo türleri tohum verisi olarak eklenir (fiyatlar TL, "Kasım 2026 tasarım varsayımı").
+   **Senaryo B:** `data/senaryo_b/` ile `data/` karşılaştırılır; aradaki farklar Fırat'a bağlı, salt okunur bir taslağın değişiklik listesi olarak yazılır. `data/senaryo_b/` klasörü silinmez, regresyon testleri onu okumaya devam eder.
+3. **Sayım kontrolü:** 20 bina, 733 cihaz, 763 bağlantı, cihaz türü dağılımı 2/3/109/2/617.
+4. **Dışa aktarma:** veritabanı → geçici klasöre aynı biçimde CSV.
+5. **Kanıt 1 (kayıpsızlık):** her CSV, satırlar koda göre sıralanıp asıl dosyayla karşılaştırılır → fark yok.
+6. **Kanıt 2 (doğrulama):** `DT_ROOT=<geçici> python3 scripts/topoloji_dogrula.py` → **22/22**. Ayrıca `data/dogrulama_sonuclari.json` ile karşılaştırılır → aynı.
+7. **Kanıt 3 (mutasyon):** `mutasyon_testi.py --veri <geçici>` (yeni parametre) → **13/13**.
+8. **Kanıt 4 (Senaryo B taslağı):** Fırat modeli belleğe alınır, Senaryo B taslağı uygulanır, sonuç CSV'ye yazılır → `data/senaryo_b/` ile aynı. (`AgModeli.uygula` 3 Aralık'ta yazılacağı için bu kanıt o gün eklenir.)
+9. Bu adımlar `backend/tests/firat/test_aktarim_kayipsiz.py` olarak otomatik teste dönüşür. Böylece ileride kimse fark etmeden veriyi bozamaz.
+
+---
+
+## 5. API uç noktaları
+
+Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
+
+**Yazma kuralları:**
+- **Yazma yanıtı:** her yazma isteği `{kayit, hatalar: [], uyarilar: [...], ozet}` döndürür. `ozet` şunları içerir: tek hata noktası sayısı, yedeksiz bina sayısı, 20:1 aşan bina sayısı.
+- **HATA varsa** kayıt yazılmaz; yanıt 422 olur.
+- **`?taslak=<id>` verilirse** değişiklik tablolara değil, taslağa yazılır.
+
+| Yöntem | Adres | Görev | UC |
+|---|---|---|---|
+| GET / POST | `/api/kampusler` | Kampüsleri listele / oluştur | UC-15 |
+| GET / PATCH / DELETE | `/api/kampusler/{k}` | Kampüs bilgisi, ayarlar, silme | UC-15 |
+| POST | `/api/kampusler/{k}/ice-aktar` | CSV yükle (çok parçalı form); satır satır hata raporu | UC-13 |
+| GET | `/api/kampusler/{k}/disa-aktar` | CSV'leri zip olarak indir | — |
+| GET / POST | `/api/kampusler/{k}/binalar` | Listele / ekle | UC-03, UC-16 |
+| GET / PATCH / DELETE | `/api/kampusler/{k}/binalar/{kod}` | Detay / düzenle / sil (bağlı cihaz varsa 409 + liste; `?zincir=true` ile birlikte silinir) | UC-16 |
+| GET / POST | `/api/kampusler/{k}/cihazlar` (`?bina=&tur=`) | Listele / ekle (kod ve yönetim IP otomatik önerilir) | UC-04, UC-17 |
+| GET / PATCH / DELETE | `/api/kampusler/{k}/cihazlar/{kod}` | Detay (port doluluğu dahil) / düzenle / sil | UC-04, UC-17 |
+| GET / POST | `/api/kampusler/{k}/baglantilar` (`?omurga=true`) | Listele / ekle (uzunluk K9 ile otomatik, port kontrolü) | UC-05, UC-18 |
+| GET / PATCH / DELETE | `/api/kampusler/{k}/baglantilar/{kod}` | Detay / düzenle / sil | UC-18 |
+| GET | `/api/kampusler/{k}/bina-sekilleri` | 3B taban şekilleri | UC-01 |
+| GET | `/api/kampusler/{k}/uyarilar` | Tasarım uyarıları: SPOF, dolu port, 20:1, K kuralı ihlali | UC-07 |
+| GET | `/api/kampusler/{k}/dogrulama` | Genel kuralların sonucu (test listesi) | UC-07 |
+| POST | `/api/kampusler/{k}/senaryo` | Arıza etki analizi (bugünkü `/api/senaryo`) | UC-10 |
+| GET | `/api/kampusler/{k}/yedeklilik` | Yedeksiz binalar ve tek hata noktaları | UC-11 |
+| GET | `/api/kampusler/{k}/kapasite` | Kapasite tablosu; `?artis=0.2` ile senaryo | UC-12 |
+| GET | `/api/kampusler/{k}/yedek-hat-onerisi` (`?bina=` ya da tümü) | Öneri + uzunluk + maliyet | UC-19 |
+| GET | `/api/kampusler/{k}/maliyet` | Mevcut envanterin tahmini maliyeti | UC-20 |
+| GET / POST | `/api/kampusler/{k}/taslaklar` | Listele / yeni taslak aç | UC-20 |
+| GET / DELETE | `/api/kampusler/{k}/taslaklar/{id}` | Taslak ve değişiklik listesi / vazgeç | UC-20 |
+| DELETE | `/api/kampusler/{k}/taslaklar/{id}/degisiklikler/{sira}` | Son değişikliği geri al | UC-20 |
+| GET | `/api/kampusler/{k}/taslaklar/{id}/karsilastir` | Önce/sonra: uyarılar, SPOF, 20:1, maliyet farkı, değişen öğeler | UC-20 |
+| POST | `/api/kampusler/{k}/taslaklar/{id}/onayla` | Taslağı uygula (tek işlemde; `surum` kontrolü) | UC-20 |
+| GET / POST / PATCH | `/api/katalog/cihazlar`, `/api/katalog/kablolar` | Katalog ve kablo türleri | — |
+
+- **Eski adresler** (`/api/binalar` vb.) H1'de `firat` kampüsüne yönlenen takma ad olarak kalır, H3 sonunda kaldırılır. Böylece arayüz hiçbir an bozulmaz.
+- **Performans:** her değişiklikte tam analiz Fırat'ta kabaca 1 saniyenin altında olmalı (ölçülecek). Gerekirse:
+  - SPOF için her elemanı tek tek düşürmek yerine networkx'in `articulation_points` ve `bridges` fonksiyonları kullanılır;
+  - sonuç kampüs `surum`'una göre önbelleğe alınır.
+
+---
+
+## 6. Arayüz
+
+| Bileşen | Davranış |
+|---|---|
+| **Kampüs seçici** | Üst çubukta açılır liste; adres `?kampus=firat`. Seçilince harita kampüs merkezine gider. "Yeni kampüs" seçeneği (bölüm 7) buradan açılır. |
+| **Düzenleme modu (2B)** | Haritanın üstünde araç çubuğu: Seç · Bina ekle · Cihaz ekle · Kablo çek · Sil. Düzenleme modu açılınca otomatik olarak bir **taslak** açılır (H4'e kadar doğrudan kaydeder). |
+| Bina ekle | Haritaya tıkla → form (kod, ad, tür, kat, kullanıcı, kritik). Sistem K1–K5'e göre önerilen AP/switch sayısını gösterir; "önerilen cihazları da ekle" kutusu. |
+| Cihaz ekle | Bina panelinde "Cihaz ekle": tür, kat, katalog modeli. Kod ve IP otomatik doldurulur. |
+| **Kablo çek** | 1) Kaynak binaya tıkla → listeden cihaz seç; 2) hedef binaya tıkla → cihaz seç. Sistem kablo türünü ve K9 uzunluğunu önerir. Boş portu olmayan cihaz soluk gösterilir ve seçilemez. |
+| Sil | Seçili öğe için onay penceresi; bina silinirken etkilenecek cihaz ve bağlantı sayısı gösterilir. |
+| **Port doluluğu** | Her switch satırında çubuk: "12/48". %80 üstü turuncu, dolu kırmızı. |
+| **Uyarı paneli (UC-07)** | Yan panelde sekme: hata / uyarı / bilgi sayıları; her satıra tıklayınca ilgili binaya odaklanır. Her değişiklikten sonra kendini yeniler. |
+| **Taslak şeridi** | Ekran üstünde: "Taslak · 3 değişiklik — Karşılaştır · Onayla · Vazgeç · Geri al". |
+| **Karşılaştırma ekranı** | İki sütun (Önce / Sonra): SPOF, yedeksiz bina, 20:1 aşan bina, uyarı sayısı, toplam maliyet; farklar renkli. Haritada eklenen öğeler yeşil, silinenler kırmızı kesik çizgi, değişenler turuncu. Altında değişiklik listesi. |
+| **Yedek hat önerisi** | Yedeksiz binanın panelinde "Yedek hat öner" düğmesi. Önerilen hat haritada kesik çizgiyle, uzunluğu ve maliyetiyle çizilir. "Taslağa ekle" düğmesi. |
+| **3B uyumu** | 3B görünüm **salt görüntüleme** olarak kalır (düzenleme yalnız 2B'de). Taslak açıksa 3B de taslağı gösterir. Şekli olmayan yeni bina, `BASIT` şablonla kat ve kullanıcıdan otomatik boyutlanır (`boyutlar()` mantığı frontend'e ya da API'ye taşınır). Bölge düğmeleri ve vurgular veriden üretilir (bölüm 1.4). |
+
+---
+
+## 7. Yeni kampüs oluşturma
+
+1. **Boş başlangıç (zorunlu):**
+   - "Yeni kampüs" formu: kod, ad, harita merkezi (haritaya tıklayarak), kural ayarları (varsayılan: Fırat katsayıları, açıkça "tasarım varsayımı" etiketiyle).
+   - Kampüs boş açılır. Uyarı paneli ilk adımları yönlendirir: "Çekirdek switch yok", "Hiç bina yok".
+   - Önerilen sıra: veri merkezi binası → çekirdek switch'ler → (varsa) dağıtım → binalar → bağlantılar.
+2. **CSV içe aktarma (zorunlu):**
+   - Biçim `data/` ile aynıdır, yalnızca zorunlu sütunlar istenir. `topoloji.csv` için: kod, ad, tür, kat, kullanıcı, enlem, boylam (bölge isteğe bağlı). Diğer sütunlar varsa korunur.
+   - Aktarım tek işlemdir: bir satır hatalıysa hiçbiri yazılmaz. Rapor satır numarasıyla hata verir (UC-13).
+   - Örnek bir şablon CSV `docs/` altında verilir.
+3. **OSM içe aktarma (isteğe bağlı, ilk kırpılacak):**
+   - `bina_sekilleri_uret.py` mantığıyla, binaların sınır kutusundan OSM poligonları çekilir ve en yakın binayla eşleştirilir.
+   - İnternet gerektirir; Overpass bu ağda engelli olduğu için ana API kullanılıyor.
+   - Uzak eşleşmeler kabul edilmez, bina şablonla çizilir.
+
+---
+
+## 8. Yedek hat önerisi algoritması
+
+**Amaç:** Yedeksiz bir binanın, tek bir arızada (birincil hat, birincil dağıtım switch'i ya da yukarı bağlantı switch'i) çevrimdışı kalmamasını en düşük maliyetle sağlamak.
+
+### 8.1 Bina bazında öneri (önerilen ana yöntem)
+Basit ve savunması kolay olduğu için ana yöntem budur.
+
+1. **Kaynak cihaz:**
+   - Binanın birincil yukarı bağlantısını taşımayan ve boş portu olan bir erişim switch'i seçilir; Fırat'taki `AS02` mantığı.
+   - Tek switch'li binada aynı switch kullanılır ve "switch arızasına karşı korumaz" notu düşülür.
+2. **Aday hedefler:**
+   - Birincil dağıtım switch'i **dışındaki** bütün dağıtım switch'leri. Dağıtım katmanı olmayan kampüste: birincil çekirdek dışındaki çekirdek.
+   - Başka bir binanın erişim switch'i aday değildir. Bu, "erişim katmanı transit olsun mu" açık kararına bağlıdır (bölüm 11.3, bekleyen soru 5).
+3. **Her aday için:**
+   - uzunluk = K9 (haversine × güzergâh katsayısı)
+   - maliyet = uzunluk × `metre_fiyati` + `sabit_maliyet` (+ boş port yoksa yeni switch maliyeti)
+4. **Sınama:** aday bağlantı modelin kopyasına eklenir; `Ctx.impact` ile her tek arıza denenir. Bina hiçbirinde çevrimdışı kalmamalıdır.
+5. **Seçim:** sınamayı geçen en ucuz aday seçilir; ilk 3 aday alternatif olarak gösterilir.
+
+**Değerlendirme deneyi (tezde kullanılabilir):** Fırat'taki 8 yedek hat geçici olarak silinir ve algoritma bu 8 bina için çalıştırılır. Önerilen hedefler, elle tasarlanmış K7 hatlarıyla (Batı→Orta, Orta→Doğu, Doğu→Orta) karşılaştırılır. Farklar raporlanır; maliyete göre daha yakın bir dağıtım seçilmesi beklenebilir.
+
+### 8.2 Kampüs geneli öneri (isteğe bağlı)
+- networkx `k_edge_augmentation(G, k=2, avail=adaylar)` fonksiyonu kullanılır. `avail` her aday kenara maliyet ağırlığı verir; bu ortamda denendi, ağırlıkla çalışıyor.
+- Grafik bina düzeyinde kurulur: her bina tek düğüm, dağıtım ve çekirdek switch'leri ayrı düğüm.
+- **Sınırlılıklar:**
+  - Ağırlıklı 2-kenar artırma NP-zor bir problemdir; networkx **yaklaşık** bir çözüm verir. En ucuz çözüm garanti edilmez.
+  - Kenar bağlılığı **düğüm** arızasını (dağıtım switch'inin çökmesini) kapsamaz. Bu yüzden sonuç 8.1'deki `Ctx.impact` sınamasından tekrar geçirilir.
+  - Yalnızca K7'ye göre yedek gereken binalarla sınırlamak için grafik buna göre süzülür.
+- Zaman kalmazsa kırpılır (bölüm 11).
+
+---
+
+## 9. İkinci sentetik örnek kampüs
+
+**Öneri:** Gerçek bir üniversiteye benzemeyen **kurgusal** bir kampüs: "Örnek Kampüs B (kurgusal)". Fırat'tan bilerek farklı olsun ki genelleştirme gerçekten sınansın.
+
+| Özellik | Fırat (örnek A) | Örnek B |
+|---|---|---|
+| Bina sayısı | 20 | 7 (veri merkezi + rektörlük, 3 fakülte, kütüphane, spor salonu) |
+| Katman | Üç katman (çekirdek–dağıtım–erişim) | **İki katman (collapsed core):** dağıtım switch'i yok, binalar doğrudan iki çekirdeğe bağlı |
+| Bölge | 3 bölge, 2 yerleşke | Tek bölge |
+| Kullanıcı | ~21.000 | ~4.000 (bir bina ≥ 1.500 → K7 ile yedekli) |
+| Yedek hat | Komşu bölgenin dağıtımına | İkinci çekirdeğe |
+
+- **Neden iki katman?** Kodda "dağıtım switch'i her zaman vardır" varsayımı saklıysa bu kampüs onu hemen ortaya çıkarır. Literatürde de karşılığı var: Paguigan vd. (2022) küçük yerleşkede collapsed-core önerir (`docs/kaynaklar.md`).
+- **Üretim:** genel bir üretici (`scripts/ornek_kampus_uret.py`) bir kampüs tanım dosyasından (bina listesi + ayarlar) K1–K9 ile CSV üretir. Fırat'ın kendi betikleri dokunulmadan kalır.
+- **Konum:** Haritada gerçek bir kuruma ait gibi görünmeyecek, boş bir alana yerleştirilir. Arayüzde ve belgelerde "kurgusal" ibaresi yer alır.
+- **Kendi regresyon sayıları** (bina/cihaz/bağlantı) ilk üretimde kaydedilir ve testlere eklenir.
+
+---
+
+## 10. Haftalık görev listesi
+
+Bugün 24 Kasım (Salı); 25 Kasım plan gözden geçirme ve açık soruların cevaplanması içindir.
+
+### H1 · 26 Kasım – 2 Aralık: Veritabanı
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 26 Kas (Per) | `backend/app/analiz/` paketi: `geo`, `graf` (load/graph/Ctx), `kapasite`, `senaryolar` taşınır; `topoloji_dogrula.py` buradan import eder; mutasyon testi yeni yolları kopyalar | 22/22, 13/13, 7/7; `docs/dogrulama_raporu.md` **değişmez** (git diff boş) |
+| 27 Kas (Cum) | `KampusAyarlari` + Fırat varsayılanları; sabitler ayara bağlanır; testler genel / REG olarak ayrılır; `main.py`'den `sys.path` kalkar | Aynı rapor, aynı test sonuçları; ayar birim testleri geçiyor |
+| 28 Kas (Cmt) | `docker-compose.yml`, `.env.example`, `db.py`; kurulum adımları belgeye | `docker compose up -d` → sağlıklı; Python'dan bağlantı kuruluyor |
+| 29 Kas (Paz) | SQLModel tabloları + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için) | `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
+| 30 Kas (Pzt) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
+| 1 Ara (Sal) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri` | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; otomatik test geçiyor |
+| 2 Ara (Çar) | Okuma uç noktaları veritabanından; eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
+
+### H2 · 3 – 9 Aralık: CRUD API
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 3 Ara | `AgModeli` (bellekte model, `uygula(degisiklik)`), HATA/UYARI ayrımı, genel kuralların uyarı üretmesi | Birim testleri: her genel kural için bir "bozuk" ve bir "sağlam" örnek; Fırat + Senaryo B taslağı = `data/senaryo_b/` (kanıt 4) |
+| 4 Ara | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; silmede 409 / zincir) | Uç nokta testleri; Fırat REG bozulmuyor |
+| 5 Ara | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
+| 6 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
+| 7 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir) |
+| 8 Ara | CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Bozuk CSV'de hiçbir satır yazılmıyor (test) |
+| 9 Ara | Test tamamlama, OpenAPI açıklamaları, `maliyet.py` ilk sürüm | Bütün testler yeşil; `/docs` sayfası Türkçe açıklamalı |
+
+### H3 · 10 – 16 Aralık: Düzenleme arayüzü
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 10 Ara | Kampüs seçici; frontend'deki Fırat sabitlerinin kaldırılması (bölüm 1.4) | Fırat görünümü birebir aynı; sabitlerde `BIDB`/`MUH`/`REK` kalmadı (grep) |
+| 11 Ara | Düzenleme modu + bina ekle/düzenle/sil | Haritadan bina eklenip 2B ve 3B'de görünüyor |
+| 12 Ara | Cihaz ekle/sil + port doluluk çubukları | Port sayısı canlı güncelleniyor |
+| 13 Ara | Kablo çek (iki adımlı seçim) + sil | İki bina arasında hat çekilip uzunluğu gösteriliyor |
+| 14 Ara | Uyarı paneli + tıklayınca odaklanma | Yedeksiz bina eklenince uyarı anında çıkıyor |
+| 15 Ara | 3B uyumu (yeni binalar şablonla; bölgeler veriden; çakışma testi yeni binalarla) | 3B'de yeni bina görünüyor; `bina_cakisma_testi.mjs` geçiyor |
+| 16 Ara | Tampon gün + danışmana kısa gösterim | Uçtan uca senaryo: bina → cihaz → kablo → uyarı |
+
+### H4 · 17 – 23 Aralık: Taslak, öneri, maliyet, ikinci kampüs
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 17 Ara | Taslak uç noktaları (tablolar H1'de kuruldu); yazma uç noktalarına `?taslak=`; salt okunur taslak koruması | Taslaktaki değişiklik asıl tabloyu değiştirmiyor; Senaryo B onaylanamıyor (test) |
+| 18 Ara | Karşılaştırma (iki modeli analiz et, farkı çıkar) + maliyet tahmini (TL) | `/karsilastir` önce/sonra sayılarını doğru veriyor; Senaryo B karşılaştırması doğrulama raporundaki A/B sonuçlarıyla aynı (test) |
+| 19 Ara | Taslak şeridi + karşılaştırma ekranı + onayla/vazgeç/geri al | Taslak onaylanınca harita ve uyarılar güncelleniyor |
+| 20 Ara | Yedek hat önerisi (8.1) + uç nokta + Fırat geri bulma deneyi | 8 binanın her biri için geçerli öneri; deney tablosu `docs/`'a |
+| 21 Ara | Öneri arayüzü ("Taslağa ekle"); zaman kalırsa 8.2 | Öneri taslağa eklenip karşılaştırmada görünüyor |
+| 22 Ara | İkinci örnek kampüs: genel üretici + içe aktarma | Örnek B 2B/3B'de açılıyor; genel kurallar çalışıyor |
+| 23 Ara | Örnek B'de çıkan Fırat varsayımı hatalarının düzeltilmesi | İki kampüste bütün testler yeşil |
+
+### H5 · 24 – 31 Aralık: Test, rapor, teslim
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 24 Ara | Elle uçtan uca test senaryoları (her UC için bir senaryo), hata düzeltme | Senaryo listesi ve sonuçları belgede |
+| 25 Ara | Eksik testler, performans, kurulum belgesi (sıfırdan kurulum denemesi) | Temiz klasörde kurulum belgesiyle çalışıyor |
+| 26 Ara | Belgeler: mimari, kullanım durumları durumu, kaynaklar (fiyatlar), diyagram görselleri | Belgeler kodla tutarlı |
+| **27 Ara** | **Kod dondurma:** etiket `v1.0`; sonrasında yalnız kritik hata düzeltmesi | `git tag v1.0` |
+| 28–30 Ara | Bitirme raporu, sunum, ekran görüntüleri ve demo videosu | Rapor ve sunum taslağı tamam |
+| **31 Ara** | **Teslim** | — |
+
+---
+
+## 11. Riskler, kırpma sırası, açık sorular
+
+### 11.1 Riskler
+| Risk | Etki | Önlem |
+|---|---|---|
+| Taşıma sırasında doğrulama sonucunun sessizce değişmesi | Danışmana sunulan 22/22 güvenilmez olur | Her adımda rapor için `git diff` boş olmalı; kayıpsızlık testi otomatik |
+| Veritabanı ve ORM öğrenme eğrisi | H1 kayar | Tek tablo ile başla; Alembic'i ilk gün kur; tampon gün 16 Aralık |
+| Her değişiklikte tam analiz yavaş | Arayüz takılır | `articulation_points`/`bridges`; sürüme göre önbellek; ikili arıza (S6) yalnız raporda |
+| Taslak mantığının karmaşıklığı | H4 yetişmez | Değişiklik listesi yaklaşımı; geri al yalnız "son değişiklik" |
+| Saklı Fırat varsayımları | İkinci kampüste hatalar | Örnek B bilerek iki katmanlı; H4'te bir gün yalnız bunun için |
+| Birim fiyatların kaynağı yok | Maliyet tahmini sorgulanır | Hepsi TL ve "Kasım 2026 tasarım varsayımı" etiketli; arayüzde "tahmini, sentetik" ibaresi; kaynak bulunursa `fiyat_kaynagi` alanına künye yazılır ve `docs/kaynaklar.md`'ye eklenir |
+| 3B'de yeni binaların çakışması | Görsel bozulma | Çakışma testi her kampüs için; yeni bina en az 8 m kuralı uyarısı |
+| Docker/PATH sorunları | Kurulum aksar | `.env.example`, adım adım belge; komutlar tam yolla |
+| Tek kişi, 5 hafta | Kapsam yetişmez | Aşağıdaki kırpma sırası |
+
+### 11.2 Kırpma sırası (ilk kırpılacak en üstte)
+1. OSM'den bina şekli içe aktarma (yeni kampüste şablon şekil yeterli)
+2. Kampüs geneli öneri (`k_edge_augmentation`, 8.2)
+3. Katalog ve kablo türü düzenleme ekranı (tohum veri + API yeterli)
+4. Kapasite senaryosu (UC-12) arayüzü
+5. CSV içe aktarmanın arayüzü (komut satırı aracı kalır)
+6. Taslakta "geri al" (yalnız vazgeç/onayla kalır)
+7. Bölge/yerleşke filtreleme (UC-02)
+
+**Kırpılmayacak çekirdek:** veritabanı + kayıpsız aktarım, CRUD API, 2B düzenleme, uyarı paneli, taslak karşılaştırma ve onay, bina bazında yedek hat önerisi, temel maliyet tahmini, ikinci örnek kampüs.
+
+### 11.3 Açık sorular
+
+**Karar verildi (24 Kasım 2026):** ORM → SQLModel · Senaryo B → salt okunur taslak, `data/senaryo_b/` regresyon için kalır · Fiyatlar → TL, "Kasım 2026 tasarım varsayımı".
+
+**Bekleyen (senin kararın):**
+1. **İkinci kampüs:** kurgusal ad ve konum mu (önerilen), yoksa başka bir üniversitenin kamuya açık bina konumları mı?
+2. **Düzenleme yalnız 2B'de mi** (önerilen), yoksa 3B'de de mi?
+3. **Port aşımı:** yeni bağlantıda HATA (önerilen), mevcut veride UYARI. Uygun mu?
+4. **Bina silme:** bağlı cihaz varsa engelle ve sor (önerilen), yoksa otomatik zincirleme silme mi?
+5. **Yedek hat hedefleri:** yalnız dağıtım/çekirdek switch'leri mi (önerilen), başka binanın switch'i de olabilir mi (erişim katmanı transit kararı, danışmanla)?
+6. **Eski API adresleri** H3 sonunda kaldırılsın mı?
+7. **URL'de kampüs kodu** (`/api/kampusler/firat/...`) mı (önerilen, okunur), sayısal kimlik mi?
