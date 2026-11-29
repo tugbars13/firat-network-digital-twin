@@ -1,13 +1,13 @@
 # Genelleştirme Planı: Her Kampüs İçin Düzenlenebilir Ağ İkizi
 
-> **Durum:** Plan (24 Kasım 2026). Henüz kod yazılmadı. Kapsam ve H1–H5 yol haritası `CLAUDE.md`'den alınmıştır.
+> **Durum:** Plan (24 Kasım 2026; 29 Kasım 2026'da `CLAUDE.md`'ye uyduruldu: katmanlı backend, üç görünüm, mantıksal topoloji ekranı). Henüz kod yazılmadı. Kapsam ve H1–H5 yol haritası `CLAUDE.md`'den alınmıştır. Kararların gerekçeleri: `docs/mimari_kararlar.md` (ADR).
 >
 > **Verilen kararlar (24 Kasım 2026):**
 > 1. **ORM:** SQLModel.
 > 2. **Senaryo B:** veritabanında Fırat kampüsüne bağlı bir **taslak** olarak tutulur. `data/senaryo_b/` CSV'leri regresyon testleri (T19, T23, M15) için olduğu gibi kalır.
 > 3. **Fiyatlar:** Türk lirası (TL). Her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlenir; kaynak bulunursa eklenir.
 > 4. **İkinci kampüs:** kurgusal ad ve konum (bölüm 9).
-> 5. **Düzenleme yalnız 2B'de;** 3B salt görüntüleme (bölüm 6).
+> 5. **Düzenleme üç görünümde, farklı ölçüde** (29 Kasım'da güncellendi; ilk hâli "yalnız 2B, 3B salt görüntüleme"): asıl düzenleme mantıksal topoloji ekranında (React Flow); haritada bina ekleme; 3B'de yan panelden form ile basit cihaz ekleme (bölüm 6, ADR-012, ADR-013).
 > 6. **Port:** dolu porta yeni kablo HATA (kayıt reddedilir); içe aktarılan veride port aşımı UYARI (bölüm 5).
 > 7. **Bina silme:** içinde cihaz olan bina silinirken önce onay istenir; onaylanınca cihaz ve bağlantılarıyla birlikte silinir (bölüm 5–6).
 > 8. **Yedek hat hedefleri:** şimdilik yalnız dağıtım ya da çekirdek switch'i; başka binanın switch'i (erişim katmanı transit) danışmana sorulacak (bölüm 8).
@@ -18,7 +18,7 @@
 
 ## 0. Özet: ne yapacağız, hangi sırayla?
 
-1. **Önce taşı, sonra değiştir.** Analiz kodu (`load`, `graph`, `Ctx`) `backend/app/analiz/` paketine taşınır. Fırat'a özel sabitler bir `KampusAyarlari` nesnesine çekilir. Bu adımda hiçbir sonuç değişmemelidir. Kanıt: doğrulama raporu satırı satırına aynı kalır, 22/22 ve 13/13 korunur.
+1. **Önce taşı, sonra değiştir.** Analiz kodu (`load`, `graph`, `Ctx`) katmanlı yapının `backend/app/alan/` paketine taşınır (bölüm 2). Fırat'a özel sabitler bir `KampusAyarlari` nesnesine çekilir. Bu adımda hiçbir sonuç değişmemelidir. Kanıt: doğrulama raporu satırı satırına aynı kalır, 22/22 ve 13/13 korunur.
 2. **Sonra veritabanı.** PostgreSQL (Docker) kurulur, Fırat CSV'leri **kayıpsız** aktarılır. Veritabanından geri dışa aktarılan CSV'lerle doğrulayıcı yine 22/22 ve 13/13 verir.
 3. **Sonra yazma.** Ekleme/düzenleme/silme API'si gelir; her değişiklikten sonra kurallar ve uyarılar yeniden hesaplanır.
 4. **Sonra arayüz, taslak, öneri, maliyet, ikinci kampüs.**
@@ -49,7 +49,7 @@ Temel ilke: **Fırat, regresyon güvencesidir.** Fırat'a özel sayılar (733 ci
 | 165–166 | 0,6 · 1,2 · 25 · 0,15 · 1,2 · 48 | K1–K5 katsayıları (T12) | AYAR (kampüsün kural katsayıları) |
 | 171 | `kod != "BIDB"` | Toplamlardan veri merkezini hariç tutma | VERİ (veri merkezi = çekirdek cihazların binası) |
 | 175 | `(20900, 611, 21020, 617)` | T13 toplamları | REG |
-| 178 | `from ag_modeli_uret import mesafe` | K9 mesafe hesabı | `analiz/geo.py`'ye taşınır; 1,3 katsayısı AYAR |
+| 178 | `from ag_modeli_uret import mesafe` | K9 mesafe hesabı | `alan/geo.py`'ye taşınır; 1,3 katsayısı AYAR |
 | 351–361, 373, 383 | `BIDB`, `BIDB-SS01`, `BIDB-CS01/02` | Bina başına yedeklilik testleri | VERİ (veri merkezi binası, sunucu switch'leri ve çekirdekler veriden bulunur) |
 | 393–395 | `"BIDB"`, `"KUT"`, `{"BIDB-CS01","BIDB-CS02"}` | Fiziksel ortak arıza olayları | BIDB ve çekirdekler → VERİ; KUT (Senaryo B) → REG |
 | 396–399 | `("MUH","TEK","REK")`, `"SRLG-BIDB-KUT"` | Dağıtım–BIDB güzergâh kesintileri | VERİ (dağıtım switch'leri ve SRLG grupları veriden). BIDB–KUT → REG |
@@ -120,31 +120,51 @@ Temel ilke: **Fırat, regresyon güvencesidir.** Fırat'a özel sayılar (733 ci
 
 ## 2. Backend yeniden düzenlemesi (refactor)
 
-### 2.1 Yeni paket yapısı
+### 2.1 Katmanlı paket yapısı
+
+Backend **katmanlı monolit** olarak düzenlenir (ADR-003). Bağımlılık yönü tektir: `api → servisler → alan`. `alan` hiçbir katmana bağlı değildir; `depo` ve `altyapi` dışarıdan takılır.
+
 ```
 backend/app/
-├── main.py                 # FastAPI uygulaması, yönlendiricileri bağlar
-├── ayarlar.py              # KampusAyarlari (pydantic) + Fırat varsayılanları
-├── db.py                   # Veritabanı bağlantısı (DATABASE_URL, .env'den)
-├── modeller.py             # Veritabanı tabloları (SQLModel)
-├── api/                    # kampusler.py, binalar.py, cihazlar.py, baglantilar.py, taslaklar.py, analiz.py
-└── analiz/                 # VERİTABANINDAN BAĞIMSIZ saf Python
-    ├── geo.py              # mesafe (K9), enlem/boylam yardımcıları
-    ├── graf.py             # load(), graph(), Ctx (impact, service)  ← topoloji_dogrula.py'den taşınır
-    ├── ag_modeli.py        # AgModeli: binalar/cihazlar/bağlantılar sözlüğü + değişiklik uygulama
-    ├── kurallar.py         # Genel kurallar (her kampüs) → hata ve uyarı listesi (UC-07)
-    ├── kapasite.py         # capacity_ext, 20:1
-    ├── senaryolar.py       # scenarios, spof, physical_events (veriye dayalı)
-    ├── oneri.py            # Yedek hat önerisi (bölüm 8)
-    └── maliyet.py          # Maliyet tahmini
+├── main.py                 # Uygulamayı kurar: router'ları bağlar, hangi deponun kullanılacağını seçer (Depends)
+├── api/                    # Sunum katmanı: router + pydantic şemalar (DTO). İş kuralı İÇERMEZ.
+│   ├── kampusler.py, binalar.py, cihazlar.py, baglantilar.py
+│   ├── katalog.py, taslaklar.py, analiz.py
+│   └── semalar.py          # İstek/yanıt şemaları (DTO)
+├── servisler/              # İş akışları: ekle → doğrula → kaydet → uyarı üret
+│   ├── topoloji_servisi.py # Bina/cihaz/bağlantı ekle-düzenle-sil (üç görünüm de bunu çağırır)
+│   ├── taslak_servisi.py   # Taslak aç, değişiklik ekle, karşılaştır, onayla (Command, ADR-009)
+│   ├── oneri_servisi.py    # Yedek hat önerisi akışı (bölüm 8)
+│   └── aktarim_servisi.py  # CSV içe/dışa aktarma
+├── alan/                   # Alan katmanı: SAF Python; FastAPI ya da veritabanı import ETMEZ
+│   ├── kampus_ayarlari.py  # KampusAyarlari (pydantic) + Fırat varsayılanları
+│   ├── depo_arayuzu.py     # Depo arayüzü (Protocol): servislerin ihtiyaç duyduğu okuma/yazma işlemleri
+│   ├── geo.py              # mesafe (K9), enlem/boylam yardımcıları
+│   ├── graf.py             # load(), graph(), Ctx (impact, service)  ← topoloji_dogrula.py'den taşınır
+│   ├── ag_modeli.py        # AgModeli: binalar/cihazlar/bağlantılar + değişiklik uygulama (uygula)
+│   ├── kurallar.py         # Genel kurallar (her kampüs) → HATA/UYARI listesi (UC-07); Strategy
+│   ├── kapasite.py         # capacity_ext, 20:1
+│   ├── senaryolar.py       # scenarios, spof, physical_events (veriye dayalı)
+│   ├── oneri.py            # Yedek hat algoritması (Strategy: açgözlü / k_edge_augmentation)
+│   └── maliyet.py          # Maliyet tahmini
+├── depo/                   # Depo uygulamaları (Repository, ADR-008)
+│   ├── csv_deposu.py       # CsvDeposu: bugünkü data/ klasörünü okur
+│   ├── sql_deposu.py       # SqlDeposu: PostgreSQL (H1)
+│   └── sql_modelleri.py    # Veritabanı tabloları (SQLModel)
+└── altyapi/                # Altyapı: veritabanı bağlantısı, yapılandırma
+    ├── veritabani.py       # Motor ve oturum (DATABASE_URL)
+    └── yapilandirma.py     # .env okuma
 ```
 
-- `scripts/topoloji_dogrula.py` **dosya olarak kalır.** Hesap fonksiyonlarını `backend.app.analiz`'den alır; rapor yazma ve Fırat'a özel (REG) testler bu dosyada kalır. Böylece `python3 scripts/topoloji_dogrula.py` komutu ve raporu aynen çalışır.
+- **Depo arayüzü nerede?** Arayüz `alan/depo_arayuzu.py`'de tanımlanır, uygulamaları `depo/`'dadır. Böylece bağımlılık içe doğru akar: servisler arayüzü bilir, PostgreSQL'i bilmez (bağımlılığın tersine çevrilmesi, SOLID'in "D"si).
+- `scripts/topoloji_dogrula.py` **dosya olarak kalır.** Hesap fonksiyonlarını `backend.app.alan`'dan alır; rapor yazma ve Fırat'a özel (REG) testler bu dosyada kalır. Böylece `python3 scripts/topoloji_dogrula.py` komutu ve raporu aynen çalışır.
 - `sys.path` hilesi backend'den kalkar. Yalnızca `scripts/` altındaki betikler depo kökünü yola ekler; bu, araç betikleri için kabul edilebilir.
-- **`analiz/` paketi veritabanını hiç bilmez.** Girdisi düz Python sözlükleridir. Bunun üç faydası var:
+- **`alan/` paketi veritabanını hiç bilmez.** Girdisi düz Python sözlükleridir. Bunun üç faydası var:
   - Testler veritabanı olmadan çalışır.
   - Taslak "kopya model üzerinde dene" mantığıyla kolayca kurulur.
   - Doğrulayıcı CSV ile de, veritabanı ile de aynı sonucu verir.
+- **Testler katmanlara göre ayrılır:** `backend/tests/{alan, servisler, api, depo, firat}`. `firat/` Fırat'a özel regresyon (REG) testleridir.
+- **YAGNI:** Bir dosyaya ihtiyaç doğmadan açılmaz; yukarıdaki liste hedeftir, H1'de yalnız taşınan kod ve depo dosyaları açılır.
 
 ### 2.2 `KampusAyarlari` nesnesi
 
@@ -195,8 +215,8 @@ T1–T15'in adları kodda numarasızdır; numaralar rapordaki sıradan gelir.
 - Fırat'a özel kontroller `backend/tests/firat/` altında pytest olarak da çalışır.
 
 ### 2.4 Mutasyon testine etkisi
-- `mutasyon_testi.py` bugün `scripts/` klasörünü geçici klasöre kopyalıyor. Taşımadan sonra `backend/app/analiz/` de kopyalanmalı ve geçici klasör `PYTHONPATH`'in başına konmalı. Aksi hâlde mutasyon gerçek koda değil, kopyaya uygulanmamış olur.
-- M12'nin aradığı `s1 = math.ceil(cihaz * STUDENT_SHARE) ...` satırı `analiz/kapasite.py`'ye taşınacak; mutasyon hedef dosyası güncellenmeli. `STUDENT_SHARE` ayara dönüşünce satırın metni de değişir; mutasyon yeni metne göre yazılmalı.
+- `mutasyon_testi.py` bugün `scripts/` klasörünü geçici klasöre kopyalıyor. Taşımadan sonra `backend/app/alan/` de kopyalanmalı ve geçici klasör `PYTHONPATH`'in başına konmalı. Aksi hâlde mutasyon gerçek koda değil, kopyaya uygulanmamış olur.
+- M12'nin aradığı `s1 = math.ceil(cihaz * STUDENT_SHARE) ...` satırı `alan/kapasite.py`'ye taşınacak; mutasyon hedef dosyası güncellenmeli. `STUDENT_SHARE` ayara dönüşünce satırın metni de değişir; mutasyon yeni metne göre yazılmalı.
 - Kabul ölçütü: taşımadan sonra **13/13** ve hatasız kontrol kopyası çıkış kodu 0.
 
 ---
@@ -445,22 +465,56 @@ Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
 
 ---
 
-## 6. Arayüz
+## 6. Arayüz: üç görünüm, tek veri
+
+Arayüzde aynı kampüs verisini gösteren **üç görünüm** vardır. Üçü de aynı API'yi ve aynı servisleri kullanır; birinde yapılan değişiklik diğerlerinde de görünür (karar 5, ADR-012, ADR-013).
+
+| Görünüm | Rolü | Düzenleme |
+|---|---|---|
+| **Mantıksal topoloji ekranı** (React Flow, Packet Tracer benzeri) | **Asıl düzenleme ekranı.** Cihazlar düğüm, bağlantılar kenar; cihazlar bina bina gruplanır | Cihaz ekle/sil (katalogdan sürükle-bırak), kablo çek/sil, cihaz ve kablo düzenle |
+| **2B harita** (Leaflet) | Fiziksel görünüm: binaların gerçek konumu, omurga hatları, arıza durumu | Bina ekle/düzenle/sil (haritaya tıklayarak konum seçilir) |
+| **3B görünüm** (Three.js) | Görüntüleme ve sunum | Yalnız binaya tıklayınca açılan yan panelden **form ile basit cihaz ekleme**. Kablo çekme yok |
+
+### 6.1 Ortak bileşenler (üç görünümde de)
 
 | Bileşen | Davranış |
 |---|---|
 | **Kampüs seçici** | Üst çubukta açılır liste; adres `?kampus=firat`. Seçilince harita kampüs merkezine gider. "Yeni kampüs" seçeneği (bölüm 7) buradan açılır. |
-| **Düzenleme modu (2B)** | Haritanın üstünde araç çubuğu: Seç · Bina ekle · Cihaz ekle · Kablo çek · Sil. Düzenleme modu açılınca otomatik olarak bir **taslak** açılır (H4'e kadar doğrudan kaydeder). |
-| Bina ekle | Haritaya tıkla → form (kod, ad, tür, kat, kullanıcı, kritik). Sistem K1–K5'e göre önerilen AP/switch sayısını gösterir; "önerilen cihazları da ekle" kutusu. |
-| Cihaz ekle | Bina panelinde "Cihaz ekle": tür, kat, katalog modeli. Kod ve IP otomatik doldurulur. |
-| **Kablo çek** | 1) Kaynak binaya tıkla → listeden cihaz seç; 2) hedef binaya tıkla → cihaz seç. Sistem kablo türünü ve K9 uzunluğunu önerir. Boş portu olmayan cihaz soluk gösterilir ve seçilemez. |
+| **Görünüm sekmeleri** | Üst çubukta: Mantıksal · Harita · 3B. Seçili bina ya da cihaz görünüm değişince de seçili kalır. |
+| **Uyarı paneli (UC-07)** | Yan panelde sekme: hata / uyarı / bilgi sayıları; her satıra tıklayınca o anki görünümde ilgili binaya ya da cihaza odaklanır. Her değişiklikten sonra kendini yeniler. |
+| **Taslak şeridi** | Ekran üstünde: "Taslak · 3 değişiklik — Karşılaştır · Onayla · Vazgeç · Geri al". Düzenleme başlayınca otomatik olarak bir **taslak** açılır (H4'e kadar doğrudan kaydeder). |
+| **Karşılaştırma ekranı** | İki sütun (Önce / Sonra): SPOF, yedeksiz bina, 20:1 aşan bina, uyarı sayısı, toplam maliyet; farklar renkli. Mantıksal ekranda ve haritada eklenen öğeler yeşil, silinenler kırmızı kesik çizgi, değişenler turuncu. Altında değişiklik listesi. |
+| **Port doluluğu** | Her switch'te çubuk: "12/48". %80 üstü turuncu, dolu kırmızı. Mantıksal ekranda düğümün üstünde, bina panelinde cihaz satırında. |
 | Sil | Seçili öğe için onay penceresi. Bina silinirken (karar 7) "Bu binada N cihaz ve M bağlantı var, hepsi silinsin mi?" sorulur ve liste gösterilir. |
-| **Port doluluğu** | Her switch satırında çubuk: "12/48". %80 üstü turuncu, dolu kırmızı. |
-| **Uyarı paneli (UC-07)** | Yan panelde sekme: hata / uyarı / bilgi sayıları; her satıra tıklayınca ilgili binaya odaklanır. Her değişiklikten sonra kendini yeniler. |
-| **Taslak şeridi** | Ekran üstünde: "Taslak · 3 değişiklik — Karşılaştır · Onayla · Vazgeç · Geri al". |
-| **Karşılaştırma ekranı** | İki sütun (Önce / Sonra): SPOF, yedeksiz bina, 20:1 aşan bina, uyarı sayısı, toplam maliyet; farklar renkli. Haritada eklenen öğeler yeşil, silinenler kırmızı kesik çizgi, değişenler turuncu. Altında değişiklik listesi. |
-| **Yedek hat önerisi** | Yedeksiz binanın panelinde "Yedek hat öner" düğmesi. Önerilen hat haritada kesik çizgiyle, uzunluğu ve maliyetiyle çizilir. "Taslağa ekle" düğmesi. |
-| **3B uyumu** | 3B görünüm **salt görüntüleme** olarak kalır (karar 5: düzenleme yalnız 2B'de). Taslak açıksa 3B de taslağı gösterir. Şekli olmayan yeni bina, `BASIT` şablonla kat ve kullanıcıdan otomatik boyutlanır (`boyutlar()` mantığı frontend'e ya da API'ye taşınır). Bölge düğmeleri ve vurgular veriden üretilir (bölüm 1.4). |
+
+### 6.2 Mantıksal topoloji ekranı (asıl düzenleme)
+
+| Bileşen | Davranış |
+|---|---|
+| **Bina grupları** | Her bina bir grup kutusudur; içinde o binanın cihazları. Gruplar katlanıp açılabilir (Fırat'ta 733 cihaz tek ekranda kalabalık olur). Çekirdek ve dağıtım switch'leri her zaman görünür. |
+| **Cihaz kataloğu** | Solda katalog listesi (switch/AP modelleri: port sayısı, hız, fiyat). Model bir bina grubunun içine sürüklenip bırakılınca cihaz eklenir; kod ve yönetim IP'si otomatik doldurulur, kat sorulur. |
+| **Kablo çek** | Bir cihazın bağlantı noktasından diğerine sürüklenir. Kablo türü (fiber/bakır, hız) seçilir; binalar arası hatta K9 uzunluğu otomatik hesaplanır. Boş portu olmayan cihaza bağlanılamaz (karar 6), cihaz soluk gösterilir. |
+| **Yerleşim** | İlk açılışta katmanlara göre otomatik yerleşim (çekirdek üstte, dağıtım ortada, binalar altta). Kullanıcı düğümleri taşıyabilir; konumlar mantıksal ekrana özeldir, fiziksel konumu değiştirmez. |
+| **Yedek hat önerisi** | Yedeksiz binada "Yedek hat öner": önerilen hat kesik çizgiyle, uzunluğu ve maliyetiyle gösterilir; "Taslağa ekle" düğmesi. Aynı öneri haritada da çizilir. |
+| **Arıza** | Cihaza ya da kabloya sağ tıklayınca "Arızalı yap / Hattı kopar"; etkilenen binalar renklenir (UC-10). |
+
+### 6.3 2B harita (fiziksel görünüm)
+
+| Bileşen | Davranış |
+|---|---|
+| **Bina ekle** | "Bina ekle" düğmesi → haritaya tıkla → form (kod, ad, tür, kat, kullanıcı, kritik). Sistem K1–K5'e göre önerilen AP/switch sayısını gösterir; "önerilen cihazları da ekle" kutusu. |
+| Bina düzenle / sil | Bina panelinde; konum sürüklenerek değiştirilirse K9 uzunlukları yeniden hesaplanır. |
+| **Arıza durumu** | Binalar ayakta / kısmi / çevrimdışı renkleriyle; omurga hatları birincil/yedek çizgi türüyle. |
+| Cihaz ve kablo | Haritada eklenmez; bina panelindeki "Mantıksal ekranda aç" düğmesi o binanın grubuna gider. |
+
+### 6.4 3B görünüm
+
+| Bileşen | Davranış |
+|---|---|
+| **Görüntüleme** | Bugünkü sahne (bina şekilleri, gece/gündüz, bölgelere uçuş). Taslak açıksa 3B de taslağı gösterir. |
+| **Panelden cihaz ekleme** | Binaya tıklayınca açılan yan panelde "Cihaz ekle" formu: tür, kat, katalog modeli. Kod ve IP otomatik. Mantıksal ekrandakiyle **aynı servis** çağrılır. Takvim sıkışırsa kırpılır (bölüm 11.2). |
+| **Yeni binalar** | Şekli olmayan yeni bina, `BASIT` şablonla kat ve kullanıcıdan otomatik boyutlanır (`boyutlar()` mantığı frontend'e ya da API'ye taşınır). Bölge düğmeleri ve vurgular veriden üretilir (bölüm 1.4). |
+| Kablo çekme | **Yok** (ADR-013: derinlik, iç mekân ve kamera sorunları). |
 
 ---
 
@@ -539,13 +593,13 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 ### H1 · 26 Kasım – 2 Aralık: Veritabanı
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
-| 26 Kas (Per) | `backend/app/analiz/` paketi: `geo`, `graf` (load/graph/Ctx), `kapasite`, `senaryolar` taşınır; `topoloji_dogrula.py` buradan import eder; mutasyon testi yeni yolları kopyalar | 22/22, 13/13, 7/7; `docs/dogrulama_raporu.md` **değişmez** (git diff boş) |
-| 27 Kas (Cum) | `KampusAyarlari` + Fırat varsayılanları; sabitler ayara bağlanır; testler genel / REG olarak ayrılır; `main.py`'den `sys.path` kalkar | Aynı rapor, aynı test sonuçları; ayar birim testleri geçiyor |
-| 28 Kas (Cmt) | `docker-compose.yml`, `.env.example`, `db.py`; kurulum adımları belgeye | `docker compose up -d` → sağlıklı; Python'dan bağlantı kuruluyor |
-| 29 Kas (Paz) | SQLModel tabloları + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için) | `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
+| 26 Kas (Per) | `backend/app/alan/` paketi: `geo`, `graf` (load/graph/Ctx), `kapasite`, `senaryolar` taşınır; `topoloji_dogrula.py` buradan import eder; mutasyon testi yeni yolları kopyalar | 22/22, 13/13, 7/7; `docs/dogrulama_raporu.md` **değişmez** (git diff boş) |
+| 27 Kas (Cum) | `KampusAyarlari` (`alan/`) + Fırat varsayılanları; sabitler ayara bağlanır; depo arayüzü + `CsvDeposu`; `api/` router'lara bölünür; testler genel / REG olarak ayrılır; `main.py`'den `sys.path` kalkar | Aynı rapor, aynı test sonuçları; ayar birim testleri geçiyor |
+| 28 Kas (Cmt) | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; kurulum adımları belgeye | `docker compose up -d` → sağlıklı; Python'dan bağlantı kuruluyor |
+| 29 Kas (Paz) | SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için) | `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
 | 30 Kas (Pzt) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
 | 1 Ara (Sal) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri` | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; otomatik test geçiyor |
-| 2 Ara (Çar) | Okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
+| 2 Ara (Çar) | `SqlDeposu`; okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
 
 ### H2 · 3 – 9 Aralık: CRUD API
 | Gün | Görev | Bitti ölçütü |
@@ -558,16 +612,16 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 | 8 Ara | CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Bozuk CSV'de hiçbir satır yazılmıyor (test) |
 | 9 Ara | Test tamamlama, OpenAPI açıklamaları, `maliyet.py` ilk sürüm | Bütün testler yeşil; `/docs` sayfası Türkçe açıklamalı |
 
-### H3 · 10 – 16 Aralık: Düzenleme arayüzü
+### H3 · 10 – 16 Aralık: Düzenleme arayüzü (mantıksal topoloji ekranı + harita + 3B panel)
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
-| 10 Ara | Kampüs seçici; frontend'deki Fırat sabitlerinin kaldırılması (bölüm 1.4) | Fırat görünümü birebir aynı; sabitlerde `BIDB`/`MUH`/`REK` kalmadı (grep) |
-| 11 Ara | Düzenleme modu + bina ekle/düzenle/sil | Haritadan bina eklenip 2B ve 3B'de görünüyor |
-| 12 Ara | Cihaz ekle/sil + port doluluk çubukları | Port sayısı canlı güncelleniyor |
-| 13 Ara | Kablo çek (iki adımlı seçim) + sil | İki bina arasında hat çekilip uzunluğu gösteriliyor |
-| 14 Ara | Uyarı paneli + tıklayınca odaklanma | Yedeksiz bina eklenince uyarı anında çıkıyor |
-| 15 Ara | 3B uyumu (yeni binalar şablonla; bölgeler veriden; çakışma testi yeni binalarla) | 3B'de yeni bina görünüyor; `bina_cakisma_testi.mjs` geçiyor |
-| 16 Ara | Eski API adreslerinin kaldırılması (karar 9) + tampon gün + danışmana kısa gösterim | Uçtan uca senaryo: bina → cihaz → kablo → uyarı; kodda `/api/binalar` gibi eski adres kalmadı (grep) |
+| 10 Ara | Kampüs seçici + görünüm sekmeleri (Mantıksal · Harita · 3B); frontend'deki Fırat sabitlerinin kaldırılması (bölüm 1.4) | Fırat 2B/3B görünümü birebir aynı; sabitlerde `BIDB`/`MUH`/`REK` kalmadı (grep) |
+| 11 Ara | **React Flow ekranı iskeleti:** cihazlar düğüm, bağlantılar kenar, bina grupları (katlanır), katmanlara göre otomatik yerleşim; seçili öğe görünümler arası paylaşılır | Fırat'ın 733 cihazı ve 763 bağlantısı açılıyor; gruplar katlanıp açılıyor; ekran akıcı (ölçülür) |
+| 12 Ara | Cihaz kataloğu paneli + **sürükle-bırak ile cihaz ekleme** + cihaz silme + port doluluk göstergesi | Katalogdan bırakılan cihaz kaydediliyor ve haritadaki bina panelinde de görünüyor |
+| 13 Ara | **Kablo çekme** (bağlantı noktasından sürükleme), kablo türü seçimi, boş port kontrolü, K9 uzunluğu; kablo silme | Dolu switch'e kablo çekilemiyor (arayüz + API 422); binalar arası hattın uzunluğu gösteriliyor |
+| 14 Ara | Haritada bina ekle/düzenle/sil (karar 7 onay penceresi dahil) + uyarı paneli + tıklayınca odaklanma (her görünümde) | Haritadan eklenen bina mantıksal ekranda boş grup olarak çıkıyor; yedeksiz bina eklenince uyarı anında çıkıyor |
+| 15 Ara | 3B: yan panelden form ile cihaz ekleme; yeni binalar şablonla; bölgeler veriden; çakışma testi yeni binalarla | 3B'den eklenen cihaz mantıksal ekranda görünüyor; `bina_cakisma_testi.mjs` geçiyor |
+| 16 Ara | Eski API adreslerinin kaldırılması (karar 9) + tampon gün + danışmana kısa gösterim | Uçtan uca senaryo: haritada bina → mantıksal ekranda cihaz ve kablo → uyarı → 3B'de görünüm; kodda `/api/binalar` gibi eski adres kalmadı (grep) |
 
 ### H4 · 17 – 23 Aralık: Taslak, öneri, maliyet, ikinci kampüs
 | Gün | Görev | Bitti ölçütü |
@@ -604,19 +658,22 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 | Saklı Fırat varsayımları | İkinci kampüste hatalar | Örnek B bilerek iki katmanlı; H4'te bir gün yalnız bunun için |
 | Birim fiyatların kaynağı yok | Maliyet tahmini sorgulanır | Hepsi TL ve "Kasım 2026 tasarım varsayımı" etiketli; arayüzde "tahmini, sentetik" ibaresi; kaynak bulunursa `fiyat_kaynagi` alanına künye yazılır ve `docs/kaynaklar.md`'ye eklenir |
 | 3B'de yeni binaların çakışması | Görsel bozulma | Çakışma testi her kampüs için; yeni bina en az 8 m kuralı uyarısı |
+| Mantıksal ekranda 733 düğüm kalabalık ya da yavaş | Ekran kullanılmaz hâle gelir | Bina grupları varsayılan katlı; yalnız açılan grubun cihazları çizilir; 11 Aralık'ta ölçülür |
+| React Flow öğrenme eğrisi | H3 kayar | 11 Aralık yalnız iskelete ayrıldı; düzenleme özellikleri 12–13 Aralık'a bölündü |
 | Docker/PATH sorunları | Kurulum aksar | `.env.example`, adım adım belge; komutlar tam yolla |
 | Tek kişi, 5 hafta | Kapsam yetişmez | Aşağıdaki kırpma sırası |
 
 ### 11.2 Kırpma sırası (ilk kırpılacak en üstte)
 1. OSM'den bina şekli içe aktarma (yeni kampüste şablon şekil yeterli)
-2. Kampüs geneli öneri (`k_edge_augmentation`, 8.2)
-3. Katalog ve kablo türü düzenleme ekranı (tohum veri + API yeterli)
-4. Kapasite senaryosu (UC-12) arayüzü
-5. CSV içe aktarmanın arayüzü (komut satırı aracı kalır)
-6. Taslakta "geri al" (yalnız vazgeç/onayla kalır)
-7. Bölge/yerleşke filtreleme (UC-02)
+2. **3B panelden cihaz ekleme** (3B salt görüntülemeye döner; cihaz mantıksal ekrandan eklenir, ADR-013)
+3. Kampüs geneli öneri (`k_edge_augmentation`, 8.2)
+4. Katalog ve kablo türü düzenleme ekranı (tohum veri + API yeterli)
+5. Kapasite senaryosu (UC-12) arayüzü
+6. CSV içe aktarmanın arayüzü (komut satırı aracı kalır)
+7. Taslakta "geri al" (yalnız vazgeç/onayla kalır)
+8. Bölge/yerleşke filtreleme (UC-02)
 
-**Kırpılmayacak çekirdek:** veritabanı + kayıpsız aktarım, CRUD API, 2B düzenleme, uyarı paneli, taslak karşılaştırma ve onay, bina bazında yedek hat önerisi, temel maliyet tahmini, ikinci örnek kampüs.
+**Kırpılmayacak çekirdek:** veritabanı + kayıpsız aktarım, CRUD API, mantıksal topoloji ekranında düzenleme (cihaz ve kablo), haritada bina ekleme, uyarı paneli, taslak karşılaştırma ve onay, bina bazında yedek hat önerisi, temel maliyet tahmini, ikinci örnek kampüs.
 
 ### 11.3 Kararlar (açık soru kalmadı)
 
@@ -628,11 +685,11 @@ Bütün sorular 24 Kasım 2026'da cevaplandı:
 | 2 | Senaryo B | Fırat'a bağlı, salt okunur taslak; `data/senaryo_b/` regresyon için kalır |
 | 3 | Fiyatlar | TL, "Kasım 2026 tasarım varsayımı"; kaynak bulunursa eklenir |
 | 4 | İkinci kampüs | Kurgusal ad ve konum |
-| 5 | Düzenleme | Yalnız 2B; 3B salt görüntüleme |
+| 5 | Düzenleme | Asıl düzenleme mantıksal topoloji ekranında (React Flow); haritada bina ekleme; 3B'de panelden form ile cihaz ekleme (29 Kasım'da güncellendi; ilk hâli: yalnız 2B, 3B salt görüntüleme) |
 | 6 | Port aşımı | Yeni kabloda HATA; içe aktarılan veride UYARI |
 | 7 | İçinde cihaz olan bina silme | Önce onay istenir; onaylanınca cihaz ve bağlantılarıyla birlikte silinir |
 | 8 | Yedek hat hedefleri | Şimdilik yalnız dağıtım/çekirdek switch'i |
 | 9 | Eski API adresleri | 16 Aralık'ta (H3 sonu) kaldırılır |
 | 10 | Adreslerde kampüs | Kampüs kodu: `/api/kampusler/firat/...` |
 
-**Danışmana sorulacak (projeyi beklemeye almaz):** Yedek hat başka bir binanın switch'ine bağlanabilir mi (erişim katmanı transit)? Cevap "evet" olursa yalnızca yedek hat önerisinin aday listesi genişler (bölüm 8.1). Bu soru `CLAUDE.md`'deki "Açık kararlar (danışmanla)" listesinde de var.
+**Danışmana sorulacak (projeyi beklemeye almaz):** Yedek hat başka bir binanın switch'ine bağlanabilir mi (erişim katmanı transit)? Cevap "evet" olursa yalnızca yedek hat önerisinin aday listesi genişler (bölüm 8.1). Bu soru `CLAUDE.md`'deki "Açık kararlar" bölümünde de var.
