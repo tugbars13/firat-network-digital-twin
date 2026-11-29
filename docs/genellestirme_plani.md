@@ -414,7 +414,7 @@ Yeni araç: `python -m backend.app.aktarim ice --kampus firat --klasor data` ve 
 5. **Kanıt 1 (kayıpsızlık):** her CSV, satırlar koda göre sıralanıp asıl dosyayla karşılaştırılır → fark yok.
 6. **Kanıt 2 (doğrulama):** `DT_ROOT=<geçici> python3 scripts/topoloji_dogrula.py` → **22/22**. Ayrıca `data/dogrulama_sonuclari.json` ile karşılaştırılır → aynı.
 7. **Kanıt 3 (mutasyon):** `mutasyon_testi.py --veri <geçici>` (yeni parametre) → **13/13**.
-8. **Kanıt 4 (Senaryo B taslağı):** Fırat modeli belleğe alınır, Senaryo B taslağı uygulanır, sonuç CSV'ye yazılır → `data/senaryo_b/` ile aynı. (`AgModeli.uygula` 3 Aralık'ta yazılacağı için bu kanıt o gün eklenir.)
+8. **Kanıt 4 (Senaryo B taslağı):** Fırat modeli belleğe alınır, Senaryo B taslağı uygulanır, sonuç CSV'ye yazılır → `data/senaryo_b/` ile aynı. (`AgModeli.uygula` 4 Aralık'ta yazılacağı için bu kanıt o gün eklenir.)
 9. Bu adımlar `backend/tests/firat/test_aktarim_kayipsiz.py` olarak otomatik teste dönüşür. Böylece ileride kimse fark etmeden veriyi bozamaz.
 
 ---
@@ -590,26 +590,25 @@ Basit ve savunması kolay olduğu için ana yöntem budur.
 
 Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez gözden geçirilmesi içindir.
 
-### H1 · 26 Kasım – 2 Aralık: Veritabanı
-| Gün | Görev | Bitti ölçütü |
-|---|---|---|
-| 26 Kas (Per) | `backend/app/alan/` paketi: `geo`, `graf` (load/graph/Ctx), `kapasite`, `senaryolar` taşınır; `topoloji_dogrula.py` buradan import eder; mutasyon testi yeni yolları kopyalar | 22/22, 13/13, 7/7; `docs/dogrulama_raporu.md` **değişmez** (git diff boş) |
-| 27 Kas (Cum) | `KampusAyarlari` (`alan/`) + Fırat varsayılanları; sabitler ayara bağlanır; depo arayüzü + `CsvDeposu`; `api/` router'lara bölünür; testler genel / REG olarak ayrılır; `main.py`'den `sys.path` kalkar | Aynı rapor, aynı test sonuçları; ayar birim testleri geçiyor |
-| 28 Kas (Cmt) | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; kurulum adımları belgeye | `docker compose up -d` → sağlıklı; Python'dan bağlantı kuruluyor |
-| 29 Kas (Paz) | SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için) | `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
-| 30 Kas (Pzt) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
-| 1 Ara (Sal) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri` | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; otomatik test geçiyor |
-| 2 Ara (Çar) | `SqlDeposu`; okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | Arayüz eskisi gibi çalışıyor; API testleri (Fırat REG) geçiyor |
+### H1 · 26 Kasım – 3 Aralık: Refactor + veritabanı
+> **29 Kasım'da kaydırıldı:** 26–28 Kasım'da kod yazılmadı (plan ve belgeler tamamlandı). Refactor 29–30 Kasım'a, veritabanı 1–3 Aralık'a kaydı; H2 4 Aralık'ta başlar ve 6 güne sıkıştırıldı.
 
-### H2 · 3 – 9 Aralık: CRUD API
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
-| 3 Ara | `AgModeli` (bellekte model, `uygula(degisiklik)`), HATA/UYARI ayrımı, genel kuralların uyarı üretmesi | Birim testleri: her genel kural için bir "bozuk" ve bir "sağlam" örnek; Fırat + Senaryo B taslağı = `data/senaryo_b/` (kanıt 4) |
-| 4 Ara | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; içi dolu binada 409 + liste, onayla `?zincir=true`) | Uç nokta testleri; Fırat REG bozulmuyor |
-| 5 Ara | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
-| 6 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
-| 7 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir) |
-| 8 Ara | CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Bozuk CSV'de hiçbir satır yazılmıyor (test) |
+| 29 Kas (Paz) ✅ | `alan/geo.py` (K9 mesafe; tek kaynak), `alan/graf.py` (graph, Ctx), `alan/kampus_ayarlari.py` (Fırat varsayılanları), `alan/depo_arayuzu.py` + `depo/csv_deposu.py`; doğrulayıcı ve `main.py` yeni paketi kullanır, `main.py`'den `sys.path` kalktı; mutasyon testi `backend/`'i de kopyalar; `alan/` ve `depo/` birim testleri | 22/22, 13/13, pytest 36; `docs/dogrulama_raporu.md`, `docs/mutasyon_testi.md`, `data/dogrulama_sonuclari.json` ve API yanıtları **birebir aynı** (golden master) |
+| 30 Kas (Pzt) | `alan/kapasite.py` ve `alan/senaryolar.py` taşınır (M12 hedef dosyası güncellenir); VERİ maddeleri (bölüm 1.1: `BIDB`, çekirdek kodları veriden); testler genel / REG olarak ayrılır (`backend/tests/firat/`) | Aynı golden master karşılaştırması; 22/22, 13/13 |
+| 1 Ara (Sal) | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için); kurulum adımları belgeye | `docker compose up -d` → sağlıklı; `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
+| 2 Ara (Çar) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
+| 3 Ara (Per) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri`; `SqlDeposu`; okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; iki depo aynı modeli veriyor (test); arayüz eskisi gibi çalışıyor |
+
+### H2 · 4 – 9 Aralık: CRUD API
+| Gün | Görev | Bitti ölçütü |
+|---|---|---|
+| 4 Ara | `api/` router'lara bölünür + `servisler/` açılır; `AgModeli` (bellekte model, `uygula(degisiklik)`), HATA/UYARI ayrımı, genel kuralların uyarı üretmesi | Birim testleri: her genel kural için bir "bozuk" ve bir "sağlam" örnek; Fırat + Senaryo B taslağı = `data/senaryo_b/` (kanıt 4) |
+| 5 Ara | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; içi dolu binada 409 + liste, onayla `?zincir=true`) | Uç nokta testleri; Fırat REG bozulmuyor |
+| 6 Ara | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
+| 7 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
+| 8 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü; CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir); bozuk CSV'de hiçbir satır yazılmıyor (test) |
 | 9 Ara | Test tamamlama, OpenAPI açıklamaları, `maliyet.py` ilk sürüm | Bütün testler yeşil; `/docs` sayfası Türkçe açıklamalı |
 
 ### H3 · 10 – 16 Aralık: Düzenleme arayüzü (mantıksal topoloji ekranı + harita + 3B panel)

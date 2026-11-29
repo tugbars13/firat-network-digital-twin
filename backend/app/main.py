@@ -1,16 +1,18 @@
 """Kampüs Ağı Dijital İkizi — API (ilk sürüm).
 
 Hazır sentetik veriyi (data/*.csv) tarayıcıya sunar ve "şu cihaz ya da hat
-bozulursa ne olur?" sorusunu cevaplar. Etki hesabı, doğrulama betiğindeki
-(scripts/topoloji_dogrula.py) aynı fonksiyonla yapılır; böylece arayüzde
+bozulursa ne olur?" sorusunu cevaplar. Etki hesabı alan katmanındaki
+(backend/app/alan/graf.py) Ctx.impact ile yapılır; doğrulama betiği
+(scripts/topoloji_dogrula.py) de aynı fonksiyonu kullandığı için arayüzde
 görülen sonuç doğrulama raporuyla birebir aynıdır.
+
+Veri depo katmanından (CsvDeposu) gelir; H1'de veritabanı deposu (SqlDeposu)
+geldiğinde yalnız aşağıdaki DEPO satırı değişecek.
 
 Çalıştırma (depo kök klasöründe):
     uvicorn backend.app.main:app --reload
 Belgeler: http://127.0.0.1:8000/docs
 """
-import json
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -18,9 +20,10 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from backend.app.alan.graf import Ctx
+from backend.app.depo.csv_deposu import CsvDeposu
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
-from topoloji_dogrula import Ctx, load  # noqa: E402
 
 app = FastAPI(
     title="Kampüs Ağı Dijital İkizi API",
@@ -31,7 +34,8 @@ app = FastAPI(
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
-BLD, DEVICES, LINKS = load()
+DEPO = CsvDeposu(ROOT / "data")
+BLD, DEVICES, LINKS = DEPO.binalar(), DEPO.cihazlar(), DEPO.baglantilar()
 CTX = Ctx(BLD, DEVICES, LINKS)
 LINK_IDS = {l["link_id"] for l in LINKS}
 BACKBONE = ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT", "SERVER_UPLINK")
@@ -92,10 +96,10 @@ def baglantilar(hepsi: bool = Query(False, description="true: bina içi bağlant
 
 @app.get("/api/bina-sekilleri", tags=["Topoloji"], summary="Bina taban şekilleri (GeoJSON; 3B görünüm için)")
 def bina_sekilleri():
-    yol = ROOT / "data" / "bina_sekilleri.geojson"
-    if not yol.exists():
+    sekiller = DEPO.bina_sekilleri()
+    if sekiller is None:
         raise HTTPException(404, detail="data/bina_sekilleri.geojson henüz üretilmedi (scripts/bina_sekilleri_birlestir.py çalıştırılmalı)")
-    return json.loads(yol.read_text(encoding="utf-8"))
+    return sekiller
 
 
 class Senaryo(BaseModel):

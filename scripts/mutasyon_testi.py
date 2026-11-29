@@ -19,6 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VALIDATOR = ROOT / "scripts" / "topoloji_dogrula.py"
+# M12'nin bozduğu satır (aktif-aktif bölüşümde öğrenci payı)
+M12_HEDEF = "s1 = math.ceil(cihaz * STUDENT_SHARE) * MBPS_PER_WIRELESS_DEVICE / 1000"
 
 
 def rw(path, fn):
@@ -82,6 +84,22 @@ def next_ring_id():
             return r["link_id"]
 
 
+def kopya_hazirla(tmp):
+    """Doğrulayıcının çalışacağı geçici kopyayı kurar: veri, betikler ve backend paketi.
+
+    Neden backend de kopyalanır? Doğrulayıcı hesapları backend/app/alan'dan alır ve
+    depo kökünü kendi konumundan bulur. Kopyada backend olmazsa ya import hatası
+    alınır ya da (daha kötüsü) gerçek kod kullanılır ve kod mutasyonu (M12) etkisiz kalır.
+    """
+    ign = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(ROOT / "data", tmp / "data")
+    shutil.copytree(ROOT / "scripts", tmp / "scripts", ignore=ign)
+    (tmp / "backend").mkdir()
+    shutil.copy(ROOT / "backend" / "__init__.py", tmp / "backend" / "__init__.py")
+    shutil.copytree(ROOT / "backend" / "app", tmp / "backend" / "app", ignore=ign)
+    (tmp / "docs").mkdir()
+
+
 def run(tmp):
     env = dict(os.environ, DT_ROOT=str(tmp))
     p = subprocess.run([sys.executable, str(tmp / "scripts" / "topoloji_dogrula.py")], env=env, capture_output=True, text=True)
@@ -100,15 +118,14 @@ def main():
     for name, expected, changes in MUTATIONS:
         with tempfile.TemporaryDirectory() as t:
             tmp = Path(t)
-            shutil.copytree(ROOT / "data", tmp / "data")
-            shutil.copytree(ROOT / "scripts", tmp / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-            (tmp / "docs").mkdir()
+            kopya_hazirla(tmp)
             for path, fn in changes:
                 if fn is None:   # kod mutasyonu
                     p = tmp / path
                     s = p.read_text(encoding="utf-8")
-                    s = s.replace("s1 = math.ceil(cihaz * STUDENT_SHARE) * MBPS_PER_WIRELESS_DEVICE / 1000",
-                                  "s1 = tot", 1)
+                    if M12_HEDEF not in s:   # hedef satır taşınır ya da değişirse mutasyon sessizce boşa gitmesin
+                        sys.exit(f"M12 hedef satırı {path} içinde bulunamadı; mutasyon_testi.py güncellenmeli")
+                    s = s.replace(M12_HEDEF, "s1 = tot", 1)
                     p.write_text(s, encoding="utf-8")
                 else:
                     rw(tmp / path, fn)
@@ -118,9 +135,7 @@ def main():
     # Kontrol: değiştirilmemiş kopya temiz geçmeli
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        shutil.copytree(ROOT / "data", tmp / "data")
-        shutil.copytree(ROOT / "scripts", tmp / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-        (tmp / "docs").mkdir()
+        kopya_hazirla(tmp)
         code, failed, err = run(tmp)
         control = dict(cikis_kodu=code, basarisiz=failed)
 

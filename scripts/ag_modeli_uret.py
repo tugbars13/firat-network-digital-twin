@@ -9,10 +9,13 @@ Tasarım parametreleri aşağıda tek yerde toplanmıştır; değiştirilirse mo
 """
 import csv
 import ipaddress
-import math
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Araç betiği: depo kökünü yola ekler ki K9 hesabı backend'deki tek kaynaktan alınsın
+sys.path.insert(0, str(ROOT))
+from backend.app.alan.geo import mesafe  # noqa: E402  (K9: kuş uçuşu × 1,3)
 
 # ---------------------------------------------------------------------------
 # Tasarım parametreleri (sentetik)
@@ -156,16 +159,6 @@ def build(variant="A"):
             per_floor_count[fl] = k + 1
             link(aid, cands[k % len(cands)], "AP_ACCESS", GBPS_AP_PORT, None, "PRIMARY", "bina içi bakır kablo – uzunluk tanımlanmadı", f"SITE-{b}")
     return devices, links
-
-
-def mesafe(a, b):
-    """K9: kuş uçuşu mesafe × 1,3 (topoloji_uret.py ile aynı formül)."""
-    la1, lo1, la2, lo2 = map(float, (a["enlem"], a["boylam"], b["enlem"], b["boylam"]))
-    R = 6371000
-    p1, p2 = math.radians(la1), math.radians(la2)
-    dp, dl = p2 - p1, math.radians(lo2 - lo1)
-    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return round(2 * R * math.asin(math.sqrt(h)) * 1.3)
 
 
 def write(devices, links, folder=ROOT / "data"):

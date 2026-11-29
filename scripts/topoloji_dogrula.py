@@ -8,7 +8,6 @@ Girdi : data/topoloji.csv, data/devices.csv, data/links.csv
 Arıza senaryoları ve kapasite değerlendirmesi bilgi amaçlıdır; sonuçları rapora
 olduğu gibi yazılır (olumsuz sonuçlar gizlenmez).
 """
-import csv
 import ipaddress
 import itertools
 import json
@@ -21,87 +20,31 @@ import networkx as nx
 
 import os
 
+# Araç betiği: depo kökünü yola ekler ki hesaplar backend/app/alan paketinden (tek kaynak) alınsın.
+# Kök betiğin kendi konumundan bulunur; mutasyon testi geçici kopyayı çalıştırınca kopyadaki backend kullanılır.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from backend.app.alan.geo import mesafe  # noqa: E402
+from backend.app.alan.graf import Ctx, graph  # noqa: E402  (arıza etki analizi; tek kaynak)
+from backend.app.alan.kampus_ayarlari import KampusAyarlari  # noqa: E402
+from backend.app.depo.csv_deposu import CsvDeposu  # noqa: E402  (CSV okuma; eski load())
+
 # DT_ROOT: hata enjeksiyonu (mutasyon) testinde verinin geçici bir kopyası üzerinde çalışmak için
 ROOT = Path(os.environ.get("DT_ROOT", Path(__file__).resolve().parent.parent))
 
+# Kampüs ayarları: değerlerin tek kaynağı backend/app/alan/kampus_ayarlari.py (varsayılan = Fırat).
+# Eski adlar aşağıda ayardan bağlanır; böylece raporun metni ve mutasyon M12'nin aradığı satır değişmez.
+AYAR = KampusAyarlari()
 # Kapasite değerlendirmesi için sentetik trafik varsayımları (ölçüm değildir)
-OVERSUB_TARGET = 20          # Cisco (2013): erişim katmanı 20:1 aşırı abonelik
-EDGE_PORT_GBPS = 1           # tasarım parametresi: uç port hızı
-MBPS_PER_WIRELESS_DEVICE = 2 # tasarım parametresi: eşzamanlı kablosuz cihaz başına ortalama trafik
-MBPS_PER_WIRED_ENDPOINT = 5  # tasarım parametresi: kablolu uç başına ortalama trafik
-UPLINK_GBPS = 10             # K8: bina -> dağıtım
-DIST_CORE_GBPS = 40          # K8: dağıtım -> çekirdek
-STUDENT_SHARE = 0.85         # tasarım varsayımı: eşzamanlı kablosuz cihazların öğrenci payı (aktif-aktif bölüşüm)
+OVERSUB_TARGET = AYAR.asiri_abonelik_hedefi            # Cisco (2013): erişim katmanı 20:1 aşırı abonelik
+EDGE_PORT_GBPS = AYAR.uc_port_gbps                     # tasarım parametresi: uç port hızı
+MBPS_PER_WIRELESS_DEVICE = AYAR.kablosuz_cihaz_mbps    # tasarım parametresi: eşzamanlı kablosuz cihaz başına ortalama trafik
+MBPS_PER_WIRED_ENDPOINT = AYAR.kablolu_uc_mbps         # tasarım parametresi: kablolu uç başına ortalama trafik
+UPLINK_GBPS = AYAR.bina_hatti_gbps                     # K8: bina -> dağıtım
+DIST_CORE_GBPS = AYAR.dagitim_cekirdek_gbps            # K8: dağıtım -> çekirdek
+STUDENT_SHARE = AYAR.ogrenci_payi                      # tasarım varsayımı: eşzamanlı kablosuz cihazların öğrenci payı (aktif-aktif bölüşüm)
+# Fırat'a özgü regresyon (REG) değerleri: ayar değildir, yalnız Fırat örnek verisinin değişmediğini sınar
 EXPECTED_RING = 108          # birinci denetimde sayılan bina içi halka bağlantısı (değiştirilmedi)
 OLD_FIBER_M = 13517          # birinci denetim öncesi raporlanan toplam (yalnız bina hatları)
-
-
-def load(folder="data"):
-    rd = lambda n, f=folder: list(csv.DictReader(open(ROOT / f / n, encoding="utf-8")))
-    return rd("topoloji.csv", "data"), rd("devices.csv"), rd("links.csv")
-
-
-EDGE_TYPES = ("ACCESS", "SERVER_SWITCH", "AP")   # bina içi uç cihazlar (etki sayımında kullanılır)
-
-
-def graph(devices, links, drop_nodes=(), drop_links=()):
-    g = nx.MultiGraph()
-    for d in devices:
-        if d["device_id"] not in drop_nodes:
-            g.add_node(d["device_id"])
-    for l in links:
-        if l["link_id"] in drop_links:
-            continue
-        a, b = l["source_device"], l["target_device"]
-        if a in g and b in g:
-            g.add_edge(a, b, key=l["link_id"])
-    return g
-
-
-class Ctx:
-    def __init__(self, bld, devices, links):
-        self.bld, self.devices, self.links = bld, devices, links
-        self.dev = {d["device_id"]: d for d in devices}
-        self.aps = defaultdict(list)
-        for d in devices:
-            if d["device_type"] == "AP":
-                self.aps[d["building_id"]].append(d["device_id"])
-        self.cores = [d["device_id"] for d in devices if d["device_type"] == "CORE"]
-        self.edge = defaultdict(list)
-        for d in devices:
-            if d["device_type"] in EDGE_TYPES:
-                self.edge[d["building_id"]].append(d["device_id"])
-
-    def impact(self, drop_nodes=(), drop_links=()):
-        """Arızanın etkisi: çevrimdışı/kısmi binalar, kaybedilen AP ve uç cihaz (erişim, sunucu switch'i, AP) sayısı."""
-        g = graph(self.devices, self.links, drop_nodes, drop_links)
-        reach = set()
-        for c in self.cores:
-            if c in g:
-                reach |= nx.node_connected_component(g, c)
-        per = {}
-        for b in self.edge:
-            aps = self.aps.get(b, [])
-            ok = sum(1 for a in aps if a in reach)
-            lost_dev = sum(1 for x in self.edge[b] if x not in reach)
-            per[b] = dict(ap_ok=ok, ap_n=len(aps), cihaz_kayip=lost_dev)
-        off = sorted(b for b, v in per.items() if v["ap_n"] and v["ap_ok"] == 0)
-        part = sorted(b for b, v in per.items() if 0 < v["ap_ok"] < v["ap_n"])
-        return dict(cevrimdisi=off, kismi=part, ap_kayip=sum(v["ap_n"] - v["ap_ok"] for v in per.values()),
-                    cihaz_kayip=sum(v["cihaz_kayip"] for v in per.values()), bina=per)
-
-    def service(self, drop_nodes=(), drop_links=()):
-        """Her bina için çekirdeğe ulaşabilen AP oranı."""
-        g = graph(self.devices, self.links, drop_nodes, drop_links)
-        reach = set()
-        for c in self.cores:
-            if c in g:
-                reach |= nx.node_connected_component(g, c)
-        out = {}
-        for b, aps in self.aps.items():
-            ok = sum(1 for a in aps if a in reach)
-            out[b] = (ok, len(aps))
-        return out
 
 
 def summarize(svc):
@@ -162,8 +105,9 @@ def structural_tests(ctx):
         if b["deger_turu"] != "hesaplanan":
             continue
         kul, kat = int(b["kullanici"]), int(b["kat"])
-        esz = math.ceil(kul * 0.6); cih = math.ceil(esz * 1.2); ap = max(math.ceil(cih / 25), kat)
-        kab = math.ceil(kul * 0.15); port = math.ceil((ap + kab) * 1.2); sw = max(kat, math.ceil(port / 48))
+        A = AYAR
+        esz = math.ceil(kul * A.eszamanli_oran); cih = math.ceil(esz * A.cihaz_carpani); ap = max(math.ceil(cih / A.ap_basina_cihaz), kat)
+        kab = math.ceil(kul * A.kablolu_oran); port = math.ceil((ap + kab) * A.buyume_payi); sw = max(kat, math.ceil(port / A.switch_port))
         if (int(b["eszamanli"]), int(b["cihaz"]), int(b["ap"]), int(b["kablolu"]), int(b["port"]), int(b["sw"])) != (esz, cih, ap, kab, port, sw):
             calc_err.append(b["kod"])
     add("K1–K5 hesapları her bina için yeniden doğrulandı", not calc_err, f"hatalı satır: {calc_err or 'yok'}")
@@ -175,13 +119,12 @@ def structural_tests(ctx):
         tot == (20900, 611, 21020, 617), f"hariç: {tot[0]} kullanıcı, {tot[1]} AP; dahil: {tot[2]} kullanıcı, {tot[3]} AP")
 
     # Fiber uzunlukları K9 ile yeniden hesaplanır
-    from ag_modeli_uret import mesafe
     byc = {b["kod"]: b for b in bld}
     k9 = []
     for l in links:
         if l["fiber_length_m"] and l["source_device"] in ctx.dev and l["target_device"] in ctx.dev:
             a = ctx.dev[l["source_device"]]["building_id"]; c = ctx.dev[l["target_device"]]["building_id"]
-            if mesafe(byc[a], byc[c]) != int(l["fiber_length_m"]):
+            if mesafe(byc[a], byc[c], AYAR.guzergah_katsayisi) != int(l["fiber_length_m"]):
                 k9.append(l["link_id"])
     add("Binalar arası fiber uzunlukları K9 ile tutarlı", not k9, f"uyumsuz: {k9 or 'yok'}")
 
@@ -856,10 +799,12 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    bld, devices, links = load()
+    depo = CsvDeposu(ROOT / "data")
+    bld, devices, links = depo.binalar(), depo.cihazlar(), depo.baglantilar()
     ctx = Ctx(bld, devices, links)
-    _, devB, linkB = load("data/senaryo_b")
+    # Senaryo B yalnız cihaz/bağlantı içerir; binalar ana data/ klasöründen okunur (eski load() ile aynı)
+    depoB = CsvDeposu(ROOT / "data" / "senaryo_b", bina_klasoru=ROOT / "data")
+    devB, linkB = depoB.cihazlar(), depoB.baglantilar()
     ctxB = Ctx(bld, devB, linkB)
     T = structural_tests(ctx)
     T = [dict(t, test=f"T{i} {t['test']}") for i, t in enumerate(T, 1)]

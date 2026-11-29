@@ -89,8 +89,11 @@ firat-network-digital-twin/
 │   └── bina_cakisma_testi.mjs # 3B'de büyütülen binaların birbirine 8 m'den fazla yaklaşmadığını test eder (Node)
 ├── backend/
 │   ├── requirements.txt       # fastapi, uvicorn, networkx, httpx, pytest
-│   ├── app/main.py            # FastAPI uygulaması (tüm uç noktalar tek dosyada)
-│   └── tests/test_api.py      # 7 API testi
+│   ├── app/main.py            # FastAPI uygulaması (uç noktalar; veri CsvDeposu'dan, etki Ctx'ten)
+│   ├── app/alan/              # Alan katmanı (saf Python): geo.py (K9 mesafe), graf.py (graph, Ctx.impact),
+│   │                          #   kampus_ayarlari.py (KampusAyarlari, varsayılan = Fırat), depo_arayuzu.py (Protocol)
+│   ├── app/depo/csv_deposu.py # CsvDeposu: data/ klasöründen okur (H1'de SqlDeposu gelecek)
+│   └── tests/                 # test_api.py (7 API testi) + alan/ ve depo/ birim testleri (29)
 ├── frontend/                  # React + Vite arayüzü
 │   ├── index.html, vite.config.js  # Vite girişi; /api istekleri 127.0.0.1:8000'e proxy'lenir
 │   └── src/
@@ -142,7 +145,7 @@ data/*.csv + geojson → backend/app/main.py (FastAPI, açılışta belleğe yü
 Kullanıcı tıklar (cihazı arızalı yap / hattı kopar) → POST /api/senaryo → bina durumları (ayakta/kismi/cevrimdisi) → renkler güncellenir
 ```
 
-- **İşleme:** Backend açılışta CSV'leri okur. `scripts/topoloji_dogrula.py` içindeki `load()` ve `Ctx` sınıfını **doğrudan import eder**; böylece arayüzdeki etki, doğrulama raporuyla birebir aynıdır.
+- **İşleme:** Backend açılışta CSV'leri `CsvDeposu` ile okur. Etki hesabı `backend/app/alan/graf.py` içindeki `Ctx` sınıfıyla yapılır; doğrulayıcı (`scripts/topoloji_dogrula.py`) da aynı sınıfı kullandığı için arayüzdeki etki, doğrulama raporuyla birebir aynıdır.
 - **Saklama:** Veritabanı yok; veri `data/` klasöründeki dosyalarda. API durumsuzdur (stateless). Arıza senaryosu yalnızca tarayıcıda (React state) tutulur.
 
 ### Hedef akış (yol haritası)
@@ -242,7 +245,7 @@ cd frontend && npm run dev              # http://localhost:5173
 
 ### Testler
 ```bash
-python3 -m pytest backend/tests -q      # 7 passed
+python3 -m pytest backend/tests -q      # 36 passed (7 API + 29 birim)
 ```
 
 ### Ortam değişkenleri
@@ -251,15 +254,15 @@ python3 -m pytest backend/tests -q      # 7 passed
 
 ### Bilinen sorunlar
 - **pytest uyarısı:** `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead.` Testler yine de geçiyor.
-- **Çalıştırma klasörü:** backend, `scripts/` klasörünü `sys.path`'e ekleyerek import ediyor. Bu yüzden uvicorn **depo kökünden** çalıştırılmalı.
+- **Çalıştırma klasörü:** backend bir Python paketi olarak (`backend.app...`) import edilir; uvicorn ve pytest **depo kökünden** çalıştırılmalı. `scripts/` altındaki betikler depo kökünü kendileri yola ekler, her klasörden çalışır.
 - **OSM erişimi:** `bina_sekilleri_uret.py` OSM ana API'sini kullanıyor; ağ yoksa önbellek dosyası gerekir.
-- **Docker:** henüz kurulu değil; H1'de adım adım kurulacak.
+- **Docker:** Docker Desktop kurulu (29.9.3); kullanmadan önce uygulama açılmalı.
 
 ---
 
 ## 7. KRİTİK KOD PARÇALARI
 
-### 7.1 `Ctx.impact` — arıza etki analizi (`scripts/topoloji_dogrula.py`, `class Ctx`)
+### 7.1 `Ctx.impact` — arıza etki analizi (`backend/app/alan/graf.py`, `class Ctx`)
 Projenin kalbi.
 - Arızalı cihazları ve kopan hatları çıkarıp grafı yeniden kurar.
 - Çekirdeğe ulaşabilen düğümleri bulur.

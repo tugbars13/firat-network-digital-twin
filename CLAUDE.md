@@ -119,7 +119,7 @@ python3 -m pytest backend/tests -q
 - Kurallar K1–K9 (`docs/topoloji.md`). 8 bina yedek hatlı (REK, MUH, EGT, IIBF, TEK, KUT, YEM, TIP).
 - Bina içi switch'ler katlar arası halka (`ACCESS_RING`, RSTP ile döngü önleme); bu yığınlama (stacking) değildir.
 - Fiber uzunlukları ölçüm değil: koordinat mesafesi × 1,3 (K9).
-- **Senaryo B** (CS02 Kütüphane'de): Fırat kampüsüne bağlı, **salt okunur bir taslak** olarak gelecek; `data/senaryo_b/` regresyon testleri (T19, T23, M15) için kalır. Mevcut tasarım A'dır.
+- **Senaryo B** (CS02 Kütüphane'de): Fırat kampüsüne bağlı, **salt okunur bir taslak** olarak gelecek; `data/senaryo_b/` regresyon testleri (T19, T23, M13) için kalır. Mevcut tasarım A'dır.
 - Doğrulayıcıdaki bazı beklenen değerler (733 cihaz, 108 halka bağlantısı, 13.517 m fiber) Fırat'a özgüdür; çoklu kampüs desteğinde kampüse göre hesaplanır hâle getirilmeleri gerekir.
 
 ## Mimari (hedef)
@@ -129,9 +129,9 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 ## Mevcut durum (29 Kasım 2026)
 
 - **Arayüz:** 3B sahne (varsayılan; bina şekilleri, çatı/pencere, gece/gündüz, bölgelere kamera uçuşu, çakışmasız büyütme) ve 2B Leaflet haritası. Binaya tıklayınca bilgi ve cihaz listesi; cihazı arızalı yapma, hattı koparma, 3 hazır senaryo, özet kartları. Mantıksal topoloji ekranı henüz yok.
-- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur; veritabanı yok, ekleme/düzenleme yok. Henüz katmanlı yapıya geçilmedi.
-- Etki hesabı `scripts/topoloji_dogrula.py` içindeki `Ctx.impact` ile yapılır; böylece arayüz sonucu doğrulama raporuyla aynıdır.
-- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, API 7/7, bina çakışma testi geçiyor.
+- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur; veritabanı yok, ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu) ve `depo/csv_deposu.py` var; `api/` ve `servisler/` H2'de açılacak.
+- Etki hesabı `backend/app/alan/graf.py` içindeki `Ctx.impact` ile yapılır; doğrulayıcı da aynı sınıfı kullanır; böylece arayüz sonucu doğrulama raporuyla aynıdır.
+- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 36 (7 API + 29 birim), bina çakışma testi geçiyor.
 - **Son commit'ler:** `7b80860` 10 karar plana işlendi; `c22e66c` genelleştirme planı; `e02c8ee` belgeler yeni kapsama göre; `fcea05f` ilk görünen sürüm; `b4f4721` kapsam dışı dosyalar `arsiv/`'e taşındı.
 - **Docker Desktop kurulu** (29.9.3, Compose v5.7.1). Kullanmadan önce Docker Desktop uygulaması açılmalı (motor kapalıyken konteyner başlamaz).
 
@@ -139,8 +139,8 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 
 | Hafta | Tarih               | İş                                                                                              |
 | ----- | ------------------- | ----------------------------------------------------------------------------------------------- |
-| H1    | 26 Kasım – 2 Aralık | Backend refactor (katmanlı mimari) + PostgreSQL/Docker + Fırat verisinin içe aktarılması        |
-| H2    | 3 – 9 Aralık        | CRUD API: kampüs, bina, cihaz, bağlantı, katalog; her yazmada doğrulama ve uyarı                |
+| H1    | 26 Kasım – 3 Aralık | Backend refactor (katmanlı mimari) + PostgreSQL/Docker + Fırat verisinin içe aktarılması        |
+| H2    | 4 – 9 Aralık        | CRUD API: kampüs, bina, cihaz, bağlantı, katalog; her yazmada doğrulama ve uyarı                |
 | H3    | 10 – 16 Aralık      | Mantıksal topoloji ekranı (React Flow) + haritada bina ekleme + 3B panelden cihaz ekleme        |
 | H4    | 17 – 23 Aralık      | Taslak modu (önce/sonra karşılaştırma), yedek hat önerisi, maliyet tahmini, ikinci örnek kampüs |
 | H5    | 24 – 31 Aralık      | Test, bitirme raporu ve sunum. **27 Aralık kod dondurma**, **31 Aralık teslim**                 |
