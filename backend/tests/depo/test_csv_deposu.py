@@ -52,11 +52,3 @@ def test_sekil_dosyasi_okunur(tmp_path):
 
 def test_depo_arayuzune_uyar():
     assert isinstance(CsvDeposu(KOK / "data"), DepoArayuzu)
-
-
-def test_firat_verisi_sayilari():
-    """REG: Fırat örnek kampüsü 20 bina, 733 cihaz, 763 bağlantı; Senaryo B de 733/763."""
-    d = CsvDeposu(KOK / "data")
-    assert (len(d.binalar()), len(d.cihazlar()), len(d.baglantilar())) == (20, 733, 763)
-    b = CsvDeposu(KOK / "data" / "senaryo_b", bina_klasoru=KOK / "data")
-    assert (len(b.binalar()), len(b.cihazlar()), len(b.baglantilar())) == (20, 733, 763)

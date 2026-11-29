@@ -11,7 +11,7 @@ genelleştirme sonraki adımların işidir (docs/mimari_kararlar.md, ADR-007).
 Girdi biçimi: CSV'den okunmuş düz sözlükler (devices.csv / links.csv satırları,
 İngilizce sütun adlarıyla). Bu modül dosya okumaz; veriyi depo katmanı getirir.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import networkx as nx
 
@@ -39,6 +39,34 @@ def graph(devices, links, drop_nodes=(), drop_links=()):
     return g
 
 
+VERI_MERKEZI_TURLERI = ("CORE", "SERVER_SWITCH")
+
+
+def veri_merkezi_bul(devices):
+    """Veri merkezi binası: en çok çekirdek + sunucu switch'i barındıran bina.
+
+    Neden bu kural? Önceden veri merkezi koda "BIDB" olarak yazılıydı. "Çekirdeklerin
+    binası" demek yetmez: Senaryo B'de çekirdeklerden biri (CS02) Kütüphane'dedir ve
+    iki bina eşit kalır. Sunucu switch'leri de sayılınca karar netleşir (A: BIDB 4,
+    B: BIDB 3 – KUT 1). Eşitlikte veri sırasında ilk gelen bina seçilir (belirlenimci).
+    Hiç çekirdek/sunucu switch'i yoksa None döner (ör. yeni, boş kampüs).
+    İleride kampus tablosundaki isteğe bağlı veri_merkezi_bina alanı doluysa o kullanılacak.
+    """
+    sayim = Counter(d["building_id"] for d in devices if d["device_type"] in VERI_MERKEZI_TURLERI)
+    # most_common eşit sayılarda ilk karşılaşılanı öne koyar (Python belgesiyle garanti)
+    return sayim.most_common(1)[0][0] if sayim else None
+
+
+def kisa_ad(cihaz_kodu):
+    """Cihaz kodundan bina önekini atar: "BIDB-CS01" -> "CS01".
+
+    Neden? Rapor metinleri ("CS01 ve CS02 aynı anda arızalı") ve JSON anahtarları
+    (cekirdek_CS01) kısa adı kullanır; veriden üretilince metin değişmesin. Önek
+    yoksa kodun kendisi döner.
+    """
+    return cihaz_kodu.split("-", 1)[-1]
+
+
 class Ctx:
     """Bir kampüs modelinin (binalar, cihazlar, bağlantılar) analiz bağlamı.
 
@@ -54,6 +82,10 @@ class Ctx:
             if d["device_type"] == "AP":
                 self.aps[d["building_id"]].append(d["device_id"])
         self.cores = [d["device_id"] for d in devices if d["device_type"] == "CORE"]
+        # Rol kodları veriden bulunur (önceden "BIDB-CS01", ("MUH","TEK","REK") gibi Fırat'a özel sabitlerdi)
+        self.sunucu_switchleri = [d["device_id"] for d in devices if d["device_type"] == "SERVER_SWITCH"]
+        self.dagitimlar = [d["device_id"] for d in devices if d["device_type"] == "DISTRIBUTION"]
+        self.veri_merkezi = veri_merkezi_bul(devices)
         self.edge = defaultdict(list)
         for d in devices:
             if d["device_type"] in EDGE_TYPES:
@@ -94,3 +126,19 @@ class Ctx:
             ok = sum(1 for a in aps if a in reach)
             out[b] = (ok, len(aps))
         return out
+
+
+def uplinks(ctx):
+    """Bina -> (birincil hat, yedek hat ya da None).
+
+    Neden burada? Kapasite hesabı (alan/kapasite.py), doğrulayıcı ve bina bazında
+    yedeklilik testi aynı sorguyu kullanır; modelin ortak bir sorgusudur.
+    Taşındı: scripts/topoloji_dogrula.py (metin aynen).
+    """
+    p, b = {}, {}
+    for l in ctx.links:
+        if l["link_type"] != "BUILDING_UPLINK" or l["source_device"] not in ctx.dev:
+            continue
+        k = ctx.dev[l["source_device"]]["building_id"]
+        (p if l["primary_or_backup"] == "PRIMARY" else b)[k] = l
+    return p, b

@@ -233,6 +233,8 @@ T1–T15'in adları kodda numarasızdır; numaralar rapordaki sıradan gelir.
 
 ### 3.2 Tablolar
 
+**Veri merkezi binası (29 Kasım kararı):** `kampus.veri_merkezi_bina` isteğe bağlıdır. Doluysa o bina kullanılır; boşsa kural uygulanır: **en çok çekirdek + sunucu switch'i barındıran bina, eşitlikte veri sırasında ilk** (`alan/graf.py: veri_merkezi_bul`). Neden yalnız "çekirdeklerin binası" değil? Senaryo B'de çekirdekler BIDB ve KUT'a 1–1 bölünür; sunucu switch'leri sayılınca karar BIDB olur. Alan kodda henüz yok; tablo ve `SqlDeposu` ile gelecek.
+
 **Kayıpsızlık ilkesi:** Fırat CSV'lerindeki her sütun ya bir tablo sütununa ya da `ek` (JSONB) alanına yazılır. Böylece veritabanından geri dışa aktarılan CSV birebir aynı olur.
 
 ```sql
@@ -244,6 +246,7 @@ CREATE TABLE kampus (
   aciklama      TEXT,
   sentetik      BOOLEAN NOT NULL DEFAULT TRUE, -- arayüzde "sentetik" rozeti
   ayarlar       JSONB NOT NULL,                -- KampusAyarlari
+  veri_merkezi_bina TEXT,                      -- isteğe bağlı; boşsa veriden bulunur (aşağıdaki not)
   surum         INTEGER NOT NULL DEFAULT 1,    -- her onaylı değişiklikte +1 (taslak çakışma kontrolü)
   olusturma     TIMESTAMPTZ NOT NULL DEFAULT now(),
   guncelleme    TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -596,7 +599,7 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
 | 29 Kas (Paz) ✅ | `alan/geo.py` (K9 mesafe; tek kaynak), `alan/graf.py` (graph, Ctx), `alan/kampus_ayarlari.py` (Fırat varsayılanları), `alan/depo_arayuzu.py` + `depo/csv_deposu.py`; doğrulayıcı ve `main.py` yeni paketi kullanır, `main.py`'den `sys.path` kalktı; mutasyon testi `backend/`'i de kopyalar; `alan/` ve `depo/` birim testleri | 22/22, 13/13, pytest 36; `docs/dogrulama_raporu.md`, `docs/mutasyon_testi.md`, `data/dogrulama_sonuclari.json` ve API yanıtları **birebir aynı** (golden master) |
-| 30 Kas (Pzt) | `alan/kapasite.py` ve `alan/senaryolar.py` taşınır (M12 hedef dosyası güncellenir); VERİ maddeleri (bölüm 1.1: `BIDB`, çekirdek kodları veriden); testler genel / REG olarak ayrılır (`backend/tests/firat/`) | Aynı golden master karşılaştırması; 22/22, 13/13 |
+| 29 Kas (Paz) ✅ *(30 Kasım işi öne çekildi)* | `alan/kapasite.py` (`capacity_ext`, 20:1) ve `alan/senaryolar.py` (`scenarios`, `spof`, `physical_events`) taşındı; `uplinks` → `alan/graf.py`; M12 hedef dosyası `alan/kapasite.py`; VERİ maddeleri veriden (veri merkezi, çekirdek, sunucu ve dağıtım switch'leri, SRLG grupları: `Ctx.veri_merkezi`, `Ctx.sunucu_switchleri`, `Ctx.dagitimlar`); KUT/BIDB–KUT olayları ve REG sayıları doğrulayıcıda; testler `backend/tests/alan/` (genel, sentetik küçük ağ) ve `backend/tests/firat/` (REG) olarak ayrıldı | 22/22, 13/13, pytest 60; golden master (iki rapor, JSON, API yanıtları) **birebir aynı** |
 | 1 Ara (Sal) | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için); kurulum adımları belgeye | `docker compose up -d` → sağlıklı; `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
 | 2 Ara (Çar) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
 | 3 Ara (Per) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri`; `SqlDeposu`; okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; iki depo aynı modeli veriyor (test); arayüz eskisi gibi çalışıyor |
@@ -609,6 +612,7 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 | 6 Ara | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
 | 7 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
 | 8 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü; CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir); bozuk CSV'de hiçbir satır yazılmıyor (test) |
+| 8 Ara (ek) | `capacity_ext`: yalnız yedek hattı bağlı dağıtım switch'lerini de dağıtım tablosuna ekle (aktif-aktif yükü görünsün); golden master bilinçli olarak güncellenir, farkı açıklanır | `test_kapasite.py`'de D2 tabloda ve aktif-aktif yükü 0,08 Gbps (şimdiki `"D2" not in d` beklentisi tersine çevrilir); golden master farkı gösterilip açıklanır (Fırat'ta her dağıtımın birincil binası olduğu için fark çıkmaması beklenir; çıkarsa nedeni yazılır) |
 | 9 Ara | Test tamamlama, OpenAPI açıklamaları, `maliyet.py` ilk sürüm | Bütün testler yeşil; `/docs` sayfası Türkçe açıklamalı |
 
 ### H3 · 10 – 16 Aralık: Düzenleme arayüzü (mantıksal topoloji ekranı + harita + 3B panel)

@@ -1,44 +1,10 @@
-"""alan/graf.py: grafik kurma ve arıza etki analizi (Ctx.impact / service).
+"""alan/graf.py: grafik kurma, arıza etki analizi (Ctx.impact / service) ve veriden bulunan roller.
 
-Testler Fırat verisine değil, elle kurulmuş küçük bir sentetik ağa dayanır; böylece
-beklenen sonuç kâğıt üzerinde de doğrulanabilir:
-
-    C1 ═ C2                (iki çekirdek, birbirine bağlı)
-    ║ ╲╱ ║
-    D1   D2                (iki dağıtım; ikisi de iki çekirdeğe bağlı)
-    │ ╲   ╲
-    │  Y    X-AS02         X binası: AS01 → D1 (birincil), AS02 → D2 (yedek), AS01–AS02 halka
-    X-AS01                 Y binası: yalnız Y-AS01 → D1 (yedeksiz)
+Testler Fırat verisine değil, elle kurulmuş küçük bir sentetik ağa dayanır
+(backend/tests/alan/ornek_ag.py); beklenen sonuç kâğıt üzerinde de doğrulanabilir.
 """
-from backend.app.alan.graf import Ctx, graph
-
-
-def cihaz(id_, tur, bina):
-    return {"device_id": id_, "device_type": tur, "building_id": bina}
-
-
-def hat(id_, a, b):
-    return {"link_id": id_, "source_device": a, "target_device": b}
-
-
-CIHAZLAR = [
-    cihaz("C1", "CORE", "DC"), cihaz("C2", "CORE", "DC"),
-    cihaz("D1", "DISTRIBUTION", "DC"), cihaz("D2", "DISTRIBUTION", "DC"),
-    cihaz("X-AS01", "ACCESS", "X"), cihaz("X-AS02", "ACCESS", "X"),
-    cihaz("X-AP1", "AP", "X"), cihaz("X-AP2", "AP", "X"),
-    cihaz("Y-AS01", "ACCESS", "Y"), cihaz("Y-AP1", "AP", "Y"),
-]
-HATLAR = [
-    hat("L1", "C1", "C2"),
-    hat("L2", "D1", "C1"), hat("L3", "D1", "C2"), hat("L4", "D2", "C1"), hat("L5", "D2", "C2"),
-    hat("L6", "X-AS01", "D1"), hat("L7", "X-AS02", "D2"), hat("L8", "X-AS01", "X-AS02"),
-    hat("L9", "X-AP1", "X-AS01"), hat("L10", "X-AP2", "X-AS02"),
-    hat("L11", "Y-AS01", "D1"), hat("L12", "Y-AP1", "Y-AS01"),
-]
-
-
-def ctx():
-    return Ctx([], CIHAZLAR, HATLAR)
+from backend.app.alan.graf import Ctx, graph, kisa_ad, uplinks, veri_merkezi_bul
+from backend.tests.alan.ornek_ag import CIHAZLAR, HATLAR, cihaz, ctx, hat
 
 
 def test_ariza_yokken_herkes_ayakta():
@@ -87,3 +53,40 @@ def test_graph_paralel_hatlari_ayri_tutar():
     assert g.number_of_edges("Y-AS01", "D1") == 2
     c = Ctx([], CIHAZLAR, HATLAR + [hat("L13", "Y-AS01", "D1")])
     assert c.impact(drop_links={"L11"})["cevrimdisi"] == []
+
+
+# --- Veriden bulunan roller (önceden "BIDB", "BIDB-CS01" gibi sabitlerdi) -----------------
+
+def test_roller_veriden_bulunur():
+    c = ctx()
+    assert c.cores == ["C1", "C2"]
+    assert c.dagitimlar == ["D1", "D2"]
+    assert c.sunucu_switchleri == []
+    assert c.veri_merkezi == "DC"
+
+
+def test_veri_merkezi_sunucu_switchleriyle_netlesir():
+    # Senaryo B benzeri: çekirdekler iki binaya bölünmüş (1–1); sunucu switch'leri A'da → A
+    d = [cihaz("B-CS02", "CORE", "B"), cihaz("A-CS01", "CORE", "A"), cihaz("A-SS01", "SERVER_SWITCH", "A")]
+    assert veri_merkezi_bul(d) == "A"
+
+
+def test_veri_merkezi_esitlikte_veri_sirasinda_ilk():
+    d = [cihaz("B-CS01", "CORE", "B"), cihaz("A-CS02", "CORE", "A")]
+    assert veri_merkezi_bul(d) == "B"
+
+
+def test_veri_merkezi_yoksa_none():
+    assert veri_merkezi_bul([cihaz("X-AP1", "AP", "X")]) is None
+    assert Ctx([], [], []).veri_merkezi is None
+
+
+def test_kisa_ad():
+    assert kisa_ad("BIDB-CS01") == "CS01"
+    assert kisa_ad("C1") == "C1"            # önek yoksa kodun kendisi
+
+
+def test_uplinks_birincil_ve_yedek():
+    p, b = uplinks(ctx())
+    assert {k: v["link_id"] for k, v in p.items()} == {"X": "L6", "Y": "L11"}
+    assert {k: v["link_id"] for k, v in b.items()} == {"X": "L7"}

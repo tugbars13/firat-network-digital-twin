@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VALIDATOR = ROOT / "scripts" / "topoloji_dogrula.py"
-# M12'nin bozduğu satır (aktif-aktif bölüşümde öğrenci payı)
+# M12'nin bozduğu satır (aktif-aktif bölüşümde öğrenci payı). 29 Kasım'dan beri backend/app/alan/kapasite.py içinde;
+# doğrulayıcının T21'i aynı bölüşümü bağımsız olarak yeniden hesapladığı için bozulma yakalanır.
 M12_HEDEF = "s1 = math.ceil(cihaz * STUDENT_SHARE) * MBPS_PER_WIRELESS_DEVICE / 1000"
 
 
@@ -71,7 +72,7 @@ MUTATIONS = [
     ("Bina yedek hattının uzunluğu boşaltıldı", ["T20"],
      [("data/links.csv", setf(lambda r: r["link_id"] == "L0024", fiber_length_m=""))]),
     ("Aktif-aktif bölüşümü bozuldu (öğrenci payı yerine tüm yük hat 1'e)", ["T21"],
-     [("scripts/topoloji_dogrula.py", None)]),
+     [("backend/app/alan/kapasite.py", None)]),
     # Eski M13–M14 (VLAN alt ağ çakışması, VRRP VIP çakışması; hedef T22) kaldırıldı: adresleme modeli kapsam dışı.
     ("Senaryo B'de fazladan cihaz", ["T23"],
      [("data/senaryo_b/devices.csv", lambda rows: rows + [dict(rows[-1], device_id="FAZLA-AP")])]),

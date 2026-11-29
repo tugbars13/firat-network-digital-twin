@@ -129,9 +129,9 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 ## Mevcut durum (29 Kasım 2026)
 
 - **Arayüz:** 3B sahne (varsayılan; bina şekilleri, çatı/pencere, gece/gündüz, bölgelere kamera uçuşu, çakışmasız büyütme) ve 2B Leaflet haritası. Binaya tıklayınca bilgi ve cihaz listesi; cihazı arızalı yapma, hattı koparma, 3 hazır senaryo, özet kartları. Mantıksal topoloji ekranı henüz yok.
-- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur; veritabanı yok, ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu) ve `depo/csv_deposu.py` var; `api/` ve `servisler/` H2'de açılacak.
+- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur; veritabanı yok, ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu, kapasite, senaryolar) ve `depo/csv_deposu.py` var; veri merkezi, çekirdek/sunucu/dağıtım switch'leri ve SRLG grupları veriden bulunur (`Ctx`); `api/` ve `servisler/` H2'de açılacak.
 - Etki hesabı `backend/app/alan/graf.py` içindeki `Ctx.impact` ile yapılır; doğrulayıcı da aynı sınıfı kullanır; böylece arayüz sonucu doğrulama raporuyla aynıdır.
-- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 36 (7 API + 29 birim), bina çakışma testi geçiyor.
+- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 60 (`tests/alan` 42 genel + `tests/depo` 5 + `tests/firat` 10 Fırat'a özel + `test_api.py` 3 genel), bina çakışma testi geçiyor.
 - **Son commit'ler:** `7b80860` 10 karar plana işlendi; `c22e66c` genelleştirme planı; `e02c8ee` belgeler yeni kapsama göre; `fcea05f` ilk görünen sürüm; `b4f4721` kapsam dışı dosyalar `arsiv/`'e taşındı.
 - **Docker Desktop kurulu** (29.9.3, Compose v5.7.1). Kullanmadan önce Docker Desktop uygulaması açılmalı (motor kapalıyken konteyner başlamaz).
 

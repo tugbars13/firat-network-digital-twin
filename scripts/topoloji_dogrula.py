@@ -9,7 +9,6 @@ Arıza senaryoları ve kapasite değerlendirmesi bilgi amaçlıdır; sonuçları
 olduğu gibi yazılır (olumsuz sonuçlar gizlenmez).
 """
 import ipaddress
-import itertools
 import json
 import math
 import sys
@@ -24,7 +23,9 @@ import os
 # Kök betiğin kendi konumundan bulunur; mutasyon testi geçici kopyayı çalıştırınca kopyadaki backend kullanılır.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.app.alan.geo import mesafe  # noqa: E402
-from backend.app.alan.graf import Ctx, graph  # noqa: E402  (arıza etki analizi; tek kaynak)
+from backend.app.alan.graf import Ctx, graph, kisa_ad, uplinks  # noqa: E402  (arıza etki analizi; tek kaynak)
+from backend.app.alan.kapasite import capacity_ext  # noqa: E402  (20:1 ve aktif-aktif kapasite)
+from backend.app.alan.senaryolar import physical_events, scenarios, spof  # noqa: E402  (arıza senaryoları, SPOF)
 from backend.app.alan.kampus_ayarlari import KampusAyarlari  # noqa: E402
 from backend.app.depo.csv_deposu import CsvDeposu  # noqa: E402  (CSV okuma; eski load())
 
@@ -45,13 +46,6 @@ STUDENT_SHARE = AYAR.ogrenci_payi                      # tasarım varsayımı: e
 # Fırat'a özgü regresyon (REG) değerleri: ayar değildir, yalnız Fırat örnek verisinin değişmediğini sınar
 EXPECTED_RING = 108          # birinci denetimde sayılan bina içi halka bağlantısı (değiştirilmedi)
 OLD_FIBER_M = 13517          # birinci denetim öncesi raporlanan toplam (yalnız bina hatları)
-
-
-def summarize(svc):
-    off = [b for b, (ok, n) in svc.items() if ok == 0]
-    part = [f"{b} ({n - ok}/{n} AP)" for b, (ok, n) in svc.items() if 0 < ok < n]
-    lost_ap = sum(n - ok for ok, n in svc.values())
-    return off, part, lost_ap
 
 
 # ---------------------------------------------------------------------------
@@ -91,8 +85,9 @@ def structural_tests(ctx):
     ds = [d for d in devices if d["device_type"] == "DISTRIBUTION"]
     ds_core = {x["device_id"]: sorted({l["target_device"] for l in links if l["source_device"] == x["device_id"] and l["link_type"] == "DIST_CORE"}) for x in ds}
     add("Her dağıtım switch'i çekirdeğe bağlı", all(ds_core.values()), "; ".join(f"{k} → {', '.join(v)}" for k, v in ds_core.items()))
-    add("Çekirdek switch'leri birbirine bağlı",
-        any(l["link_type"] == "CORE_INTERCONNECT" for l in links), "BIDB-CS01 ↔ BIDB-CS02")
+    ci = [l for l in links if l["link_type"] == "CORE_INTERCONNECT"]
+    add("Çekirdek switch'leri birbirine bağlı", bool(ci),
+        "; ".join(f"{l['source_device']} ↔ {l['target_device']}" for l in ci) or "yok")
 
     cnt_ap = Counter(d["building_id"] for d in devices if d["device_type"] == "AP")
     cnt_sw = Counter(d["building_id"] for d in devices if d["device_type"] in ("ACCESS", "SERVER_SWITCH"))
@@ -112,7 +107,7 @@ def structural_tests(ctx):
             calc_err.append(b["kod"])
     add("K1–K5 hesapları her bina için yeniden doğrulandı", not calc_err, f"hatalı satır: {calc_err or 'yok'}")
 
-    nd = [b for b in bld if b["kod"] != "BIDB"]
+    nd = [b for b in bld if b["kod"] != ctx.veri_merkezi]
     S = lambda rs, k: sum(int(r[k]) for r in rs)
     tot = (S(nd, "kullanici"), S(nd, "ap"), S(bld, "kullanici"), S(bld, "ap"))
     add("Toplamlar beklenen değerlerle uyumlu (20.900 / 611 hariç; 21.020 / 617 dahil)",
@@ -144,99 +139,8 @@ def structural_tests(ctx):
 
 
 # ---------------------------------------------------------------------------
-def scenarios(ctx):
-    L = ctx.links
-    res = {}
-    up_primary = {ctx.dev[l["source_device"]]["building_id"]: l["link_id"] for l in L if l["link_type"] == "BUILDING_UPLINK" and l["primary_or_backup"] == "PRIMARY"}
-    uplink_sw = {ctx.dev[l["source_device"]]["building_id"]: l["source_device"] for l in L if l["link_type"] == "BUILDING_UPLINK" and l["primary_or_backup"] == "PRIMARY"}
-
-    def run(label, **kw):
-        off, part, lost = summarize(ctx.service(**kw))
-        return dict(senaryo=label, cevrimdisi_bina=off, kismi_etkilenen=part, kaybedilen_ap=lost)
-
-    res["S1_erisim_switchi"] = [run(f"{b}: birincil yukarı bağlantı switch'i ({s}) arızalı", drop_nodes={s}) for b, s in uplink_sw.items()]
-    # Yukarı bağlantısı olmayan sıradan bir erişim switch'i (her binada son switch)
-    last_sw = {}
-    for d in ctx.devices:
-        if d["device_type"] == "ACCESS" and d["role"] == "access":
-            last_sw[d["building_id"]] = d["device_id"]
-    res["S1b_siradan_erisim_switchi"] = [run(f"{b}: {s} arızalı", drop_nodes={s}) for b, s in last_sw.items()]
-    res["S2_birincil_fiber"] = [run(f"{b}: birincil hat ({lid}) koptu", drop_links={lid}) for b, lid in up_primary.items()]
-    res["S3_dagitim_switchi"] = [run(f"{d['device_id']} arızalı", drop_nodes={d["device_id"]}) for d in ctx.devices if d["device_type"] == "DISTRIBUTION"]
-    res["S4_cekirdek_switchi"] = [run(f"{c} arızalı", drop_nodes={c}) for c in ctx.cores]
-    dc_links = [l for l in L if l["link_type"] == "DIST_CORE"]
-    res["S5_dagitim_cekirdek_hatti"] = [run(f"{l['source_device']} → {l['target_device']} ({l['primary_or_backup']}) koptu", drop_links={l["link_id"]}) for l in dc_links]
-    # Önceki tasarım (D1 öncesi): dağıtım switch'leri yalnızca BIDB-CS01'e bağlı
-    old = {l["link_id"] for l in dc_links if l["primary_or_backup"] == "BACKUP"}
-    res["S4_onceki_tasarim"] = [run(f"[D1 öncesi tasarım] {c} arızalı", drop_nodes={c}, drop_links=old) for c in ctx.cores]
-
-    # S6: altyapı elemanlarından ikili arızalar
-    infra_nodes = ctx.cores + [d["device_id"] for d in ctx.devices if d["device_type"] == "DISTRIBUTION"]
-    infra_links = [l["link_id"] for l in L if l["link_type"] in ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT")]
-    elems = [("n", x) for x in infra_nodes] + [("l", x) for x in infra_links]
-    single_ok = {}  # tek arızada ayakta kalan binalar
-    worst, pair_hits = [], Counter()
-    base_off = set(summarize(ctx.service())[0])
-    robust = set(ctx.aps)  # her tek arızada ayakta kalan binalar
-    for e in elems:
-        dn = {e[1]} if e[0] == "n" else set(); dl = {e[1]} if e[0] == "l" else set()
-        robust -= set(summarize(ctx.service(drop_nodes=dn, drop_links=dl))[0])
-    robust_hit = 0
-    lid_desc = {l["link_id"]: f"{l['source_device']}–{l['target_device']}" for l in L}
-    name = lambda e: e[1] if e[0] == "n" else f"hat {lid_desc[e[1]]}"
-    for e1, e2 in itertools.combinations(elems, 2):
-        dn = {e[1] for e in (e1, e2) if e[0] == "n"}
-        dl = {e[1] for e in (e1, e2) if e[0] == "l"}
-        off, part, lost = summarize(ctx.service(drop_nodes=dn, drop_links=dl))
-        if off:
-            worst.append((len(off), lost, name(e1), name(e2), off))
-            if robust & set(off):
-                robust_hit += 1
-            for b in off:
-                pair_hits[b] += 1
-    worst.sort(reverse=True)
-    res["S6_ikili_ariza"] = dict(
-        incelenen_cift=math.comb(len(elems), 2),
-        bina_kaybettiren_cift=len(worst),
-        tek_arizaya_dayanikli_binalar=sorted(robust),
-        dayanikli_bina_kaybettiren_cift=robust_hit,
-        en_kotu_10=[dict(ariza=f"{a} + {b}", cevrimdisi_bina=off, kaybedilen_ap=lost) for _, lost, a, b, off in worst[:10]],
-    )
-    return res
-
-
-def spof(ctx):
-    """Tek başına arızası en az bir binayı tamamen çevrimdışı bırakan elemanlar."""
-    out = []
-    cand_nodes = [d["device_id"] for d in ctx.devices if d["device_type"] in ("CORE", "DISTRIBUTION", "ACCESS", "SERVER_SWITCH")]
-    for n in cand_nodes:
-        off, part, lost = summarize(ctx.service(drop_nodes={n}))
-        own = ctx.dev[n]["building_id"]
-        if off:
-            out.append(dict(eleman=n, tur="cihaz", cevrimdisi_bina=off, kaybedilen_ap=lost))
-    for l in ctx.links:
-        if l["link_type"] == "AP_ACCESS":
-            continue
-        off, part, lost = summarize(ctx.service(drop_links={l["link_id"]}))
-        if off:
-            out.append(dict(eleman=f"{l['link_id']} {l['source_device']}–{l['target_device']} ({l['link_type']})", tur="bağlantı", cevrimdisi_bina=off, kaybedilen_ap=lost))
-    return out
-
-
-# ---------------------------------------------------------------------------
 # İkinci denetim: yardımcılar
 # ---------------------------------------------------------------------------
-def uplinks(ctx):
-    """Bina -> (birincil hat, yedek hat ya da None)."""
-    p, b = {}, {}
-    for l in ctx.links:
-        if l["link_type"] != "BUILDING_UPLINK" or l["source_device"] not in ctx.dev:
-            continue
-        k = ctx.dev[l["source_device"]]["building_id"]
-        (p if l["primary_or_backup"] == "PRIMARY" else b)[k] = l
-    return p, b
-
-
 def status(imp, b):
     v = imp["bina"].get(b)
     if v is None:
@@ -288,20 +192,27 @@ def fiber_breakdown(ctx):
 def redundancy_per_building(ctx):
     prim, back = uplinks(ctx)
     srv_primary = {l["source_device"]: l for l in ctx.links if l["link_type"] == "SERVER_UPLINK" and l["primary_or_backup"] == "PRIMARY"}
+    srv_backup = {l["source_device"]: l for l in ctx.links if l["link_type"] == "SERVER_UPLINK" and l["primary_or_backup"] == "BACKUP"}
+    dc = ctx.veri_merkezi
+    ss = ctx.sunucu_switchleri[0] if ctx.sunucu_switchleri else None   # örnek olarak ilk sunucu switch'i sınanır
+    # Veri merkezinin alternatif yolu (ör. "SS01/SS02 → CS02"): sunucu switch'lerinin yedek hatları
+    dc_alt = (f"{'/'.join(kisa_ad(x) for x in ctx.sunucu_switchleri)} → "
+              f"{'/'.join(sorted({kisa_ad(l['target_device']) for l in srv_backup.values()}))}") if srv_backup else "yok"
     out = []
     for r in ctx.bld:
         b = r["kod"]
-        if b == "BIDB":
-            f1 = ("BIDB-SS01 → CS01 hattı", dict(drop_links={srv_primary["BIDB-SS01"]["link_id"]}))
-            f2 = ("BIDB-SS01", dict(drop_nodes={"BIDB-SS01"}))
+        if b == dc:
+            # Sunucu switch'i yoksa (ör. yalnız çekirdek barındıran veri merkezi) bu iki test uygulanamaz
+            f1 = (f"{ss} → {kisa_ad(srv_primary[ss]['target_device'])} hattı", dict(drop_links={srv_primary[ss]["link_id"]})) if ss in srv_primary else None
+            f2 = (ss, dict(drop_nodes={ss})) if ss else None
             f3 = None
         else:
             f1 = (f"{prim[b]['link_id']} ({prim[b]['source_device']} → {prim[b]['target_device']})", dict(drop_links={prim[b]["link_id"]}))
             f2 = (prim[b]["source_device"], dict(drop_nodes={prim[b]["source_device"]}))
             f3 = (prim[b]["target_device"], dict(drop_nodes={prim[b]["target_device"]}))
-        tests = dict(birincil_fiber=f1, birincil_erisim_switchi=f2, dagitim_switchi=f3,
-                     cekirdek_CS01=("BIDB-CS01", dict(drop_nodes={"BIDB-CS01"})),
-                     cekirdek_CS02=("BIDB-CS02", dict(drop_nodes={"BIDB-CS02"})))
+        tests = dict(birincil_fiber=f1, birincil_erisim_switchi=f2, dagitim_switchi=f3)
+        # Her çekirdek ayrı ayrı (anahtar kısa addan: cekirdek_CS01, cekirdek_CS02 ...)
+        tests.update({f"cekirdek_{kisa_ad(c)}": (c, dict(drop_nodes={c})) for c in ctx.cores})
         res = {}
         for k, t in tests.items():
             if t is None:
@@ -312,8 +223,8 @@ def redundancy_per_building(ctx):
             res[k] = dict(ariza=t[0], durum=status(imp, b), ap_kayip=v["ap_n"] - v["ap_ok"], cihaz_kayip=v["cihaz_kayip"],
                           kampus_cevrimdisi=len(imp["cevrimdisi"]))
         ok = lambda k: res[k]["durum"] in ("ayakta", "—")
-        hat = ok("birincil_fiber"); dag = ok("dagitim_switchi"); cek = ok("cekirdek_CS01") and ok("cekirdek_CS02")
-        if b == "BIDB":
+        hat = ok("birincil_fiber"); dag = ok("dagitim_switchi"); cek = all(ok(f"cekirdek_{kisa_ad(c)}") for c in ctx.cores)
+        if b == dc:
             sinif = "Veri merkezi: sunucu switch'leri iki çekirdeğe çift bağlı"
         elif hat and dag and cek:
             sinif = "Hat + dağıtım + çekirdek yedekli"
@@ -323,22 +234,22 @@ def redundancy_per_building(ctx):
             sinif = "Yedeksiz"
         out.append(dict(bina=b, yedek_hat=b in back, sinif=sinif, testler=res,
                         alternatif_yol=(f"{back[b]['source_device']} → {back[b]['target_device']}" if b in back
-                                        else ("SS01/SS02 → CS02" if b == "BIDB" else "yok"))))
+                                        else (dc_alt if b == dc else "yok"))))
     return out
 
 
 # ---------------------------------------------------------------------------
 # 3) Fiziksel ortak arıza: senaryo A (iki çekirdek BIDB'de) ve B (CS02 KUT'ta)
 # ---------------------------------------------------------------------------
-def physical_events(ctx):
-    E = []
-    site = lambda s: {d["device_id"] for d in ctx.devices if d["building_id"] == s}
-    E.append(("BIDB binası tümüyle devre dışı (enerji, yangın, su baskını)", dict(drop_nodes=site("BIDB"))))
-    E.append(("KUT binası tümüyle devre dışı", dict(drop_nodes=site("KUT"))))
-    E.append(("CS01 ve CS02 aynı anda arızalı (cihaz arızası)", dict(drop_nodes={"BIDB-CS01", "BIDB-CS02"})))
-    for ds in ("MUH", "TEK", "REK"):
-        ids = {l["link_id"] for l in ctx.links if l["srlg"] == f"SRLG-{ds}-BIDB"}
-        E.append((f"{ds}–BIDB fiber güzergâhı kazıda kesildi (SRLG-{ds}-BIDB, {len(ids)} hat)", dict(drop_links=ids)))
+def firat_physical_events(ctx):
+    """Genel fiziksel olaylar (alan/senaryolar.py) + Fırat'a özel iki olay (REG, Senaryo B).
+
+    KUT, Senaryo B'de CS02'nin taşındığı binadır; BIDB–KUT güzergâhı yalnız B'de vardır.
+    Sıra eski raporla aynı tutulur (KUT 2. sırada, BIDB–KUT sonda) ki golden master değişmesin.
+    """
+    E = physical_events(ctx)
+    site = {d["device_id"] for d in ctx.devices if d["building_id"] == "KUT"}
+    E.insert(1, ("KUT binası tümüyle devre dışı", dict(drop_nodes=site)))
     ids = {l["link_id"] for l in ctx.links if l["srlg"] == "SRLG-BIDB-KUT"}
     E.append((f"BIDB–KUT güzergâhı kesildi (SRLG-BIDB-KUT, {len(ids)} hat)", dict(drop_links=ids)))
     return E
@@ -377,7 +288,7 @@ def building_transit(ctx, drop_nodes=(), drop_links=()):
 
 def physical_scenarios(ctxA, ctxB):
     out = []
-    for (la, ka), (lb, kb) in zip(physical_events(ctxA), physical_events(ctxB)):
+    for (la, ka), (lb, kb) in zip(firat_physical_events(ctxA), firat_physical_events(ctxB)):
         row = dict(olay=la.split(" (SRLG")[0])
         for tag, c, k, lab in (("A", ctxA, ka, la), ("B", ctxB, kb, lb)):
             if not any(k.values()):
@@ -385,7 +296,7 @@ def physical_scenarios(ctxA, ctxB):
                 continue
             imp = c.impact(**k)
             row[tag] = dict(ayrinti=lab, cevrimdisi=imp["cevrimdisi"], ap_kayip=imp["ap_kayip"], cihaz_kayip=imp["cihaz_kayip"],
-                            sunucu_switch_kayip=imp["bina"]["BIDB"]["cihaz_kayip"] - (imp["bina"]["BIDB"]["ap_n"] - imp["bina"]["BIDB"]["ap_ok"]),
+                            sunucu_switch_kayip=imp["bina"][c.veri_merkezi]["cihaz_kayip"] - (imp["bina"][c.veri_merkezi]["ap_n"] - imp["bina"][c.veri_merkezi]["ap_ok"]),
                             transit=building_transit(c, **k))
         out.append(row)
     srlg_groups = {}
@@ -399,70 +310,6 @@ def physical_scenarios(ctxA, ctxB):
 
 
 # ---------------------------------------------------------------------------
-# 4) Kapasite: teorik oran, beklenen kullanım, aktif-pasif / aktif-aktif
-# ---------------------------------------------------------------------------
-def capacity_ext(ctx):
-    prim, back = uplinks(ctx)
-    rows = []
-    ds_ap, ds_aa = Counter(), Counter()
-    for r in ctx.bld:
-        b = r["kod"]
-        if b == "BIDB":
-            continue
-        ap, kab, cihaz = int(r["ap"]), int(r["kablolu"]), int(r["cihaz"])
-        edge = (ap + kab) * EDGE_PORT_GBPS
-        n_up = 2 if b in back else 1
-        wl = cihaz * MBPS_PER_WIRELESS_DEVICE / 1000
-        wd = kab * MBPS_PER_WIRED_ENDPOINT / 1000
-        tot = wl + wd
-        s1 = math.ceil(cihaz * STUDENT_SHARE) * MBPS_PER_WIRELESS_DEVICE / 1000      # VLAN 100 -> AS01
-        s2 = tot - s1                                                                # VLAN 110 + 200 -> AS02
-        row = dict(bina=b, yedek_hat=b in back, uc_port_gbps=edge,
-                   oran_aktif_pasif=round(edge / UPLINK_GBPS, 1),
-                   oran_aktif_aktif=round(edge / (UPLINK_GBPS * n_up), 1),
-                   beklenen_gbps=round(tot, 2), kullanim_aktif_pasif=round(tot / UPLINK_GBPS * 100, 1))
-        if b in back:
-            row.update(aa_hat1_gbps=round(s1, 2), aa_hat2_gbps=round(s2, 2),
-                       aa_hat1_kullanim=round(s1 / UPLINK_GBPS * 100, 1), aa_hat2_kullanim=round(s2 / UPLINK_GBPS * 100, 1),
-                       n1_kullanim=round(tot / UPLINK_GBPS * 100, 1))
-            ds_aa[prim[b]["target_device"]] += s1
-            ds_aa[back[b]["target_device"]] += s2
-        else:
-            row.update(aa_hat1_gbps=None, aa_hat2_gbps=None, aa_hat1_kullanim=None, aa_hat2_kullanim=None, n1_kullanim=None)
-            ds_aa[prim[b]["target_device"]] += tot
-        ds_ap[prim[b]["target_device"]] += tot
-        rows.append(row)
-    dsl = []
-    for d in sorted(ds_ap):
-        dsl.append(dict(dagitim=d, ap_gbps=round(ds_ap[d], 2), ap_kullanim=round(ds_ap[d] / DIST_CORE_GBPS * 100, 1),
-                        aa_gbps=round(ds_aa[d], 2), aa_kullanim=round(ds_aa[d] / (2 * DIST_CORE_GBPS) * 100, 1)))
-    # Dağıtım switch'i arızası: yedekli binaların tüm yükü yedek dağıtıma geçer, yedeksiz binalar düşer
-    shift = []
-    tot_by_b = {x["bina"]: x["beklenen_gbps"] for x in rows}
-    for d in sorted(ds_ap):
-        load = Counter()
-        lost = []
-        for b, t in tot_by_b.items():
-            pd_ = prim[b]["target_device"]
-            bd = back[b]["target_device"] if b in back else None
-            if pd_ != d:
-                load[pd_] += t       # birincil dağıtım ayakta: bina yükünün tamamı orada
-            elif bd:
-                load[bd] += t
-            else:
-                lost.append(b)
-        for o in sorted(load):
-            shift.append(dict(arizali=d, kalan=o, yuk_gbps=round(load[o], 2),
-                              kullanim_tek_hat=round(load[o] / DIST_CORE_GBPS * 100, 1),
-                              kullanim_ecmp=round(load[o] / (2 * DIST_CORE_GBPS) * 100, 1),
-                              servis_disi_bina=lost))
-    toplam = sum(tot_by_b.values())
-    return dict(binalar=rows, dagitim=dsl, dagitim_arizasi=shift, kampus_toplam_gbps=round(toplam, 2),
-                ihlal_20_1_aktif_pasif=[x["bina"] for x in rows if x["oran_aktif_pasif"] > OVERSUB_TARGET],
-                ihlal_20_1_aktif_aktif=[x["bina"] for x in rows if x["oran_aktif_aktif"] > OVERSUB_TARGET])
-
-
-# ---------------------------------------------------------------------------
 # 5) Yeni testler (T16–T23; T22 kaldırıldı)
 # ---------------------------------------------------------------------------
 def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
@@ -473,15 +320,16 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
 
     # T16 SERVER_SWITCH / ACCESS ayrımı
     ss = [d for d in devs if d["device_type"] == "SERVER_SWITCH"]
-    acc_bidb = [d["device_id"] for d in devs if d["device_type"] == "ACCESS" and d["building_id"] == "BIDB"]
-    ss_bad = [d["device_id"] for d in ss if d["building_id"] != "BIDB" or d["role"] != "server"]
+    dc = ctx.veri_merkezi
+    acc_bidb = [d["device_id"] for d in devs if d["device_type"] == "ACCESS" and d["building_id"] == dc]
+    ss_bad = [d["device_id"] for d in ss if d["building_id"] != dc or d["role"] != "server"]
     exp = dict(CORE=2, DISTRIBUTION=3, ACCESS=109, SERVER_SWITCH=2, AP=617)
     got = {k: types.get(k, 0) for k in exp}
     srv_up = Counter(l["source_device"] for l in links if l["link_type"] == "SERVER_UPLINK")
-    ss_dual = all({l["target_device"] for l in links if l["link_type"] == "SERVER_UPLINK" and l["source_device"] == d["device_id"]} == {"BIDB-CS01", "BIDB-CS02"} for d in ss)
+    ss_dual = all({l["target_device"] for l in links if l["link_type"] == "SERVER_UPLINK" and l["source_device"] == d["device_id"]} == set(ctx.cores) for d in ss)
     add("T16 SERVER_SWITCH ve ACCESS ayrımı (2/3/109/2/617 = 733)",
         got == exp and sum(types.values()) == 733 and not acc_bidb and not ss_bad and ss_dual,
-        f"bulunan: {got}, toplam {sum(types.values())}; BIDB'de ACCESS: {acc_bidb or 'yok'}; hatalı SS: {ss_bad or 'yok'}; SS iki çekirdeğe bağlı: {ss_dual}")
+        f"bulunan: {got}, toplam {sum(types.values())}; {dc}'de ACCESS: {acc_bidb or 'yok'}; hatalı SS: {ss_bad or 'yok'}; SS iki çekirdeğe bağlı: {ss_dual}")
 
     # T17 Halka (eski STACK) bağlantı türü tutarlılığı
     stack = [l["link_id"] for l in links if l["link_type"] == "STACK"]
@@ -513,7 +361,7 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     hatdag = {x["bina"] for x in RB if x["sinif"] == "Hat + dağıtım + çekirdek yedekli"}
     robust = set(SC["S6_ikili_ariza"]["tek_arizaya_dayanikli_binalar"])
     add("T18 Yedeklilik sınıflandırması (8 yedek hatlı bina = hat+dağıtım yedekli; 9 dayanıklı = 8 + BIDB)",
-        yedek_rule == set(back) == hatdag and len(hatdag) == 8 and robust == hatdag | {"BIDB"},
+        yedek_rule == set(back) == hatdag and len(hatdag) == 8 and robust == hatdag | {ctx.veri_merkezi},
         f"kural (K7): {sorted(yedek_rule)}; YEDEK hattı olan: {sorted(back)}; testle yedekli: {sorted(hatdag)}; tek arızaya dayanıklı: {sorted(robust)}")
 
     # T19 Fiziksel ortak arıza senaryosu
@@ -686,7 +534,7 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
     cell = lambda r: r["durum"] if r["durum"] in ("—",) else f"{r['durum']} ({r['ap_kayip']} AP, {r['cihaz_kayip']} cihaz)"
     for x in RB:
         t = x["testler"]
-        worst = max((t["cekirdek_CS01"], t["cekirdek_CS02"]), key=lambda r: (r["ap_kayip"], r["cihaz_kayip"]))
+        worst = max((t[f"cekirdek_{kisa_ad(c)}"] for c in ctx.cores), key=lambda r: (r["ap_kayip"], r["cihaz_kayip"]))
         w(f"| {x['bina']} | {x['alternatif_yol']} | {cell(t['birincil_fiber'])} | {cell(t['birincil_erisim_switchi'])} | "
           f"{cell(t['dagitim_switchi'])} | {cell(worst)} | {x['sinif']} |")
     w("")
