@@ -54,6 +54,9 @@ Kritik olmayan küçük yardımcılar için tek satır yeter. Koddaki docstring'
 4. Mevcut topolojiyi (bina kodları, 733 cihaz, 763 bağlantı) gerekçesiz değiştirme. Değişirse doğrulamayı yeniden çalıştır.
 5. Başarısız testi gizleme; olduğu gibi raporla.
 6. Commit ve push'u Tuğba onaylar; sen komutu ver ve ne gönderildiğini açıkla (o istemedikçe kendin push etme).
+7. Push edilmiş geçmiş yeniden yazılmaz (force push yok); eksik giden bir şey ikinci, düzeltici bir commit ile tamamlanır.
+8. Commit/push komutlarında her adım ancak bir önceki başarılıysa çalışır (`&&`); göndermeden önce eklenen dosya listesi kontrol edilir.
+9. Taşınmış ya da silinmiş dosyaların eski yolları `git add` komutuna yazılmaz.
 
 ## Backend mimarisi (DEĞİŞMEZ)
 
