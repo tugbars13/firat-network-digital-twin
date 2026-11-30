@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from './api.js'
 import Harita2B from './Harita2B.jsx'
 import Sahne3B from './Sahne3B.jsx'
-import { DURUM_RENK, DURUM_AD, TUR_AD, HAZIR } from './sabitler.js'
+import { DURUM_RENK, DURUM_AD, TUR_AD, HAZIR, VARSAYILAN_KAMPUS } from './sabitler.js'
 
 export default function App() {
+  const kampus = VARSAYILAN_KAMPUS
   const [gorunum, setGorunum] = useState('3B') // '3B' | '2B' — danışmanın beklediği varsayılan görünüm 3B
   const [binalar, setBinalar] = useState([])
   const [cihazlar, setCihazlar] = useState([])
@@ -17,14 +18,16 @@ export default function App() {
   const [hata, setHata] = useState(null)
 
   useEffect(() => {
-    Promise.all([api.binalar(), api.cihazlar(), api.baglantilar(), api.binaSekilleri()])
+    Promise.all([api.binalar(kampus), api.cihazlar(kampus), api.baglantilar(kampus), api.binaSekilleri(kampus)])
       .then(([b, c, l, s]) => { setBinalar(b); setCihazlar(c); setBaglantilar(l); setBinaSekilleri(s) })
-      .catch(() => setHata('Backend\'e ulaşılamadı. Başka bir terminalde "uvicorn backend.app.main:app --reload" çalışıyor mu?'))
-  }, [])
+      // e.durum varsa backend yanıt verdi ama hata döndü (ör. 503: veritabanı kapalı); mesajı backend'den gelir
+      .catch((e) => setHata(e.durum ? e.message
+        : 'Backend\'e ulaşılamadı. Başka bir terminalde "uvicorn backend.app.main:app --reload" çalışıyor mu?'))
+  }, [kampus])
 
   useEffect(() => {
-    api.senaryo(arizali, kopan).then(setSonuc).catch(() => {})
-  }, [arizali, kopan])
+    api.senaryo(kampus, arizali, kopan).then(setSonuc).catch(() => {})
+  }, [kampus, arizali, kopan])
 
   const binaYeri = useMemo(() => Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])), [binalar])
   const cihazBina = useMemo(() => Object.fromEntries(cihazlar.map((d) => [d.device_id, d.building_id])), [cihazlar])

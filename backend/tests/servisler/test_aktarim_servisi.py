@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlmodel import Session
 
 from backend.app.depo.sql_modelleri import Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus
-from backend.app.servisler.aktarim_eslemesi import AktarimHatasi
+from backend.app.depo.aktarim_eslemesi import AktarimHatasi
 from backend.app.servisler.aktarim_servisi import KampusZatenVar, ice_aktar
 
 TOPOLOJI = ["kod,ad,tur,kat,kullanici,enlem,boylam,bolge",
@@ -108,3 +108,46 @@ def test_iki_kampus_ayni_katalogu_paylasir(oturum, tmp_path):
     ice_aktar(oturum, k, "b")
     s = say(oturum)
     assert (s["kampus"], s["bina"], s["cihaz_katalogu"], s["kablo_turu"]) == (2, 4, 5, 5)
+
+
+# --- dışa aktarma (disa_aktar) ---------------------------------------------------------------
+
+def test_disa_aktarilan_veri_iceri_alinanla_ayni(oturum, motor, tmp_path):
+    from backend.app.depo.csv_deposu import CsvDeposu
+    from backend.app.servisler.aktarim_servisi import disa_aktar
+    kisa = [s.replace("38.10,39.10", "38.1,39.1") for s in TOPOLOJI]   # float sınırı: test_sql_deposu.py
+    kaynak = yaz(tmp_path / "kaynak", topoloji=kisa)
+    ice_aktar(oturum, kaynak, "ornek")
+    o = disa_aktar(motor, "ornek", tmp_path / "disa")
+    assert o.dosyalar == ["topoloji.csv", "devices.csv", "links.csv"]   # şekil yok → geojson yazılmaz
+    a, b = CsvDeposu(kaynak), CsvDeposu(tmp_path / "disa")
+    assert (a.binalar(), a.cihazlar(), a.baglantilar()) == (b.binalar(), b.cihazlar(), b.baglantilar())
+
+
+def test_disa_aktarma_bos_olmayan_klasore_yazmaz(oturum, motor, tmp_path):
+    from backend.app.servisler.aktarim_servisi import disa_aktar
+    ice_aktar(oturum, yaz(tmp_path / "kaynak"), "ornek")
+    hedef = tmp_path / "dolu"
+    hedef.mkdir()
+    (hedef / "devices.csv").write_text("asıl veri", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        disa_aktar(motor, "ornek", hedef)
+    assert (hedef / "devices.csv").read_text(encoding="utf-8") == "asıl veri"   # dokunulmadı
+
+
+def test_disa_aktarma_taslagi_uygulayip_alt_klasore_yalniz_degisen_dosyayi_yazar(oturum, motor, tmp_path):
+    from backend.app.depo.csv_deposu import CsvDeposu
+    from backend.app.servisler.aktarim_servisi import disa_aktar
+    taslak = yaz(tmp_path / "taslak", cihazlar=[CIHAZLAR[0], CIHAZLAR[1], CIHAZLAR[2].removesuffix(",1") + ",2"])
+    ice_aktar(oturum, yaz(tmp_path / "ana"), "ornek", taslak_klasoru=taslak, taslak_ad="T")
+    o = disa_aktar(motor, "ornek", tmp_path / "disa", taslak_ad="T", taslak_alt_klasor="t")
+    assert o.taslak_degisiklik == 1 and "t/devices.csv" in o.dosyalar and "t/links.csv" not in o.dosyalar
+    assert CsvDeposu(tmp_path / "disa" / "t", bina_klasoru=tmp_path / "disa").cihazlar() == CsvDeposu(taslak).cihazlar()
+
+
+def test_disa_aktarma_olmayan_taslakta_hicbir_dosya_yazmaz(oturum, motor, tmp_path):
+    from backend.app.servisler.aktarim_servisi import disa_aktar
+    ice_aktar(oturum, yaz(tmp_path / "ana"), "ornek")
+    with pytest.raises(LookupError):
+        disa_aktar(motor, "ornek", tmp_path / "disa", taslak_ad="olmayan")
+    assert not (tmp_path / "disa").exists()

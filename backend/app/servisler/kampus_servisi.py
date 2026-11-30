@@ -1,0 +1,165 @@
+"""Kampüs okuma servisi: bir kampüsün modelini kurar ve API'nin okuma işlerini yapar.
+
+Neden var? Eskiden bu hesaplar main.py'deydi (global BLD/DEVICES/LINKS/CTX). Katmanlı mimaride
+API yalnız yönlendirir (ADR-003); "binaları arayüze hangi biçimde ver", "arıza etkisini
+hesapla ve binaları ayakta/kısmi/çevrimdışı diye sınıfla" gibi işler servis katmanındadır.
+Kod main.py'den BİREBİR taşındı (ADR-007: önce taşı, sonra değiştir); API yanıtları aynı kaldı
+(golden master, tests/firat/test_firat_api.py).
+
+Servis depoyu yalnız DepoArayuzu olarak bilir: CSV mi veritabanı mı, umursamaz.
+
+Önbellek: Ctx (networkx grafı) kurmak ve veritabanından 1.400 satır okumak her istekte
+tekrarlanmasın diye kampüs modeli kod başına bir kez kurulur. Veri H2'ye kadar salt okunur;
+H2'de her yazma işlemi ilgili kampüsün önbelleğini temizleyecek (temizle()).
+Bedeli: API açıkken komut satırından 'ice --yeniden' yapılırsa uvicorn yeniden başlatılmalıdır.
+"""
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import cached_property
+from threading import Lock
+from typing import Any
+
+from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir
+from backend.app.alan.graf import Ctx
+
+# Binalar arası omurga bağlantı türleri (haritada/3B'de çizilenler)
+BACKBONE = ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT", "SERVER_UPLINK")
+
+
+class BilinmeyenOge(ValueError):
+    """Senaryoda kampüste olmayan cihaz ya da bağlantı kodu var. ayrinti API'de 400 gövdesi olur."""
+
+    def __init__(self, ayrinti: dict[str, list[str]]):
+        super().__init__(ayrinti)
+        self.ayrinti = ayrinti
+
+
+@dataclass
+class KampusModeli:
+    """Bir kampüsün bellekteki modeli: satırlar + etki analizi bağlamı (Ctx).
+
+    Örnek: m = KampusModeli.yukle("firat", CsvDeposu(Path("data")))
+           len(m.cihazlar) → 733
+    """
+    kod: str
+    depo: DepoArayuzu
+    binalar: list[Satir]
+    cihazlar: list[Satir]
+    baglantilar: list[Satir]
+    ctx: Ctx = field(repr=False)
+    baglanti_kodlari: set[str] = field(repr=False)
+
+    @classmethod
+    def yukle(cls, kod: str, depo: DepoArayuzu) -> "KampusModeli":
+        b, c, l = depo.binalar(), depo.cihazlar(), depo.baglantilar()
+        return cls(kod, depo, b, c, l, Ctx(b, c, l), {x["link_id"] for x in l})
+
+    @cached_property
+    def bina_sekilleri(self) -> dict[str, Any] | None:
+        """3B taban şekilleri; ilk istekte okunur (yalnız 3B görünüm ister)."""
+        return self.depo.bina_sekilleri()
+
+
+class KampusOnbellegi:
+    """Kampüs modellerini kod başına bir kez kurar ve saklar.
+
+    depo_fabrikasi: kampüs kodundan depo üreten fonksiyon (CSV ya da SQL; main/api seçer).
+    Kilit: uvicorn istekleri iş parçacıklarında çalıştırır; aynı kampüs iki kez kurulmasın.
+    """
+
+    def __init__(self, depo_fabrikasi: Callable[[str], DepoArayuzu]):
+        self._fabrika = depo_fabrikasi
+        self._modeller: dict[str, KampusModeli] = {}
+        self._kilit = Lock()
+
+    def getir(self, kod: str) -> KampusModeli:
+        """Kampüs modelini verir. Kampüs yoksa KampusBulunamadi (fabrikadan), veritabanına
+        ulaşılamazsa sqlalchemy OperationalError yükselir; API bunları 404/503'e çevirir."""
+        with self._kilit:
+            if kod not in self._modeller:
+                self._modeller[kod] = KampusModeli.yukle(kod, self._fabrika(kod))
+            return self._modeller[kod]
+
+    def temizle(self, kod: str | None = None) -> None:
+        """Önbelleği boşaltır (kod verilirse yalnız o kampüsü). H2'de yazma işlemlerinden sonra."""
+        with self._kilit:
+            if kod is None:
+                self._modeller.clear()
+            else:
+                self._modeller.pop(kod, None)
+
+
+# --- okuma işleri (main.py'den birebir taşındı) ---------------------------------------------
+
+def _int(x):
+    """CSV metnini sayıya çevirir; sayı değilse olduğu gibi bırakır (eski main.py davranışı)."""
+    try:
+        return int(x)
+    except (TypeError, ValueError):
+        return x
+
+
+def ozet(m: KampusModeli) -> dict[str, Any]:
+    """Envanter özeti: bina/cihaz/bağlantı sayıları ve türlere göre dağılım."""
+    return {
+        "bina": len(m.binalar),
+        "cihaz": len(m.cihazlar),
+        "baglanti": len(m.baglantilar),
+        "cihaz_turleri": dict(Counter(d["device_type"] for d in m.cihazlar)),
+        "baglanti_turleri": dict(Counter(l["link_type"] for l in m.baglantilar)),
+    }
+
+
+def binalar_gorunumu(m: KampusModeli) -> list[dict[str, Any]]:
+    """Binaları arayüzün beklediği biçimde verir (sayılar sayı, konum float, yedek_hat bool)."""
+    return [
+        {
+            "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
+            "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
+            "bolge": b["bolge"], "yerleske": b["yerleske"],
+            "yedek_hat": b["yedek"] not in ("Yok", "—"),
+            "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
+        }
+        for b in m.binalar
+    ]
+
+
+def cihazlari_suz(m: KampusModeli, bina: str | None = None, tur: str | None = None) -> list[Satir]:
+    """Cihazlar; bina kodu ve/veya türe göre süzülür."""
+    out = m.cihazlar
+    if bina:
+        out = [d for d in out if d["building_id"] == bina]
+    if tur:
+        out = [d for d in out if d["device_type"] == tur]
+    return out
+
+
+def baglantilari_suz(m: KampusModeli, hepsi: bool = False) -> list[Satir]:
+    """Varsayılan: yalnız omurga (binalar arası) bağlantılar; hepsi=True: tamamı."""
+    return m.baglantilar if hepsi else [l for l in m.baglantilar if l["link_type"] in BACKBONE]
+
+
+def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantilar: list[str]) -> dict[str, Any]:
+    """Arıza senaryosunun etkisi. Hesap alan/graf.py: Ctx.impact ile yapılır (doğrulayıcıyla aynı).
+    Bina durumu: hiç AP'si ayakta değilse 'cevrimdisi', bir kısmı ya da uç cihazı düştüyse 'kismi'."""
+    bad_d = [x for x in arizali_cihazlar if x not in m.ctx.dev]
+    bad_l = [x for x in kopan_baglantilar if x not in m.baglanti_kodlari]
+    if bad_d or bad_l:
+        raise BilinmeyenOge({"bilinmeyen_cihaz": bad_d, "bilinmeyen_baglanti": bad_l})
+    imp = m.ctx.impact(drop_nodes=set(arizali_cihazlar), drop_links=set(kopan_baglantilar))
+    durum = {}
+    for b, v in imp["bina"].items():
+        if v["ap_n"] and v["ap_ok"] == 0:
+            durum[b] = "cevrimdisi"
+        elif v["ap_ok"] < v["ap_n"] or v["cihaz_kayip"]:
+            durum[b] = "kismi"
+        else:
+            durum[b] = "ayakta"
+    return {
+        "cevrimdisi_binalar": imp["cevrimdisi"],
+        "kismi_binalar": sorted(b for b, d in durum.items() if d == "kismi"),
+        "kaybedilen_ap": imp["ap_kayip"],
+        "kaybedilen_uc_cihaz": imp["cihaz_kayip"],
+        "bina_durumu": durum,
+    }

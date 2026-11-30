@@ -1,4 +1,4 @@
-"""Aktarım servisi: bir kampüsün CSV/GeoJSON verisini veritabanına içe aktarır.
+"""Aktarım servisi: bir kampüsün CSV/GeoJSON verisini veritabanına içe aktarır ve geri dışa aktarır.
 
 İş akışı (servis katmanının işi budur: oku → dönüştür → doğrula → yaz):
   1. Oku      : CsvDeposu (topoloji.csv, devices.csv, links.csv, bina_sekilleri.geojson)
@@ -19,31 +19,45 @@ kablo türleri) yalnız eksikse eklenir.
 Neden kodda "BIDB" ya da "firat" yok? Servis her kampüs için çalışır (ADR-001). Fırat'a özel
 beklentiler (20/733/763, Senaryo B'nin tam 7 değişikliği) testlerde durur: tests/firat/.
 
+DIŞA AKTARMA (disa_aktar, 3 Aralık): veritabanındaki kampüsü içe aktarmayla AYNI biçimde
+klasöre yazar (topoloji.csv, devices.csv, links.csv, bina_sekilleri.geojson). Okuma SqlDeposu
+ile yapılır, yani API ile aynı yoldan. Amaç kayıpsızlığın kanıtıdır: dışa aktarılan dosyalar
+asıllarıyla bayt bayt aynı olmalı ve doğrulayıcı onlarla aynı sonucu vermelidir
+(tests/firat/test_firat_kanitlar.py). Taslak adı verilirse taslağın değişiklikleri
+(alan/fark.py: farki_uygula) ana verinin üstüne uygulanır ve alt klasöre yazılır
+(Fırat: Senaryo B → senaryo_b/).
+
 Komut satırı (depo kökünden; önce: docker compose up -d && alembic upgrade head):
   python -m backend.app.servisler.aktarim_servisi ice --kampus firat \\
       --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data \\
       --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)" [--yeniden]
+  python -m backend.app.servisler.aktarim_servisi disa --kampus firat --klasor /tmp/firat_disa/data \\
+      --taslak "Senaryo B: CS02 Kütüphane'de (karşılaştırma)"
 """
 import argparse
+import csv
+import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlmodel import Session
 
-from backend.app.alan.fark import satir_farki
+from backend.app.alan.depo_arayuzu import Satir
+from backend.app.alan.fark import farki_uygula, satir_farki
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.csv_deposu import CsvDeposu
+from backend.app.depo.sql_deposu import SqlDeposu
 from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
                                             Taslak, TaslakDegisiklik)
-from backend.app.servisler.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
-                                                    CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
-                                                    AktarimHatasi, kablo_turu_adi, katalog_modeli,
-                                                    satirdan_kayda)
+from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
+                                               CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
+                                               AktarimHatasi, kablo_turu_adi, katalog_modeli,
+                                               satirdan_kayda)
 
 VERI_MERKEZI_TURU = "Veri merkezi"   # topoloji.csv "tur" sütunundaki değer (30 Kasım kararı)
 
@@ -256,6 +270,77 @@ def _taslak_yaz(oturum: Session, kampus: Kampus, ana: CsvDeposu, taslak_klasoru:
     return len(degisiklikler)
 
 
+# --- dışa aktarma ---------------------------------------------------------------------------------
+
+# varlık → (dosya adı, kampus.ek.csv_basliklari anahtarı, satır anahtarı)
+DOSYALAR = {"bina": ("topoloji.csv", "topoloji", "kod"),
+            "cihaz": ("devices.csv", "devices", "device_id"),
+            "baglanti": ("links.csv", "links", "link_id")}
+
+
+@dataclass
+class DisaAktarimOzeti:
+    """Ne yazıldığının özeti."""
+    kampus: str
+    klasor: Path
+    dosyalar: list[str] = field(default_factory=list)
+    taslak_degisiklik: int = 0
+
+
+def _csv_yaz(yol: Path, basliklar: list[str], satirlar: list[Satir]) -> None:
+    """Asıl CSV'lerle aynı biçim: UTF-8 (BOM'suz), csv modülünün varsayılanı (satır sonu \\r\\n,
+    gerektiğinde tırnak). Üretici betikler de böyle yazdığı için dosyalar bayt bayt aynı çıkar."""
+    with open(yol, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=basliklar)
+        w.writeheader()
+        w.writerows(satirlar)
+
+
+def disa_aktar(motor: Engine, kampus_kod: str, klasor: Path, taslak_ad: str | None = None,
+               taslak_alt_klasor: str = "senaryo_b") -> DisaAktarimOzeti:
+    """Veritabanındaki kampüsü klasöre CSV/GeoJSON olarak yazar (içe aktarmanın tersi).
+
+    Örnek: disa_aktar(motor(), "firat", Path("/tmp/x/data"), taslak_ad="Senaryo B: ...")
+           → /tmp/x/data/{topoloji,devices,links}.csv, bina_sekilleri.geojson, senaryo_b/{devices,links}.csv
+
+    Güvenlik: klasör varsa BOŞ olmalı; yoksa reddedilir (FileExistsError). Böylece yanlışlıkla
+    data/ klasörünün üstüne yazılıp asıl veri bozulamaz.
+    Hata: kampüs yoksa KampusBulunamadi, taslak yoksa LookupError (hiçbir dosya yazılmadan önce).
+    """
+    klasor = Path(klasor)
+    if klasor.exists() and any(klasor.iterdir()):
+        raise FileExistsError(f"{klasor} boş değil; dışa aktarma yalnız boş ya da olmayan klasöre yazar")
+    depo = SqlDeposu(motor, kampus_kod)
+    basliklar = depo.basliklar()
+    veri = {"bina": depo.binalar(), "cihaz": depo.cihazlar(), "baglanti": depo.baglantilar()}
+    degisiklikler = depo.taslak_degisiklikleri(taslak_ad) if taslak_ad else []   # yazmadan önce: yoksa hata
+
+    klasor.mkdir(parents=True, exist_ok=True)
+    ozet = DisaAktarimOzeti(kampus=kampus_kod, klasor=klasor)
+    for varlik, (dosya, baslik_anahtari, _) in DOSYALAR.items():
+        _csv_yaz(klasor / dosya, basliklar.get(baslik_anahtari, []), veri[varlik])
+        ozet.dosyalar.append(dosya)
+    sekiller = depo.bina_sekilleri()
+    if sekiller is not None:
+        # scripts/bina_sekilleri_birlestir.py ile aynı biçim (girinti 2, Türkçe harfler kaçışsız, sonda satır sonu yok)
+        (klasor / "bina_sekilleri.geojson").write_text(json.dumps(sekiller, ensure_ascii=False, indent=2),
+                                                       encoding="utf-8")
+        ozet.dosyalar.append("bina_sekilleri.geojson")
+
+    if degisiklikler:
+        alt = klasor / taslak_alt_klasor
+        alt.mkdir()
+        # Yalnız değişen varlıkların dosyası yazılır (Senaryo B: devices, links; binalar ana klasörden
+        # okunur — CsvDeposu(alt, bina_klasoru=ana) ve doğrulayıcı da böyle bekler).
+        for varlik, (dosya, baslik_anahtari, anahtar) in DOSYALAR.items():
+            bunlar = [d for v, d in degisiklikler if v == varlik]
+            if bunlar:
+                _csv_yaz(alt / dosya, basliklar.get(baslik_anahtari, []), farki_uygula(veri[varlik], bunlar, anahtar))
+                ozet.dosyalar.append(f"{taslak_alt_klasor}/{dosya}")
+        ozet.taslak_degisiklik = len(degisiklikler)
+    return ozet
+
+
 # --- komut satırı --------------------------------------------------------------------------------
 
 def _komut_satiri(argv: list[str] | None = None) -> int:
@@ -269,9 +354,25 @@ def _komut_satiri(argv: list[str] | None = None) -> int:
     ice.add_argument("--taslak-klasoru", type=Path, help="farkı salt okunur taslak olarak yazılacak klasör")
     ice.add_argument("--taslak-ad", help="taslağın adı")
     ice.add_argument("--yeniden", action="store_true", help="kampüs varsa silip baştan yaz (tek işlemde)")
+    disa = alt.add_parser("disa", help="dışa aktar (veritabanı → CSV/GeoJSON klasörü)")
+    disa.add_argument("--kampus", required=True, help="kampüs kodu, ör. firat")
+    disa.add_argument("--klasor", required=True, type=Path, help="yazılacak klasör (boş ya da olmayan)")
+    disa.add_argument("--taslak", help="bu adlı taslak uygulanıp alt klasöre yazılır")
+    disa.add_argument("--taslak-alt-klasor", default="senaryo_b", help="taslağın alt klasörü (varsayılan senaryo_b)")
     a = p.parse_args(argv)
 
     from backend.app.altyapi.veritabani import motor   # yalnız komut satırında gerekir
+    if a.komut == "disa":
+        from backend.app.alan.depo_arayuzu import KampusBulunamadi
+        try:
+            o = disa_aktar(motor(), a.kampus, a.klasor, a.taslak, a.taslak_alt_klasor)
+        except (KampusBulunamadi, LookupError, FileExistsError) as h:
+            print(f"HATA: {h}", file=sys.stderr)
+            return 1
+        print(f"'{o.kampus}' dışa aktarıldı → {o.klasor}: {', '.join(o.dosyalar)}; "
+              f"uygulanan taslak değişikliği: {o.taslak_degisiklik}")
+        return 0
+
     with Session(motor()) as oturum:
         try:
             o = ice_aktar(oturum, a.klasor, a.kampus, a.ad, a.taslak_klasoru, a.taslak_ad, a.yeniden)

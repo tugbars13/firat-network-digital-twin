@@ -9,7 +9,7 @@ Bu belge iki diyagramı açıklar. Diyagramlar C4 modeline göre çizilmiştir (
 
 Kaynak dosyalar: `docs/diagrams/baglam.puml`, `docs/diagrams/mimari.puml` (PlantUML + C4-PlantUML). Görseller aynı klasörde `.png` ve `.svg` olarak bulunur.
 
-> **Durum (24 Kasım 2026):** Web arayüzü (3B + 2B) ve API'nin ilk sürümü çalışıyor; veriyi CSV/GeoJSON dosyalarından okuyor. Veritabanı, düzenleme (CRUD), taslak modu, yedek hat önerisi ve maliyet tahmini planlanandır (yol haritası H1–H4, `CLAUDE.md`). Fırat Üniversitesi'nin gerçek ağına hiçbir bağlantı yoktur.
+> **Durum (30 Kasım 2026):** Web arayüzü (3B + 2B) ve okuma API'si çalışıyor. API veriyi PostgreSQL'den okuyor (`DEPO_TURU=sql`, varsayılan) ya da Docker'sız çalışmak için CSV/GeoJSON dosyalarından (`DEPO_TURU=csv`). Adresler `/api/kampusler/{kod}/...`; eski `/api/...` adresleri 16 Aralık'a kadar Fırat'a yönlenir. Katmanlar: `api/` → `servisler/` → `alan/`, depo `depo/` (ADR-003, ADR-008, ADR-015). Düzenleme (CRUD), taslak modu, yedek hat önerisi ve maliyet tahmini planlanandır (yol haritası H2–H4, `CLAUDE.md`). Fırat Üniversitesi'nin gerçek ağına hiçbir bağlantı yoktur.
 
 ## 1. Bağlam diyagramı
 

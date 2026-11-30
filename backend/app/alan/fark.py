@@ -6,9 +6,13 @@ data/senaryo_b/ klasöründe duruyor; onu taslağa çevirmek için iki CSV aras�
 "ekle / guncelle / sil" adımlarına dönüştürmek gerekir. İleride bir CSV'yi mevcut kampüsün
 üstüne taslak olarak içe aktarmak da aynı fonksiyonla yapılır.
 
+Tersi farki_uygula'dır: değişiklik listesini satırların üstüne uygular. İkisi birlikte
+"farkı al → uygula → aynı veri" gidiş-dönüşünü sağlar; taslağın kayıpsız saklandığının kanıtı budur.
+
 Neden alan/ katmanında? Saf Python: veritabanı da dosya da bilmez, düz sözlükler alır.
 """
 from dataclasses import dataclass
+from collections.abc import Iterable
 from typing import Any
 
 from backend.app.alan.depo_arayuzu import Satir
@@ -22,6 +26,11 @@ class Degisiklik:
     islem: str
     kod: str
     veri: dict[str, Any] | None
+
+
+class FarkHatasi(ValueError):
+    """Değişiklik uygulanamıyor (ör. olmayan bir satır güncelleniyor). Sessizce atlamak,
+    taslağın yanlış uygulandığını gizlerdi; bu yüzden hata verilir."""
 
 
 def satir_farki(once: list[Satir], sonra: list[Satir], anahtar: str) -> list[Degisiklik]:
@@ -49,4 +58,45 @@ def satir_farki(once: list[Satir], sonra: list[Satir], anahtar: str) -> list[Deg
         if degisen:
             sonuc.append(Degisiklik("guncelle", kod, degisen))
     sonuc += [Degisiklik("ekle", s[anahtar], dict(s)) for s in sonra if s[anahtar] not in once_kodlar]
+    return sonuc
+
+
+def farki_uygula(satirlar: list[Satir], degisiklikler: Iterable[Degisiklik], anahtar: str) -> list[Satir]:
+    """satir_farki'nin tersi: değişiklikleri sırayla satırlara uygular, YENİ bir liste döndürür
+    (girdi değişmez; ana kampüs verisi taslak uygulanırken bozulmasın diye).
+
+    - guncelle: satırın yalnız verilen alanları değişir; değer None ise sütun kaldırılır.
+    - sil     : satır çıkarılır.
+    - ekle    : satır sona eklenir (satir_farki eklenenleri de sona koyar; sıra korunur).
+
+    Garanti (testle): farki_uygula(once, satir_farki(once, sonra, k), k) == sonra
+    (sonra'daki mevcut satırlar once'deki sırayla durduğu sürece; CSV'lerde böyledir).
+
+    Örnek:
+        farki_uygula([{"id": "A", "x": "1"}], [Degisiklik("guncelle", "A", {"x": "2"})], "id")
+        → [{"id": "A", "x": "2"}]
+
+    Neden ayrı ve saf? Dışa aktarma (Senaryo B'yi klasöre yazmak) bugün, AgModeli.uygula
+    (taslağı modele uygulamak, H4) yarın aynı fonksiyonu kullanır; veritabanı gerekmeden test edilir.
+    """
+    sonuc = [dict(s) for s in satirlar]
+    for d in degisiklikler:
+        yer = {s[anahtar]: i for i, s in enumerate(sonuc)}
+        if d.islem == "ekle":
+            if d.kod in yer:
+                raise FarkHatasi(f"'{d.kod}' zaten var, eklenemez")
+            sonuc.append(dict(d.veri or {}))
+        elif d.kod not in yer:
+            raise FarkHatasi(f"'{d.kod}' bulunamadı ({d.islem} uygulanamaz)")
+        elif d.islem == "sil":
+            del sonuc[yer[d.kod]]
+        elif d.islem == "guncelle":
+            satir = sonuc[yer[d.kod]]
+            for alan, deger in (d.veri or {}).items():
+                if deger is None:
+                    satir.pop(alan, None)
+                else:
+                    satir[alan] = deger
+        else:
+            raise FarkHatasi(f"bilinmeyen işlem: '{d.islem}'")
     return sonuc

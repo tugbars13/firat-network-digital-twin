@@ -12,6 +12,7 @@ aynı adresi kullanır; iki yerde tutulan değerin birbirinden kayması önlenir
 """
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -31,6 +32,13 @@ class Ayarlar(BaseSettings):
     postgres_port: int = 5432
     test_postgres_db: str = "dijital_ikiz_test"
     database_url: str | None = None          # verilirse parçaların yerine geçer
+
+    # API hangi depodan okusun? (ADR-008, ADR-015) sql: PostgreSQL (varsayılan; Docker açık olmalı).
+    # csv: data/ klasörü, yalnız tek kampüs (csv_kampus_kodu). Docker kapalıyken DEPO_TURU=csv
+    # ile çalışılabilir; sql seçiliyken veritabanına ulaşılamazsa API 503 döner (sessizce CSV'ye düşmez).
+    depo_turu: Literal["sql", "csv"] = "sql"
+    csv_klasoru: Path = KOK / "data"
+    csv_kampus_kodu: str = "firat"
 
     def _adres(self, veritabani: str) -> str:
         return (f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"

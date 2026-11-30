@@ -16,6 +16,12 @@ from typing import Any, Protocol, runtime_checkable
 Satir = dict[str, str]
 
 
+class KampusBulunamadi(LookupError):
+    """İstenen kodda kampüs yok. İki depo da (CSV, SQL) aynı istisnayı fırlatır; API bunu
+    404'e çevirir. Neden alan/'da? Kullanan kod hangi depoyla konuştuğunu bilmeden
+    "kampüs yok" durumunu yakalayabilsin diye (ADR-008)."""
+
+
 @runtime_checkable
 class DepoArayuzu(Protocol):
     """Bir kampüsün binalarını, cihazlarını, bağlantılarını ve 3B bina şekillerini veren depo."""

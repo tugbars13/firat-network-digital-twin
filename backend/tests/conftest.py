@@ -73,11 +73,42 @@ def motor(test_url) -> Iterator[Engine]:
     m.dispose()
 
 
+def tablolari_bosalt(motor: Engine) -> None:
+    """Bütün tabloları boşaltır (kimlik sayaçları da sıfırlanır). Testlerin birbirini etkilememesi için."""
+    with motor.begin() as b:
+        b.execute(text(f"TRUNCATE {', '.join(TABLOLAR)} RESTART IDENTITY CASCADE"))
+
+
 @pytest.fixture
 def oturum(motor) -> Iterator[Session]:
     """Her test temiz tablolarla başlar; test bitince tüm kayıtlar silinir."""
     with Session(motor) as s:
         yield s
         s.rollback()
-    with motor.begin() as b:
-        b.execute(text(f"TRUNCATE {', '.join(TABLOLAR)} RESTART IDENTITY CASCADE"))
+    tablolari_bosalt(motor)
+
+
+# --- API istemcileri ---------------------------------------------------------------------------
+
+def api_istemcisi(depo_fabrikasi):
+    """Verilen depo fabrikasıyla çalışan ayrı bir uygulama + test istemcisi.
+    Neden ayrı uygulama? dependency_overrides uygulamaya bağlıdır; CSV ve SQL istemcileri
+    aynı oturumda birbirini ezmesin. Önbellek istemci başına tektir (her istekte yeniden kurulmaz)."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.api.bagimliliklar import kampus_onbellegi
+    from backend.app.main import uygulama_olustur
+    from backend.app.servisler.kampus_servisi import KampusOnbellegi
+
+    app = uygulama_olustur()
+    onbellek = KampusOnbellegi(depo_fabrikasi)
+    app.dependency_overrides[kampus_onbellegi] = lambda: onbellek
+    return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def csv_istemci():
+    """data/ CSV'lerinden okuyan API (Docker gerekmez). Eski DEPO_TURU=csv davranışı."""
+    from backend.app.altyapi.yapilandirma import Ayarlar
+    from backend.app.api.bagimliliklar import depo_fabrikasi
+    return api_istemcisi(depo_fabrikasi(Ayarlar(depo_turu="csv")))

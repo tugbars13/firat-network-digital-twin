@@ -20,6 +20,8 @@
 | ADR-012 | Mantıksal topoloji editörü (React Flow) | 29 Kasım 2026 | Kabul |
 | ADR-013 | 3B'de düzenleme kapsamı | 29 Kasım 2026 | Kabul (ilk hâli: 3B salt görüntüleme) |
 | ADR-014 | Kampüsler arası tutarlılık servis katmanında | 30 Kasım 2026 | Kabul |
+| ADR-015 | Depo seçimi yapılandırmadan; veritabanı yoksa 503 | 30 Kasım 2026 | Kabul |
+| ADR-016 | Koordinatlar float kalır (kayıpsızlık sayısal düzeyde) | 30 Kasım 2026 | Kabul |
 
 ---
 
@@ -111,6 +113,7 @@
   - Kayıpsız aktarım kanıtı kolaylaşır: iki depo aynı Fırat modelini vermelidir (aynı test, iki depo).
   - Birim testleri bellek içi ya da CSV deposuyla hızlı çalışır.
 - **Bedeli:** Bir soyutlama katmanı daha eklenir. İki uygulamanın aynı davranması ortak testlerle sürekli sınanmalıdır. Taslak ve CRUD gibi yazma işleri yalnız `SqlDeposu`'nda olacaksa `CsvDeposu` salt okunur kalır (YAGNI).
+- **Uygulama (30 Kasım):** `depo/sql_deposu.py` yazıldı; ters eşleme `depo/aktarim_eslemesi.py: kayittan_satira` (dosya bu yüzden `servisler/`'den `depo/`'ya taşındı: depo → servisler bağımlılığı oluşmasın). İki deponun aynı satırları, aynı grafı, aynı senaryo ve SPOF sonuçlarını verdiği `tests/firat/test_firat_kanitlar.py`'de sınanır. Seçim `api/bagimliliklar.py`'de (ADR-015).
 
 ## ADR-009 · Taslak = değişiklik listesi (Command)
 
@@ -179,3 +182,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - (a) her tabloya ek benzersizlik ve ikişer sütunlu FK getirir; SQLModel'de `__table_args__` ile elle yazılır ve şema okunması zorlaşır. Kısa sürede (H1 1 günlük iş) asıl hedef tabloların kurulmasıdır (YAGNI).
   - (b) iş kuralını veritabanına gizler, Python testleriyle izlemesi zordur.
 - **Bedeli:** Kural yalnız uygulama kodunda korunur; servisi atlayan bir yazma (elle SQL, gelecekteki hatalı bir betik) tutarsız kayıt oluşturabilir. Bunu azaltmak için içe aktarma (2 Aralık) da servis/depo üzerinden yazılır ve kayıpsızlık testi her şeyi doğrular. Çok kullanıcılı gerçek bir kuruluma geçilirse (a) eklenmelidir.
+
+## ADR-015 · Depo seçimi yapılandırmadan; veritabanına ulaşılamazsa 503
+
+- **Bağlam:** API artık veritabanından okuyabiliyor (SqlDeposu), ama Docker Desktop kapalıyken PostgreSQL yoktur. Geliştirme sırasında bu sık olur. Ayrıca H1 sonuna kadar eski adresler (`/api/binalar` ...) ile yeni adresler (`/api/kampusler/{kod}/...`) birlikte çalışmalı (karar 9, 10).
+- **Seçenekler (veritabanı yokken):** (a) Uç noktalar 503 ve çözüm mesajı döner. (b) Sessizce CSV'ye düşülür, `/api/saglik` "yedek" der. (c) Uygulama hiç açılmaz.
+- **Karar:** (a). Hangi deponun kullanılacağı `.env`'deki `DEPO_TURU` (`sql` varsayılan, `csv`) ile seçilir; seçim tek yerde, `api/bagimliliklar.py: depo_fabrikasi`'nda yapılır ve uç noktalara FastAPI `Depends` ile verilir. Kampüs modeli (satırlar + `Ctx`) kod başına bir kez kurulur (`servisler/kampus_servisi.py: KampusOnbellegi`). Eski ve yeni adresler tek bir router fabrikasından (`api/kampus_okuma.py: okuma_router`) iki farklı model bağımlılığıyla üretilir.
+- **Gerekçe:**
+  - Sessiz düşüş, kullanıcının hangi veriyi gördüğünü gizler; H2'de yazmalar gelince CSV'ye "yazılmış gibi" görünen değişiklikler kaybolurdu. Açık hata, çözümü de söyler (Docker'ı aç ya da `DEPO_TURU=csv`).
+  - (c) arayüzde yalnız "backend'e ulaşılamadı" gösterir; nedeni kaybolur. 503 + mesaj arayüzde aynen görünür.
+  - Router fabrikası: eski ve yeni adresin yanıtı yapısı gereği aynıdır; 16 Aralık'ta eski adresler tek satırla kalkar.
+  - Testler `app.dependency_overrides` ile aynı uç noktaları CSV'ye ve test veritabanına bağlar; golden master (CSV-API = SQL-API, eski = yeni adres) bu sayede otomatik.
+- **Bedeli:** Docker'sız çalışmak için `.env`'de bir satır değiştirmek gerekir. Önbellek yüzünden API açıkken komut satırından `ice --yeniden` yapılırsa uvicorn yeniden başlatılmalıdır (H2'de yazma işlemleri önbelleği kendisi temizleyecek). CSV deposu yalnız tek kampüsü (`firat`) tanır.
+
+## ADR-016 · Koordinatlar float kalır (kayıpsızlık sayısal değer düzeyinde)
+
+- **Bağlam:** `bina.enlem`/`boylam` veritabanında `float` (double precision). Kayıpsızlık testi, `38.10` gibi sonu sıfırlı bir koordinatın `38.1` olarak geri döndüğünü gösterdi: sayı aynı, metin farklı. Fırat verisinde böyle değer yok; Fırat dosyaları bayt bayt aynı çıkıyor.
+- **Seçenekler:** (a) Float kalsın. (b) Sütunlar `NUMERIC` olsun (Alembic göçü); metin de birebir korunur.
+- **Karar:** (a).
+- **Gerekçe:** `38.10` ile `38.1` aynı konumdur; mesafe (K9), harita ve 3B hesapları sayıyı kullanır, metni değil (YAGNI). Göç ve `Decimal` dönüşümü bir kazanç getirmeden iş ve risk ekler.
+- **Bedeli:** Başka bir kampüsün CSV'si sonu sıfırlı koordinat içerirse, dışa aktarılan dosya metin olarak farklı (değer olarak aynı) olur. Bu davranış `tests/depo/test_sql_deposu.py: test_sinir_koordinat_metni_degil_sayisal_degeri_korunur` ile belgelenir. Metin eşitliği gerekirse tek göçle (b)'ye geçilebilir.

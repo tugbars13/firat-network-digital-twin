@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
 
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.depo.csv_deposu import CsvDeposu
+from backend.app.depo.sql_deposu import SqlDeposu
 from backend.app.depo.sql_modelleri import Baglanti, Bina, Cihaz, Kampus, Taslak, TaslakDegisiklik
-from backend.app.servisler.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
-                                                    kayittan_satira, satirdan_kayda)
+from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
+                                               kayittan_satira, satirdan_kayda)
 from backend.app.servisler.aktarim_servisi import KampusZatenVar, ice_aktar
 
 KOK = Path(__file__).resolve().parents[3]
@@ -82,28 +82,14 @@ def test_senaryo_b_taslagi_yalniz_cs02_ve_ilgili_hatlar(oturum):
     assert all(set(x.veri) == {"fiber_length_m", "length_basis", "srlg"} for x in d[1:])
 
 
-def test_veritabanindan_geri_okunan_satirlar_csv_ile_birebir_ayni(oturum):
-    """Kayıpsızlık, veritabanı üzerinden: kaydet → oku (INET, NUMERIC, JSONB dönüşümleriyle) →
-    asıl CSV satırları. Dosyaya yazan dışa aktarma komutu 3 Aralık'ta bu ters eşlemeyi kullanacak."""
+def test_veritabanindan_geri_okunan_satirlar_csv_ile_birebir_ayni(oturum, motor):
+    """Kayıpsızlık, veritabanı üzerinden: kaydet → SqlDeposu ile oku (INET, NUMERIC, JSONB
+    dönüşümleri ve kayittan_satira ile) → asıl CSV satırları. Sorgular 3 Aralık'ta bu testten
+    depo/sql_deposu.py'ye taşındı; dosya düzeyindeki kanıtlar test_firat_kanitlar.py'de."""
     aktar(oturum)
-    k = oturum.scalars(select(Kampus)).one()
-    b = k.ek["csv_basliklari"]
-
-    binalar = [kayittan_satira(x.model_dump(), BINA_ESLEMI, b["topoloji"])
-               for x in oturum.scalars(select(Bina).order_by(Bina.id))]
-    assert binalar == DEPO.binalar()
-
-    cihazlar = [kayittan_satira(c.model_dump() | {"bina_kod": kod}, CIHAZ_ESLEMI, b["devices"])
-                for c, kod in oturum.execute(select(Cihaz, Bina.kod).join(Bina).order_by(Cihaz.id))]
-    assert cihazlar == DEPO.cihazlar()
-
-    ka, ha = aliased(Cihaz), aliased(Cihaz)
-    baglantilar = [kayittan_satira(l.model_dump() | {"kaynak_kod": s, "hedef_kod": h}, BAGLANTI_ESLEMI, b["links"])
-                   for l, s, h in oturum.execute(select(Baglanti, ka.kod, ha.kod)
-                                                 .join(ka, Baglanti.kaynak_cihaz_id == ka.id)
-                                                 .join(ha, Baglanti.hedef_cihaz_id == ha.id).order_by(Baglanti.id))]
-    assert baglantilar == DEPO.baglantilar()
-
+    sql = SqlDeposu(motor, "firat")
+    assert sql.binalar() == DEPO.binalar()
+    assert sql.cihazlar() == DEPO.cihazlar()
+    assert sql.baglantilar() == DEPO.baglantilar()
     # GeoJSON: JSONB anahtar sırasını korumaz; içerik (anlamsal) olarak aynı olmalı
-    sekiller = [x.sekil for x in oturum.scalars(select(Bina).order_by(Bina.id))]
-    assert sekiller == DEPO.bina_sekilleri()["features"]
+    assert sql.bina_sekilleri() == DEPO.bina_sekilleri()

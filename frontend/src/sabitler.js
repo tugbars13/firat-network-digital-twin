@@ -1,5 +1,9 @@
 // 2B ve 3B görünümün ortak kullandığı sabitler, böylece ikisi aynı dili konuşur
 
+// Gösterilen kampüs (adreslerde: /api/kampusler/firat/...). İkinci örnek kampüs (H4) gelince
+// arayüzde kampüs seçimi buradan değişecek.
+export const VARSAYILAN_KAMPUS = 'firat'
+
 export const DURUM_RENK = { ayakta: '#3FA66B', kismi: '#E9A23B', cevrimdisi: '#D9534F' }
 // 3B binalar için daha yumuşak, pastel tonlar (danışman görselliğe önem veriyor)
 export const DURUM_RENK_3B = { ayakta: '#8FCB9F', kismi: '#E8B978', cevrimdisi: '#D98A86' }

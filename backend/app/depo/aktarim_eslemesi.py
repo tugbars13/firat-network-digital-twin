@@ -5,7 +5,13 @@ Neden ayrı ve saf (veritabanı import etmeyen) bir modül?
   tek yerde yazılıdır (plan bölüm 3, kayıpsızlık ilkesi).
 - İki yönlü yazıldığı için kayıpsızlık veritabanı olmadan da test edilir:
   satır → kayıt → satır, asıl satırla birebir aynı olmalıdır (test_aktarim_eslemesi.py).
-  3 Aralık'taki dışa aktarma (veritabanı → CSV) aynı ters fonksiyonları kullanacak.
+  Dışa aktarma (veritabanı → CSV) ve SqlDeposu aynı ters fonksiyonu (kayittan_satira) kullanır.
+
+Neden depo/ katmanında? (3 Aralık'ta servisler/'den taşındı) Satır ⇄ kayıt eşlemesi, verinin
+depoda nasıl saklandığının ayrıntısıdır. SqlDeposu bu eşlemeyi kullanır; dosya servisler/'de
+kalsaydı depo → servisler yönünde bir bağımlılık oluşurdu (katman kuralı: servisler depoyu
+kullanır, tersi olmaz). Tohum verisi (katalog, kablo türleri) aynı dosyada kaldı: o da
+"veritabanına ilk yazılan veri"dir ve ayrı dosya bugün bir şey kazandırmaz (YAGNI).
 
 Kural: tabloda karşılığı olan sütun o sütuna, olmayan her sütun "ek" alanına (metin olarak,
 aynen) gider. Bilinmeyen sütun da kaybolmaz, "ek"e düşer; böylece başka bir kampüsün CSV'si

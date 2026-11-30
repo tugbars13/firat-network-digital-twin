@@ -61,7 +61,7 @@ Kritik olmayan küçük yardımcılar için tek satır yeter. Koddaki docstring'
   - `api/`: router + pydantic şemalar (DTO). İş kuralı içermez.
   - `servisler/`: iş akışları (ekle → doğrula → kaydet → uyarı üret).
   - `alan/`: ağ modeli, etki analizi, doğrulama kuralları, `KampusAyarlari`. Saf Python; FastAPI ya da veritabanı import etmez.
-    - `depo/`: Repository uygulamaları: `CsvDeposu` (şimdi) + `SqlDeposu` (H1). Arayüzün (Protocol) kendisi `alan/depo_arayuzu.py`'dedir.
+    - `depo/`: Repository uygulamaları: `CsvDeposu` + `SqlDeposu`; satır ⇄ kayıt eşlemesi `aktarim_eslemesi.py`; tablolar `sql_modelleri.py`. Arayüzün (Protocol) kendisi `alan/depo_arayuzu.py`'dedir.
   - `altyapi/`: veritabanı bağlantısı, yapılandırma (`.env`).
   - `main.py`: uygulamayı kurar, parçaları birbirine bağlar.
 - **Bağımlılık kuralı:** `api → servisler → alan`. Depo arayüzü alan/servis tarafında tanımlanır; `alan` hiçbir katmana bağlı değildir.
@@ -111,13 +111,18 @@ docker compose up -d                     # PostgreSQL 18.4; 5432 doluysa .env'de
 alembic upgrade head                     # tabloları kurar; geri almak: alembic downgrade base
 python -m backend.app.servisler.aktarim_servisi ice --kampus firat --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)"
                                          # Fırat'ı içe aktarır (tek işlem); varsa reddeder, değiştirmek için sona --yeniden
+python -m backend.app.servisler.aktarim_servisi disa --kampus firat --klasor /tmp/firat_disa/data --taslak "Senaryo B: CS02 Kütüphane'de (karşılaştırma)"
+                                         # veritabanı → CSV/GeoJSON (boş klasöre); Senaryo B taslağı senaryo_b/'ye uygulanır
+python3 scripts/mutasyon_testi.py --veri /tmp/firat_disa/data   # başka veriyle mutasyon testi (rapor yazmaz)
 
 # Uygulama (iki ayrı terminal)
+# API varsayılan olarak veritabanından okur (.env: DEPO_TURU=sql). Docker kapalıysa 503 döner;
+# Docker'sız çalışmak için .env'de DEPO_TURU=csv. İçe aktarmadan sonra uvicorn'u yeniden başlat (önbellek).
 uvicorn backend.app.main:app --reload    # http://127.0.0.1:8000/docs
 cd frontend && npm run dev               # http://localhost:5173
 
 # Testler
-python3 -m pytest backend/tests -q      # veritabanı testleri Docker kapalıyken atlanır (skip)
+python3 -m pytest backend/tests -q      # veritabanı testleri Docker kapalıyken atlanır (skip); kanıt testleri ~20 sn
 ```
 
 ## Ağ modeli özeti (Fırat örnek kampüsü)
@@ -126,20 +131,21 @@ python3 -m pytest backend/tests -q      # veritabanı testleri Docker kapalıyke
 - Kurallar K1–K9 (`docs/topoloji.md`). 8 bina yedek hatlı (REK, MUH, EGT, IIBF, TEK, KUT, YEM, TIP).
 - Bina içi switch'ler katlar arası halka (`ACCESS_RING`, RSTP ile döngü önleme); bu yığınlama (stacking) değildir.
 - Fiber uzunlukları ölçüm değil: koordinat mesafesi × 1,3 (K9).
-- **Senaryo B** (CS02 Kütüphane'de): Fırat kampüsüne bağlı, **salt okunur bir taslak** olarak gelecek; `data/senaryo_b/` regresyon testleri (T19, T23, M13) için kalır. Mevcut tasarım A'dır.
+- **Senaryo B** (CS02 Kütüphane'de): Fırat kampüsüne bağlı, **salt okunur bir taslak** olarak veritabanında (7 değişiklik; `disa --taslak` ile `senaryo_b/`'ye birebir geri yazılır); `data/senaryo_b/` regresyon testleri (T19, T23, M13) için kalır. Mevcut tasarım A'dır.
 - Doğrulayıcıdaki bazı beklenen değerler (733 cihaz, 108 halka bağlantısı, 13.517 m fiber) Fırat'a özgüdür; çoklu kampüs desteğinde kampüse göre hesaplanır hâle getirilmeleri gerekir.
 
 ## Mimari (hedef)
 
 React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (katmanlı: api → servisler → alan; networkx ile etki analizi, yedek hat önerisi, maliyet tahmini) ↔ PostgreSQL (kampüsler, binalar, cihazlar, bağlantılar, cihaz kataloğu, kablo türleri, taslaklar). PostgreSQL Docker ile çalışır. Bkz. `docs/mimari.md`, `docs/mimari_kararlar.md`.
 
-## Mevcut durum (29 Kasım 2026)
+## Mevcut durum (30 Kasım 2026)
 
 - **Arayüz:** 3B sahne (varsayılan; bina şekilleri, çatı/pencere, gece/gündüz, bölgelere kamera uçuşu, çakışmasız büyütme) ve 2B Leaflet haritası. Binaya tıklayınca bilgi ve cihaz listesi; cihazı arızalı yapma, hattı koparma, 3 hazır senaryo, özet kartları. Mantıksal topoloji ekranı henüz yok.
-- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur (veritabanı kuruldu ama API henüz ona bağlı değil); ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu, kapasite, senaryolar) ve `depo/csv_deposu.py` var; veri merkezi, çekirdek/sunucu/dağıtım switch'leri ve SRLG grupları veriden bulunur (`Ctx`); `api/` ve `servisler/` H2'de açılacak.
+- **API:** `/api/kampusler/{kod}/{ozet, binalar, cihazlar, baglantilar, bina-sekilleri}` ve `POST .../senaryo`; eski `/api/...` adresleri aynı router fabrikasından `firat`'a yönlenir (karar 9, 16 Aralık'ta kalkar). `/api/saglik` depo türünü ve veritabanı durumunu söyler. Veri `DEPO_TURU`'na göre `SqlDeposu` (varsayılan) ya da `CsvDeposu`'ndan gelir (`api/bagimliliklar.py`, FastAPI `Depends`); veritabanı yoksa 503 + çözüm mesajı (ADR-015). Okuma mantığı `servisler/kampus_servisi.py`'de (kampüs modeli kod başına bir kez kurulur). Ekleme/düzenleme yok (H2). `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu, fark, kapasite, senaryolar); veri merkezi, çekirdek/sunucu/dağıtım switch'leri ve SRLG grupları veriden bulunur (`Ctx`).
 - Etki hesabı `backend/app/alan/graf.py` içindeki `Ctx.impact` ile yapılır; doğrulayıcı da aynı sınıfı kullanır; böylece arayüz sonucu doğrulama raporuyla aynıdır.
-- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 106 (`tests/alan` 46 genel + `tests/depo` 5 + `tests/servisler` 17 + `tests/firat` 19 Fırat'a özel + `test_api.py` 3 genel + `tests/altyapi` 16 veritabanı; Docker kapalıyken 32 veritabanı testi atlanır), bina çakışma testi geçiyor.
-- **Veritabanı (30 Kasım):** `docker-compose.yml` (postgres:18.4-alpine), `altyapi/` (yapilandirma, veritabani), `depo/sql_modelleri.py` (8 tablo), Alembic `0001_ilk_sema` + `0002_tohum_benzersiz`. İçe aktarma: `servisler/aktarim_servisi.py` (Fırat 20/733/763, sentetik katalog 5 + kablo türü 5, Senaryo B salt okunur taslak 7 değişiklik); `topoloji.csv`'de yeni `kritik` sütunu. API hâlâ CSV'den okur (SqlDeposu 3 Aralık).
+- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 160 (Docker kapalıyken 100 geçer + 60 veritabanı testi atlanır), bina çakışma testi geçiyor. Kayıpsızlık kanıtları `tests/firat/test_firat_kanitlar.py`: dışa aktarılan CSV'ler bayt bayt aynı, onlarla 22/22 (aynı JSON/rapor) ve 13/13, Senaryo B taslağı uygulanınca `data/senaryo_b/` ile aynı, iki depo aynı modeli veriyor. API golden master `tests/firat/test_firat_api.py` (CSV = SQL, eski = yeni adres).
+- **Veritabanı (30 Kasım):** `docker-compose.yml` (postgres:18.4-alpine), `altyapi/` (yapilandirma, veritabani), `depo/sql_modelleri.py` (8 tablo), Alembic `0001_ilk_sema` + `0002_tohum_benzersiz`. İçe/dışa aktarma: `servisler/aktarim_servisi.py` (`ice`, `disa`; Fırat 20/733/763, sentetik katalog 5 + kablo türü 5, Senaryo B salt okunur taslak 7 değişiklik); `topoloji.csv`'de `kritik` sütunu. H1 tamamlandı (3 Aralık işi 30 Kasım'da bitti).
+- **Bilinen sınır:** koordinatlar veritabanında float; `38.10` → `38.1` (sayı aynı, metin değil). Fırat'ı etkilemez. Karar (30 Kasım): float kalır (ADR-016).
 - **Son commit'ler:** `7b80860` 10 karar plana işlendi; `c22e66c` genelleştirme planı; `e02c8ee` belgeler yeni kapsama göre; `fcea05f` ilk görünen sürüm; `b4f4721` kapsam dışı dosyalar `arsiv/`'e taşındı.
 - **Docker Desktop kurulu** (29.9.3, Compose v5.7.1). Kullanmadan önce Docker Desktop uygulaması açılmalı (motor kapalıyken konteyner başlamaz).
 

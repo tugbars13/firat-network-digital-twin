@@ -1,131 +1,67 @@
-"""Kampüs Ağı Dijital İkizi — API (ilk sürüm).
+"""Kampüs Ağı Dijital İkizi — API: uygulamayı kurar ve parçaları birbirine bağlar.
 
-Hazır sentetik veriyi (data/*.csv) tarayıcıya sunar ve "şu cihaz ya da hat
-bozulursa ne olur?" sorusunu cevaplar. Etki hesabı alan katmanındaki
-(backend/app/alan/graf.py) Ctx.impact ile yapılır; doğrulama betiği
-(scripts/topoloji_dogrula.py) de aynı fonksiyonu kullandığı için arayüzde
-görülen sonuç doğrulama raporuyla birebir aynıdır.
+Burada iş kuralı yoktur (ADR-003). Görevleri:
+- FastAPI uygulamasını ve CORS ayarını kurmak,
+- router'ları bağlamak: /api/kampusler/{kod}/... (karar 10) ve eski /api/... adresleri
+  (karar 9; 'firat'a yönlenir, 16 Aralık'ta kaldırılacak),
+- hataları HTTP yanıtına çevirmek: kampüs yok → 404, veritabanına ulaşılamıyor → 503.
 
-Veri depo katmanından (CsvDeposu) gelir; H1'de veritabanı deposu (SqlDeposu)
-geldiğinde yalnız aşağıdaki DEPO satırı değişecek.
+Veri nereden gelir? .env'deki DEPO_TURU: sql (PostgreSQL, varsayılan) ya da csv (data/).
+Seçim api/bagimliliklar.py'de yapılır (ADR-008, ADR-015). Etki hesabı alan/graf.py'deki
+Ctx.impact ile yapılır; doğrulayıcı da aynısını kullandığı için arayüzdeki sonuç doğrulama
+raporuyla aynıdır.
+
+Neden uygulama_olustur() fonksiyonu? Testler her depo için (CSV, test veritabanı) ayrı bir
+uygulama kurar ve bağımlılıkları birbirini etkilemeden değiştirir.
 
 Çalıştırma (depo kök klasöründe):
     uvicorn backend.app.main:app --reload
 Belgeler: http://127.0.0.1:8000/docs
 """
-from collections import Counter
-from pathlib import Path
-
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
-from backend.app.alan.graf import Ctx
-from backend.app.depo.csv_deposu import CsvDeposu
+from backend.app.alan.depo_arayuzu import KampusBulunamadi
+from backend.app.altyapi.yapilandirma import ayarlari_getir
+from backend.app.api.kampus_okuma import eski_router, kampus_router
 
-ROOT = Path(__file__).resolve().parents[2]
-
-app = FastAPI(
-    title="Kampüs Ağı Dijital İkizi API",
-    version="0.1.0",
-    description="Fırat Üniversitesi kampüs ağının sentetik dijital ikizi. Bütün veriler sentetiktir.",
-)
-# Geliştirme sırasında web arayüzü (Vite, 5173 portu) bu API'ye erişebilsin
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                   allow_methods=["*"], allow_headers=["*"])
-
-DEPO = CsvDeposu(ROOT / "data")
-BLD, DEVICES, LINKS = DEPO.binalar(), DEPO.cihazlar(), DEPO.baglantilar()
-CTX = Ctx(BLD, DEVICES, LINKS)
-LINK_IDS = {l["link_id"] for l in LINKS}
-BACKBONE = ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT", "SERVER_UPLINK")
+VERITABANI_YOK = ("Veritabanına ulaşılamadı. Docker Desktop'ı açıp 'docker compose up -d' çalıştırın "
+                  "ya da Docker'sız çalışmak için .env dosyasında DEPO_TURU=csv yapıp API'yi yeniden başlatın.")
 
 
-def _int(x):
-    try:
-        return int(x)
-    except (TypeError, ValueError):
-        return x
+def uygulama_olustur() -> FastAPI:
+    app = FastAPI(
+        title="Kampüs Ağı Dijital İkizi API",
+        version="0.2.0",
+        description="Kampüs ağlarının sentetik dijital ikizi (örnek: Fırat Üniversitesi). Bütün veriler sentetiktir.",
+    )
+    # Geliştirme sırasında web arayüzü (Vite, 5173 portu) bu API'ye erişebilsin
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                       allow_methods=["*"], allow_headers=["*"])
+
+    @app.exception_handler(KampusBulunamadi)
+    def kampus_yok(_: Request, h: KampusBulunamadi):
+        return JSONResponse(status_code=404, content={"detail": str(h)})
+
+    @app.exception_handler(OperationalError)
+    def veritabani_yok(_: Request, __: OperationalError):
+        # Sessizce CSV'ye düşülmez (ADR-015): kullanıcı hangi veriyi gördüğünü hep bilmeli.
+        return JSONResponse(status_code=503, content={"detail": VERITABANI_YOK})
+
+    @app.get("/api/saglik", tags=["Genel"], summary="API çalışıyor mu? Hangi depo kullanılıyor?")
+    def saglik():
+        ayar = ayarlari_getir()
+        cevap = {"durum": "ok", "sentetik_veri": True, "depo": ayar.depo_turu}
+        if ayar.depo_turu == "sql":
+            from backend.app.altyapi.veritabani import erisilebilir_mi
+            cevap["veritabani"] = "erişilebilir" if erisilebilir_mi() else "erişilemiyor"
+        return cevap
+
+    app.include_router(kampus_router)
+    app.include_router(eski_router)
+    return app
 
 
-@app.get("/api/saglik", tags=["Genel"], summary="API çalışıyor mu?")
-def saglik():
-    return {"durum": "ok", "sentetik_veri": True}
-
-
-@app.get("/api/ozet", tags=["Genel"], summary="Envanter özeti")
-def ozet():
-    return {
-        "bina": len(BLD),
-        "cihaz": len(DEVICES),
-        "baglanti": len(LINKS),
-        "cihaz_turleri": dict(Counter(d["device_type"] for d in DEVICES)),
-        "baglanti_turleri": dict(Counter(l["link_type"] for l in LINKS)),
-    }
-
-
-@app.get("/api/binalar", tags=["Topoloji"], summary="Binalar ve konumları")
-def binalar():
-    return [
-        {
-            "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
-            "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
-            "bolge": b["bolge"], "yerleske": b["yerleske"],
-            "yedek_hat": b["yedek"] not in ("Yok", "—"),
-            "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
-        }
-        for b in BLD
-    ]
-
-
-@app.get("/api/cihazlar", tags=["Topoloji"], summary="Cihazlar (bina ve türe göre süzülebilir)")
-def cihazlar(bina: str | None = Query(None, description="Bina kodu, örn. MUH"),
-             tur: str | None = Query(None, description="CORE, DISTRIBUTION, ACCESS, SERVER_SWITCH, AP")):
-    out = DEVICES
-    if bina:
-        out = [d for d in out if d["building_id"] == bina]
-    if tur:
-        out = [d for d in out if d["device_type"] == tur]
-    return out
-
-
-@app.get("/api/baglantilar", tags=["Topoloji"], summary="Bağlantılar (varsayılan: yalnızca omurga)")
-def baglantilar(hepsi: bool = Query(False, description="true: bina içi bağlantılar dahil 763 bağlantının tamamı")):
-    return LINKS if hepsi else [l for l in LINKS if l["link_type"] in BACKBONE]
-
-
-@app.get("/api/bina-sekilleri", tags=["Topoloji"], summary="Bina taban şekilleri (GeoJSON; 3B görünüm için)")
-def bina_sekilleri():
-    sekiller = DEPO.bina_sekilleri()
-    if sekiller is None:
-        raise HTTPException(404, detail="data/bina_sekilleri.geojson henüz üretilmedi (scripts/bina_sekilleri_birlestir.py çalıştırılmalı)")
-    return sekiller
-
-
-class Senaryo(BaseModel):
-    arizali_cihazlar: list[str] = Field(default_factory=list, examples=[["TEK-DS01"]])
-    kopan_baglantilar: list[str] = Field(default_factory=list, examples=[["L0047"]])
-
-
-@app.post("/api/senaryo", tags=["Analiz"], summary="Arıza senaryosunun etkisini hesapla")
-def senaryo(s: Senaryo):
-    bad_d = [x for x in s.arizali_cihazlar if x not in CTX.dev]
-    bad_l = [x for x in s.kopan_baglantilar if x not in LINK_IDS]
-    if bad_d or bad_l:
-        raise HTTPException(400, detail={"bilinmeyen_cihaz": bad_d, "bilinmeyen_baglanti": bad_l})
-    imp = CTX.impact(drop_nodes=set(s.arizali_cihazlar), drop_links=set(s.kopan_baglantilar))
-    durum = {}
-    for b, v in imp["bina"].items():
-        if v["ap_n"] and v["ap_ok"] == 0:
-            durum[b] = "cevrimdisi"
-        elif v["ap_ok"] < v["ap_n"] or v["cihaz_kayip"]:
-            durum[b] = "kismi"
-        else:
-            durum[b] = "ayakta"
-    return {
-        "cevrimdisi_binalar": imp["cevrimdisi"],
-        "kismi_binalar": sorted(b for b, d in durum.items() if d == "kismi"),
-        "kaybedilen_ap": imp["ap_kayip"],
-        "kaybedilen_uc_cihaz": imp["cihaz_kayip"],
-        "bina_durumu": durum,
-    }
+app = uygulama_olustur()

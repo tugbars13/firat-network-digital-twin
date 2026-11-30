@@ -7,7 +7,16 @@ Asıl veri (data/) hiçbir zaman değiştirilmez.
 
 Çalıştırma: python3 scripts/mutasyon_testi.py
 Çıktı    : docs/mutasyon_testi.md
+
+Başka bir veri klasörüyle (3 Aralık, kayıpsızlık Kanıt 3):
+    python3 scripts/mutasyon_testi.py --veri /tmp/firat_disa/data
+Klasör data/ biçiminde olmalıdır (topoloji.csv, devices.csv, links.csv, senaryo_b/).
+Mutasyonlar bu klasörün kopyasına uygulanır. Neden? Veritabanından dışa aktarılan veri de
+asıl veri gibi her hatayı yakalatıyorsa, dışa aktarmada doğrulayıcıyı "kör" eden bir kayıp
+(ör. boşalan SRLG ya da uzunluk sütunu) yoktur. --veri verilince docs/mutasyon_testi.md'ye
+YAZILMAZ (asıl rapor asıl veriyi anlatır); sonuç yalnız ekrana ve çıkış koduna yansır.
 """
+import argparse
 import csv
 import json
 import os
@@ -18,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+VERI = ROOT / "data"          # --veri ile değişir; mutasyonların uygulandığı verinin kaynağı
 VALIDATOR = ROOT / "scripts" / "topoloji_dogrula.py"
 # M12'nin bozduğu satır (aktif-aktif bölüşümde öğrenci payı). 29 Kasım'dan beri backend/app/alan/kapasite.py içinde;
 # doğrulayıcının T21'i aynı bölüşümü bağımsız olarak yeniden hesapladığı için bozulma yakalanır.
@@ -80,7 +90,7 @@ MUTATIONS = [
 
 
 def next_ring_id():
-    for r in csv.DictReader(open(ROOT / "data" / "links.csv", encoding="utf-8")):
+    for r in csv.DictReader(open(VERI / "links.csv", encoding="utf-8")):
         if r["link_type"] == "ACCESS_RING":
             return r["link_id"]
 
@@ -93,7 +103,7 @@ def kopya_hazirla(tmp):
     alınır ya da (daha kötüsü) gerçek kod kullanılır ve kod mutasyonu (M12) etkisiz kalır.
     """
     ign = shutil.ignore_patterns("__pycache__")
-    shutil.copytree(ROOT / "data", tmp / "data")
+    shutil.copytree(VERI, tmp / "data")
     shutil.copytree(ROOT / "scripts", tmp / "scripts", ignore=ign)
     (tmp / "backend").mkdir()
     shutil.copy(ROOT / "backend" / "__init__.py", tmp / "backend" / "__init__.py")
@@ -115,6 +125,14 @@ def run(tmp):
 
 
 def main():
+    global VERI
+    ap = argparse.ArgumentParser(description="Hata enjeksiyonu (mutasyon) testi")
+    ap.add_argument("--veri", type=Path, help="data/ yerine kullanılacak veri klasörü (rapor dosyası yazılmaz)")
+    a = ap.parse_args()
+    if a.veri is not None:
+        VERI = a.veri.resolve()
+        if not (VERI / "links.csv").exists():
+            sys.exit(f"{VERI}: links.csv yok; data/ biçiminde bir klasör verin")
     rows = []
     for name, expected, changes in MUTATIONS:
         with tempfile.TemporaryDirectory() as t:
@@ -152,8 +170,12 @@ def main():
                  f"| {'✅ evet' if r['yakalandi'] else '❌ HAYIR'}{(' – ' + r['hata'][0]) if r['hata'] else ''} |")
     o.append("\nBir mutasyon birden fazla testi düşürebilir; bu beklenen bir durumdur (ör. bir halka bağlantısı silinince "
              "bağlantı sayısı da değişir). Önemli olan hedef testin hatayı yakalamasıdır.")
-    (ROOT / "docs" / "mutasyon_testi.md").write_text("\n".join(o) + "\n", encoding="utf-8")
-    print(f"Kontrol: çıkış {control['cikis_kodu']}; mutasyon: {ok}/{len(rows)} yakalandı; rapor: docs/mutasyon_testi.md")
+    if a.veri is None:
+        (ROOT / "docs" / "mutasyon_testi.md").write_text("\n".join(o) + "\n", encoding="utf-8")
+        rapor = "docs/mutasyon_testi.md"
+    else:
+        rapor = f"yazılmadı (--veri {VERI})"
+    print(f"Kontrol: çıkış {control['cikis_kodu']}; mutasyon: {ok}/{len(rows)} yakalandı; rapor: {rapor}")
     for r in rows:
         print(("  ok   " if r["yakalandi"] else "  KAÇTI ") + r["mutasyon"], r["cikis_kodu"], r["basarisiz"], r["hata"])
     sys.exit(0 if ok == len(rows) and control["cikis_kodu"] == 0 else 1)

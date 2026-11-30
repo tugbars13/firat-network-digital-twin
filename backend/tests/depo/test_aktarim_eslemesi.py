@@ -1,13 +1,13 @@
-"""servisler/aktarim_eslemesi.py: CSV ⇄ kayıt eşlemesi, kablo/katalog kuralı (veritabanı gerekmez)."""
+"""depo/aktarim_eslemesi.py: CSV ⇄ kayıt eşlemesi, kablo/katalog kuralı (veritabanı gerekmez)."""
 from decimal import Decimal
 from ipaddress import IPv4Address
 
 import pytest
 
-from backend.app.servisler.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI, CIHAZ_KATALOGU,
-                                                    FIYAT_KAYNAGI, KABLO_TURLERI, AktarimHatasi,
-                                                    kablo_turu_adi, katalog_modeli, kayittan_satira,
-                                                    satirdan_kayda)
+from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI, CIHAZ_KATALOGU,
+                                               FIYAT_KAYNAGI, KABLO_TURLERI, AktarimHatasi,
+                                               kablo_turu_adi, katalog_modeli, kayittan_satira,
+                                               satirdan_kayda)
 
 
 def test_bilinen_sutun_alana_bilinmeyen_eke_gider():
