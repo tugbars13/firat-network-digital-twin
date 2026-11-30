@@ -1,0 +1,26 @@
+# Kampüs Ağı Dijital İkizi — geliştirme veritabanı (ADR-004, ADR-005)
+#
+# Neden yalnız PostgreSQL? Backend ve frontend yerelde çalışır (--reload, Vite);
+# konteynerde yalnız sürümü sabit olması gereken veritabanı durur.
+#
+# Kullanım:  cp .env.example .env   (şifreyi değiştir)
+#            docker compose up -d   →   docker compose ps  (STATUS: healthy)
+services:
+  db:
+    image: postgres:18.4-alpine          # 30 Kasım 2026'da 18 serisinin en yeni sürümü; bilerek sabitlendi
+    container_name: dijital-ikiz-db
+    restart: unless-stopped
+    env_file: .env                       # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+    ports:
+      # Yalnız bu bilgisayardan erişilir. 5432 doluysa .env'de POSTGRES_PORT=5433 gibi başka port seçilir.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql       # PostgreSQL 18 imajı bu yolu bekler (17 ve öncesi: .../data)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:                                # kalıcı: konteyner silinse de veri kalır (silmek: docker compose down -v)

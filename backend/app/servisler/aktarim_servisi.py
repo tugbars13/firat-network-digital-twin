@@ -1,0 +1,290 @@
+"""Aktarım servisi: bir kampüsün CSV/GeoJSON verisini veritabanına içe aktarır.
+
+İş akışı (servis katmanının işi budur: oku → dönüştür → doğrula → yaz):
+  1. Oku      : CsvDeposu (topoloji.csv, devices.csv, links.csv, bina_sekilleri.geojson)
+  2. Dönüştür : aktarim_eslemesi.satirdan_kayda (her sütun tablo alanına ya da "ek"e)
+  3. Doğrula  : veri merkezi tek ve kurala uygun mu, cihazın binası / bağlantının uçları var mı,
+                katalog ve kablo türü eşleşiyor mu
+  4. Yaz      : kampüs → binalar → cihazlar → bağlantılar → (varsa) salt okunur taslak
+
+TEK İŞLEM (transaction): hepsi tek commit ile yazılır. Herhangi bir adımda hata olursa
+rollback yapılır ve veritabanında HİÇBİR şey değişmez (yarım kampüs kalmaz). Bu,
+veritabanının "atomiklik" garantisidir (ACID'in A'sı).
+
+TEKRAR ÇALIŞTIRMA (idempotent): kampüs zaten varsa reddedilir (KampusZatenVar) ve hiçbir şey
+yazılmaz. yeniden=True ise eski kampüs CASCADE ile silinir ve AYNI işlemde baştan yazılır;
+yeni veri hatalıysa silme de geri alınır, eski veri olduğu gibi kalır. Tohum (katalog ve
+kablo türleri) yalnız eksikse eklenir.
+
+Neden kodda "BIDB" ya da "firat" yok? Servis her kampüs için çalışır (ADR-001). Fırat'a özel
+beklentiler (20/733/763, Senaryo B'nin tam 7 değişikliği) testlerde durur: tests/firat/.
+
+Komut satırı (depo kökünden; önce: docker compose up -d && alembic upgrade head):
+  python -m backend.app.servisler.aktarim_servisi ice --kampus firat \\
+      --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data \\
+      --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)" [--yeniden]
+"""
+import argparse
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import DataError, IntegrityError
+from sqlmodel import Session
+
+from backend.app.alan.fark import satir_farki
+from backend.app.alan.graf import veri_merkezi_bul
+from backend.app.alan.kampus_ayarlari import KampusAyarlari
+from backend.app.depo.csv_deposu import CsvDeposu
+from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
+                                            Taslak, TaslakDegisiklik)
+from backend.app.servisler.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
+                                                    CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
+                                                    AktarimHatasi, kablo_turu_adi, katalog_modeli,
+                                                    satirdan_kayda)
+
+VERI_MERKEZI_TURU = "Veri merkezi"   # topoloji.csv "tur" sütunundaki değer (30 Kasım kararı)
+
+
+class KampusZatenVar(AktarimHatasi):
+    """Aynı kodla kampüs zaten var ve yeniden=False."""
+
+
+@dataclass
+class AktarimOzeti:
+    """Ne yazıldığının özeti (komut satırında ve testlerde kullanılır)."""
+    kampus: str
+    bina: int = 0
+    cihaz: int = 0
+    baglanti: int = 0
+    bina_sekli: int = 0
+    katalog_eklenen: int = 0
+    kablo_turu_eklenen: int = 0
+    taslak_degisiklik: int = 0
+    cihaz_turleri: dict[str, int] = field(default_factory=dict)
+
+
+# --- tohum -----------------------------------------------------------------------------------
+
+def tohum_ekle(oturum: Session) -> tuple[int, int]:
+    """Sentetik katalog ve kablo türlerinden EKSİK olanları ekler (genel: kampus_id boş).
+    Ad zaten varsa dokunmaz; böylece tekrar çalıştırmak kopya üretmez (0002 göçündeki
+    UNIQUE NULLS NOT DISTINCT bunu veritabanında da garanti eder). Commit etmez."""
+    var_model = set(oturum.scalars(select(CihazKatalogu.model).where(CihazKatalogu.kampus_id.is_(None))))
+    var_kablo = set(oturum.scalars(select(KabloTuru.ad).where(KabloTuru.kampus_id.is_(None))))
+    yeni_m = [CihazKatalogu(**m, fiyat_kaynagi=FIYAT_KAYNAGI) for m in CIHAZ_KATALOGU if m["model"] not in var_model]
+    yeni_k = [KabloTuru(**k, fiyat_kaynagi=FIYAT_KAYNAGI) for k in KABLO_TURLERI if k["ad"] not in var_kablo]
+    oturum.add_all(yeni_m + yeni_k)
+    oturum.flush()
+    return len(yeni_m), len(yeni_k)
+
+
+# --- yardımcılar -------------------------------------------------------------------------------
+
+def _veri_merkezi_dogrula(bina_kayitlari: list[dict[str, Any]], cihaz_satirlari: list[dict[str, str]]) -> str:
+    """Veri merkezi işareti 'tur' sütunundan türetilir: tam bir bina 'Veri merkezi' olmalı ve
+    alan/graf.py: veri_merkezi_bul (en çok çekirdek + sunucu switch'i) ile aynı binayı göstermeli.
+    Neden iki kontrol? İşaret ile analizin kullandığı kural ayrışırsa arayüz bir binayı,
+    etki analizi başka bir binayı veri merkezi sanar; bunu daha aktarımda yakalamak isteriz."""
+    adaylar = [b["kod"] for b in bina_kayitlari if b["tur"] == VERI_MERKEZI_TURU]
+    if len(adaylar) != 1:
+        raise AktarimHatasi(f"topoloji.csv: tur='{VERI_MERKEZI_TURU}' olan tam bir bina olmalı, "
+                            f"{len(adaylar)} bulundu: {adaylar}")
+    kural = veri_merkezi_bul(cihaz_satirlari)
+    if kural is not None and kural != adaylar[0]:
+        raise AktarimHatasi(f"Veri merkezi tutarsız: topoloji.csv '{adaylar[0]}' diyor, "
+                            f"cihazlara göre (veri_merkezi_bul) '{kural}'")
+    return adaylar[0]
+
+
+def _sekiller(geojson: dict[str, Any] | None, bina_kodlari: set[str]) -> dict[str, dict[str, Any]]:
+    """GeoJSON'daki her şekli bina koduna göre eşler. Bilinmeyen binaya ait şekil hata:
+    sessizce atlansaydı veri kaybolurdu (kayıpsızlık)."""
+    if not geojson:
+        return {}
+    harita: dict[str, dict[str, Any]] = {}
+    for f in geojson.get("features", []):
+        kod = (f.get("properties") or {}).get("kod")
+        if kod not in bina_kodlari:
+            raise AktarimHatasi(f"bina_sekilleri.geojson: '{kod}' kodlu bina topoloji.csv'de yok")
+        harita[kod] = f
+    return harita
+
+
+def _kampusu_sil(oturum: Session, kod: str) -> None:
+    """Kampüsü ve (CASCADE ile) bütün binalarını, cihazlarını, bağlantılarını, taslaklarını siler."""
+    oturum.execute(delete(Kampus).where(Kampus.kod == kod))
+    oturum.flush()
+
+
+# --- ana iş akışı ------------------------------------------------------------------------------
+
+def ice_aktar(oturum: Session, klasor: Path, kampus_kod: str, kampus_ad: str | None = None,
+              taslak_klasoru: Path | None = None, taslak_ad: str | None = None,
+              yeniden: bool = False) -> AktarimOzeti:
+    """klasor'deki CSV/GeoJSON'u 'kampus_kod' kampüsü olarak yazar; tek işlem, sonda commit.
+
+    taslak_klasoru verilirse (ör. data/senaryo_b) oradaki devices/links ile ana veri
+    arasındaki fark, bu kampüse bağlı salt okunur bir taslak olarak yazılır.
+
+    Örnek: ice_aktar(oturum, Path("data"), "firat", taslak_klasoru=Path("data/senaryo_b"))
+    Hata: AktarimHatasi (veri), KampusZatenVar (tekrar). İkisinde de hiçbir şey yazılmaz.
+    """
+    try:
+        ozet = _yaz(oturum, Path(klasor), kampus_kod, kampus_ad or kampus_kod,
+                    Path(taslak_klasoru) if taslak_klasoru else None, taslak_ad, yeniden)
+        oturum.commit()
+        return ozet
+    except (IntegrityError, DataError) as h:
+        # Veritabanı kuralı reddetti (ör. aynı IP iki kez, geçersiz IP). İlk satır yeterince açık.
+        oturum.rollback()
+        raise AktarimHatasi(f"Veritabanı kuralı reddetti: {str(h.orig).splitlines()[0]}") from None
+    except BaseException:
+        oturum.rollback()
+        raise
+
+
+def _yaz(oturum: Session, klasor: Path, kod: str, ad: str, taslak_klasoru: Path | None,
+         taslak_ad: str | None, yeniden: bool) -> AktarimOzeti:
+    # 1) Oku ----------------------------------------------------------------------------
+    depo = CsvDeposu(klasor)
+    bina_satirlari, cihaz_satirlari, baglanti_satirlari = depo.binalar(), depo.cihazlar(), depo.baglantilar()
+
+    # 2) Dönüştür (henüz veritabanına dokunmadan; hata varsa burada durur) -----------------
+    binalar = [satirdan_kayda(s, BINA_ESLEMI, "topoloji.csv", i) for i, s in enumerate(bina_satirlari, 2)]
+    cihazlar = [satirdan_kayda(s, CIHAZ_ESLEMI, "devices.csv", i) for i, s in enumerate(cihaz_satirlari, 2)]
+    baglantilar = [satirdan_kayda(s, BAGLANTI_ESLEMI, "links.csv", i) for i, s in enumerate(baglanti_satirlari, 2)]
+
+    # 3) Doğrula ---------------------------------------------------------------------------
+    vm = _veri_merkezi_dogrula(binalar, cihaz_satirlari)
+    sekiller = _sekiller(depo.bina_sekilleri(), {b["kod"] for b in binalar})
+    bina_kodlari = {b["kod"] for b in binalar}
+    for i, c in enumerate(cihazlar, 2):
+        if c["bina_kod"] not in bina_kodlari:
+            raise AktarimHatasi(f"devices.csv satır {i} ({c['kod']}): '{c['bina_kod']}' binası yok")
+    cihaz_binasi = {c["kod"]: c["bina_kod"] for c in cihazlar}
+    for i, l in enumerate(baglantilar, 2):
+        for uc in ("kaynak_kod", "hedef_kod"):
+            if l[uc] not in cihaz_binasi:
+                raise AktarimHatasi(f"links.csv satır {i} ({l['kod']}): '{l[uc]}' cihazı yok")
+
+    # 4) Yaz ------------------------------------------------------------------------------
+    eski = oturum.scalar(select(Kampus.id).where(Kampus.kod == kod))
+    if eski is not None:
+        if not yeniden:
+            raise KampusZatenVar(f"'{kod}' kampüsü zaten var; değiştirmek için --yeniden kullanın")
+        _kampusu_sil(oturum, kod)
+
+    katalog_eklenen, kablo_eklenen = tohum_ekle(oturum)
+    katalog_id = dict(oturum.execute(select(CihazKatalogu.model, CihazKatalogu.id)
+                                     .where(CihazKatalogu.kampus_id.is_(None))).all())
+    kablo_id = dict(oturum.execute(select(KabloTuru.ad, KabloTuru.id).where(KabloTuru.kampus_id.is_(None))).all())
+
+    kampus = Kampus(kod=kod, ad=ad, sentetik=True, ayarlar=KampusAyarlari().model_dump(),
+                    ek={"csv_basliklari": {"topoloji": list(bina_satirlari[0]) if bina_satirlari else [],
+                                           "devices": list(cihaz_satirlari[0]) if cihaz_satirlari else [],
+                                           "links": list(baglanti_satirlari[0]) if baglanti_satirlari else []}})
+    oturum.add(kampus)
+    oturum.flush()
+
+    # Satırlar CSV sırasıyla eklenir; id sırası = veri sırası (veri_merkezi_bul eşitlikte buna bakar).
+    bina_nesneleri = [Bina(kampus_id=kampus.id, veri_merkezi_mi=(b["kod"] == vm),
+                           sekil=sekiller.get(b["kod"]),
+                           sekil_kaynagi=(sekiller[b["kod"]]["properties"].get("kaynak") if b["kod"] in sekiller else None),
+                           **b) for b in binalar]
+    oturum.add_all(bina_nesneleri)
+    oturum.flush()
+    bina_id = {b.kod: b.id for b in bina_nesneleri}
+
+    cihaz_nesneleri = []
+    for c in cihazlar:
+        alanlar = {k: v for k, v in c.items() if k != "bina_kod"}
+        cihaz_nesneleri.append(Cihaz(kampus_id=kampus.id, bina_id=bina_id[c["bina_kod"]],
+                                     katalog_id=katalog_id[katalog_modeli(c["tur"])], **alanlar))
+    oturum.add_all(cihaz_nesneleri)
+    oturum.flush()
+    cihaz_id = {c.kod: c.id for c in cihaz_nesneleri}
+
+    baglanti_nesneleri = []
+    for l in baglantilar:
+        alanlar = {k: v for k, v in l.items() if k not in ("kaynak_kod", "hedef_kod")}
+        ayni_bina = cihaz_binasi[l["kaynak_kod"]] == cihaz_binasi[l["hedef_kod"]]
+        baglanti_nesneleri.append(Baglanti(
+            kampus_id=kampus.id, kaynak_cihaz_id=cihaz_id[l["kaynak_kod"]], hedef_cihaz_id=cihaz_id[l["hedef_kod"]],
+            kablo_turu_id=kablo_id[kablo_turu_adi(l["tur"], l["hiz_gbps"], ayni_bina)], **alanlar))
+    oturum.add_all(baglanti_nesneleri)
+    oturum.flush()
+
+    ozet = AktarimOzeti(kampus=kod, bina=len(bina_nesneleri), cihaz=len(cihaz_nesneleri),
+                        baglanti=len(baglanti_nesneleri), bina_sekli=len(sekiller),
+                        katalog_eklenen=katalog_eklenen, kablo_turu_eklenen=kablo_eklenen)
+    for c in cihazlar:
+        ozet.cihaz_turleri[c["tur"]] = ozet.cihaz_turleri.get(c["tur"], 0) + 1
+
+    if taslak_klasoru is not None:
+        ozet.taslak_degisiklik = _taslak_yaz(oturum, kampus, depo, taslak_klasoru, klasor, taslak_ad)
+    return ozet
+
+
+def _taslak_yaz(oturum: Session, kampus: Kampus, ana: CsvDeposu, taslak_klasoru: Path, klasor: Path,
+                taslak_ad: str | None) -> int:
+    """Taslak klasörü ile ana veri arasındaki farkı salt okunur bir taslak olarak yazar.
+
+    Taslak klasöründe topoloji.csv yoksa binalar ana klasörden alınır (Senaryo B böyledir).
+    Değişiklik verisi CSV sütun adlarıyla tutulur (alan katmanının dili); AgModeli.uygula
+    (4 Aralık) bu listeyi ana modelin üstüne sırayla uygulayacak (ADR-009, Command).
+    """
+    bina_kaynagi = taslak_klasoru if (taslak_klasoru / "topoloji.csv").exists() else klasor
+    diger = CsvDeposu(taslak_klasoru, bina_klasoru=bina_kaynagi)
+    degisiklikler = (
+        [("bina", d) for d in satir_farki(ana.binalar(), diger.binalar(), "kod")]
+        + [("cihaz", d) for d in satir_farki(ana.cihazlar(), diger.cihazlar(), "device_id")]
+        + [("baglanti", d) for d in satir_farki(ana.baglantilar(), diger.baglantilar(), "link_id")]
+    )
+    if not degisiklikler:
+        raise AktarimHatasi(f"{taslak_klasoru}: ana veriyle arasında fark yok; boş taslak yazılmaz")
+    taslak = Taslak(kampus_id=kampus.id, ad=taslak_ad or f"{taslak_klasoru.name} (karşılaştırma)",
+                    aciklama=f"{taslak_klasoru} klasöründen içe aktarıldı; salt okunur karşılaştırma taslağı.",
+                    salt_okunur=True, temel_surum=kampus.surum)
+    oturum.add(taslak)
+    oturum.flush()
+    oturum.add_all([TaslakDegisiklik(taslak_id=taslak.id, sira=i, islem=d.islem, varlik=varlik, kod=d.kod, veri=d.veri)
+                    for i, (varlik, d) in enumerate(degisiklikler, 1)])
+    oturum.flush()
+    return len(degisiklikler)
+
+
+# --- komut satırı --------------------------------------------------------------------------------
+
+def _komut_satiri(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m backend.app.servisler.aktarim_servisi",
+                                description="Kampüs CSV/GeoJSON verisini veritabanına içe aktarır (sentetik veri).")
+    alt = p.add_subparsers(dest="komut", required=True)
+    ice = alt.add_parser("ice", help="içe aktar")
+    ice.add_argument("--kampus", required=True, help="kampüs kodu (URL'de kullanılır), ör. firat")
+    ice.add_argument("--ad", help="kampüs adı (verilmezse kod)")
+    ice.add_argument("--klasor", required=True, type=Path, help="topoloji.csv, devices.csv, links.csv klasörü")
+    ice.add_argument("--taslak-klasoru", type=Path, help="farkı salt okunur taslak olarak yazılacak klasör")
+    ice.add_argument("--taslak-ad", help="taslağın adı")
+    ice.add_argument("--yeniden", action="store_true", help="kampüs varsa silip baştan yaz (tek işlemde)")
+    a = p.parse_args(argv)
+
+    from backend.app.altyapi.veritabani import motor   # yalnız komut satırında gerekir
+    with Session(motor()) as oturum:
+        try:
+            o = ice_aktar(oturum, a.klasor, a.kampus, a.ad, a.taslak_klasoru, a.taslak_ad, a.yeniden)
+        except AktarimHatasi as h:
+            print(f"HATA: {h}\nVeritabanında hiçbir şey değişmedi.", file=sys.stderr)
+            return 1
+        toplam = oturum.scalar(select(func.count()).select_from(Kampus))
+    print(f"'{o.kampus}' içe aktarıldı: {o.bina} bina, {o.cihaz} cihaz, {o.baglanti} bağlantı, "
+          f"{o.bina_sekli} bina şekli; cihaz türleri {o.cihaz_turleri}")
+    print(f"Tohum: {o.katalog_eklenen} katalog modeli, {o.kablo_turu_eklenen} kablo türü eklendi "
+          f"(var olanlar atlandı). Taslak değişikliği: {o.taslak_degisiklik}. Veritabanındaki kampüs sayısı: {toplam}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_komut_satiri())

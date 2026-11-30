@@ -237,6 +237,19 @@ python3 docs/araclar/use_case_ciz.py    # docs/diagrams/use-case.png/svg
 ```
 `.puml` diyagramları (bağlam, mimari, iş akışı) PlantUML ile ayrıca üretilir. PlantUML bu bilgisayarda kurulu değil.
 
+### Veritabanı (PostgreSQL, Docker) — 30 Kasım'dan beri
+Docker Desktop açık olmalı. Docker komutu bulunamazsa: `export PATH="$HOME/.docker/bin:$PATH"`.
+```bash
+cp .env.example .env                    # bir kerelik; içindeki şifreyi değiştir (.env depoya girmez)
+docker compose up -d                    # PostgreSQL 18.4; "docker compose ps" → healthy
+alembic upgrade head                    # tabloları kurar (geri almak: alembic downgrade base)
+python -m backend.app.servisler.aktarim_servisi ice --kampus firat --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)"
+                                        # Fırat'ı içe aktarır; ikinci kez çalışınca reddeder, değiştirmek için sona --yeniden
+docker compose down                     # durdurur; veri kalır (silmek: docker compose down -v)
+```
+5432 portu doluysa `.env`'de `POSTGRES_PORT=5433` gibi başka bir port yaz; hem konteyner hem backend onu kullanır.
+İçe aktarma tek işlemdir: bir satır bile hatalıysa hiçbir şey yazılmaz. API hâlâ CSV'den okur (veritabanından okuma 3 Aralık).
+
 ### Uygulama (iki ayrı terminal)
 ```bash
 uvicorn backend.app.main:app --reload   # http://127.0.0.1:8000/docs (Swagger)
@@ -245,11 +258,11 @@ cd frontend && npm run dev              # http://localhost:5173
 
 ### Testler
 ```bash
-python3 -m pytest backend/tests -q      # 36 passed (7 API + 29 birim)
+python3 -m pytest backend/tests -q      # Docker açık: 106 passed; kapalı: 74 passed + 32 skipped (veritabanı testleri atlanır)
 ```
 
 ### Ortam değişkenleri
-- **`.env` dosyası yok**; gizli anahtar ya da şifre kullanılmıyor.
+- **`.env`** (depoya girmez; örnek: `.env.example`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT`, `TEST_POSTGRES_DB`, isteğe bağlı `DATABASE_URL`. Okuyan: `backend/app/altyapi/yapilandirma.py`.
 - Tek ortam değişkeni **`DT_ROOT`** (`scripts/topoloji_dogrula.py`). Doğrulayıcıyı verinin başka bir kopyası üzerinde çalıştırmak için kullanılır; mutasyon testi bunu kullanır.
 
 ### Bilinen sorunlar

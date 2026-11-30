@@ -105,12 +105,19 @@ node scripts/bina_cakisma_testi.mjs           # 3B'de binalar arası en az 8 m
 python3 docs/araclar/gantt_ciz.py
 python3 docs/araclar/use_case_ciz.py
 
+# Veritabanı (Docker Desktop açık olmalı; docker bulunamazsa: export PATH="$HOME/.docker/bin:$PATH")
+cp .env.example .env                     # bir kerelik; şifreyi değiştir. .env depoya girmez
+docker compose up -d                     # PostgreSQL 18.4; 5432 doluysa .env'de POSTGRES_PORT
+alembic upgrade head                     # tabloları kurar; geri almak: alembic downgrade base
+python -m backend.app.servisler.aktarim_servisi ice --kampus firat --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)"
+                                         # Fırat'ı içe aktarır (tek işlem); varsa reddeder, değiştirmek için sona --yeniden
+
 # Uygulama (iki ayrı terminal)
 uvicorn backend.app.main:app --reload    # http://127.0.0.1:8000/docs
 cd frontend && npm run dev               # http://localhost:5173
 
 # Testler
-python3 -m pytest backend/tests -q
+python3 -m pytest backend/tests -q      # veritabanı testleri Docker kapalıyken atlanır (skip)
 ```
 
 ## Ağ modeli özeti (Fırat örnek kampüsü)
@@ -129,9 +136,10 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 ## Mevcut durum (29 Kasım 2026)
 
 - **Arayüz:** 3B sahne (varsayılan; bina şekilleri, çatı/pencere, gece/gündüz, bölgelere kamera uçuşu, çakışmasız büyütme) ve 2B Leaflet haritası. Binaya tıklayınca bilgi ve cihaz listesi; cihazı arızalı yapma, hattı koparma, 3 hazır senaryo, özet kartları. Mantıksal topoloji ekranı henüz yok.
-- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur; veritabanı yok, ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu, kapasite, senaryolar) ve `depo/csv_deposu.py` var; veri merkezi, çekirdek/sunucu/dağıtım switch'leri ve SRLG grupları veriden bulunur (`Ctx`); `api/` ve `servisler/` H2'de açılacak.
+- **API** (`backend/app/main.py`): `/api/saglik`, `/api/ozet`, `/api/binalar`, `/api/cihazlar`, `/api/baglantilar`, `/api/bina-sekilleri`, `POST /api/senaryo`. Veri hâlâ CSV/GeoJSON dosyalarından okunur (veritabanı kuruldu ama API henüz ona bağlı değil); ekleme/düzenleme yok. `alan/` (geo, graf, kampus_ayarlari, depo_arayuzu, kapasite, senaryolar) ve `depo/csv_deposu.py` var; veri merkezi, çekirdek/sunucu/dağıtım switch'leri ve SRLG grupları veriden bulunur (`Ctx`); `api/` ve `servisler/` H2'de açılacak.
 - Etki hesabı `backend/app/alan/graf.py` içindeki `Ctx.impact` ile yapılır; doğrulayıcı da aynı sınıfı kullanır; böylece arayüz sonucu doğrulama raporuyla aynıdır.
-- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 60 (`tests/alan` 42 genel + `tests/depo` 5 + `tests/firat` 10 Fırat'a özel + `test_api.py` 3 genel), bina çakışma testi geçiyor.
+- **Testler:** doğrulama 22/22 (T22 adresleme testi kaldırıldı, numara boş), mutasyon 13/13, pytest 106 (`tests/alan` 46 genel + `tests/depo` 5 + `tests/servisler` 17 + `tests/firat` 19 Fırat'a özel + `test_api.py` 3 genel + `tests/altyapi` 16 veritabanı; Docker kapalıyken 32 veritabanı testi atlanır), bina çakışma testi geçiyor.
+- **Veritabanı (30 Kasım):** `docker-compose.yml` (postgres:18.4-alpine), `altyapi/` (yapilandirma, veritabani), `depo/sql_modelleri.py` (8 tablo), Alembic `0001_ilk_sema` + `0002_tohum_benzersiz`. İçe aktarma: `servisler/aktarim_servisi.py` (Fırat 20/733/763, sentetik katalog 5 + kablo türü 5, Senaryo B salt okunur taslak 7 değişiklik); `topoloji.csv`'de yeni `kritik` sütunu. API hâlâ CSV'den okur (SqlDeposu 3 Aralık).
 - **Son commit'ler:** `7b80860` 10 karar plana işlendi; `c22e66c` genelleştirme planı; `e02c8ee` belgeler yeni kapsama göre; `fcea05f` ilk görünen sürüm; `b4f4721` kapsam dışı dosyalar `arsiv/`'e taşındı.
 - **Docker Desktop kurulu** (29.9.3, Compose v5.7.1). Kullanmadan önce Docker Desktop uygulaması açılmalı (motor kapalıyken konteyner başlamaz).
 

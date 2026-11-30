@@ -19,6 +19,7 @@
 | ADR-011 | Küçük kararlar | 24 Kasım 2026 | Kabul |
 | ADR-012 | Mantıksal topoloji editörü (React Flow) | 29 Kasım 2026 | Kabul |
 | ADR-013 | 3B'de düzenleme kapsamı | 29 Kasım 2026 | Kabul (ilk hâli: 3B salt görüntüleme) |
+| ADR-014 | Kampüsler arası tutarlılık servis katmanında | 30 Kasım 2026 | Kabul |
 
 ---
 
@@ -163,3 +164,18 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Tam düzenleme (c) derinlik algısı, bina iç mekânının modellenmesi ve kamera kontrolüyle çakışma gibi sorunlar yüzünden haftalarca sürerdi.
   - 3B, sunumda "değişiklik her görünüme yansıyor" mesajını verir.
 - **Bedeli:** 3B'deki düzenleme sınırlıdır. Takvim sıkışırsa ilk kırpılacaklardandır (`genellestirme_plani.md` bölüm 11.2); o durumda (a)'ya dönülür.
+
+## ADR-014 · Kampüsler arası tutarlılık servis katmanında (bileşik FK şimdilik yok)
+
+- **Bağlam:** Her tabloda `kampus_id` var ve kodlar kampüs içinde benzersiz. Ama `cihaz.bina_id → bina.id` gibi basit yabancı anahtarlar yalnız "o bina var mı?" diye bakar, "o bina **aynı kampüste** mi?" diye bakmaz. Bir hata sonucu Fırat'taki bir cihaz, B kampüsündeki bir binaya bağlanabilir; bağlantının iki ucu da farklı kampüslerde olabilir. Veritabanı bunu tek başına engellemez.
+- **Seçenekler:**
+  - (a) **Bileşik yabancı anahtar:** `bina`'ya `UNIQUE (id, kampus_id)` eklenir; `cihaz`'da FK `(bina_id, kampus_id) → bina(id, kampus_id)` olur. Aynısı bağlantının iki ucu için `cihaz(id, kampus_id)` ile yapılır. Kural veritabanında kesin korunur.
+  - (b) **Tetikleyici (trigger):** ekleme/güncellemede kampüsleri karşılaştıran bir PL/pgSQL fonksiyonu.
+  - (c) **Servis katmanında kontrol (H2):** `topoloji_servisi` cihaz/bağlantı eklerken binanın ve uçların aynı kampüste olduğunu denetler, tutarsızsa HATA döner; testle sınanır.
+- **Karar:** (c), şimdilik. (a) ileride tek bir Alembic göçüyle eklenebilir.
+- **Gerekçe:**
+  - Bütün yazmalar tek bir yoldan geçecek: API → `servisler/` (ADR-003). Kullanıcı veritabanına doğrudan yazmıyor; tek aktör var.
+  - Servis zaten bina, cihaz ve bağlantıyı kampüs koduyla (`/api/kampusler/{kod}/...`) arayacak; kayıt başka kampüsteyse "bulunamadı" der. Kontrol bu akışın doğal parçası, ek bir kural değil.
+  - (a) her tabloya ek benzersizlik ve ikişer sütunlu FK getirir; SQLModel'de `__table_args__` ile elle yazılır ve şema okunması zorlaşır. Kısa sürede (H1 1 günlük iş) asıl hedef tabloların kurulmasıdır (YAGNI).
+  - (b) iş kuralını veritabanına gizler, Python testleriyle izlemesi zordur.
+- **Bedeli:** Kural yalnız uygulama kodunda korunur; servisi atlayan bir yazma (elle SQL, gelecekteki hatalı bir betik) tutarsız kayıt oluşturabilir. Bunu azaltmak için içe aktarma (2 Aralık) da servis/depo üzerinden yazılır ve kayıpsızlık testi her şeyi doğrular. Çok kullanıcılı gerçek bir kuruluma geçilirse (a) eklenmelidir.

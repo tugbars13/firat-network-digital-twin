@@ -2,6 +2,8 @@ import math, csv
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent  # depo kök klasörü
 # ad, kod, tur, kat, tepe kullanici, enlem, boylam, konum kaynagi, kritik
+# kritik (K7 "kritik hizmet"): CSV'nin SONUNA 'kritik' sütunu olarak da yazılır (30 Kasım). Neden? kural_yedek
+# yalnız ilk geçerli nedeni yazar (TIP: "kullanıcı ≥ 1.500"); kritik bilgisi kaybolmasın, veritabanına aktarılabilsin.
 B=[
 ("Bilgi İşlem Daire Başkanlığı (veri merkezi)","BIDB","Veri merkezi",3,120,38.67785,39.20290,"Google Haritalar",True),
 ("Rektörlük","REK","İdari",5,400,38.67776,39.20196,"Google Haritalar",True),
@@ -40,7 +42,7 @@ for ad,kod,tur,kat,kul,la,lo,kay,krit in B:
         # Veri merkezi: K1/K1b/K4 aynı yuvarlama kuralıyla hesaplanır; AP, kablolu uç ve switch sayısı elle belirlenir.
         esz=math.ceil(kul*0.6); cihaz=math.ceil(esz*1.2)
         ap=6; kablolu=60; port=math.ceil((ap+kablolu)*1.2); sw=2  # sw: 2 sunucu switch'i (BIDB-SS01/02); çekirdek switch'leri ayrıca sayılır
-        rows.append(dict(kod=kod,ad=ad,tur=tur,kat=kat,kullanici=kul,eszamanli=esz,cihaz=cihaz,ap=ap,kablolu=kablolu,port=port,sw=sw,yerleske="Rektörlük Yerleşkesi",bolge="Çekirdek",birincil="—",birincil_m=0,yedek="—",yedek_m=0,kural_yedek="Çekirdek katmanı",enlem=la,boylam=lo,konum_kaynagi=kay,deger_turu="manuel: ap, kablolu, sw | hesaplanan: eszamanli, cihaz, port"));continue
+        rows.append(dict(kod=kod,ad=ad,tur=tur,kat=kat,kullanici=kul,eszamanli=esz,cihaz=cihaz,ap=ap,kablolu=kablolu,port=port,sw=sw,yerleske="Rektörlük Yerleşkesi",bolge="Çekirdek",birincil="—",birincil_m=0,yedek="—",yedek_m=0,kural_yedek="Çekirdek katmanı",enlem=la,boylam=lo,konum_kaynagi=kay,deger_turu="manuel: ap, kablolu, sw | hesaplanan: eszamanli, cihaz, port",kritik=krit));continue
     esz=math.ceil(kul*0.6); cihaz=math.ceil(esz*1.2); ap=max(math.ceil(cihaz/25),kat); kablolu=math.ceil(kul*0.15)
     port=math.ceil((ap+kablolu)*1.2); sw=max(kat,math.ceil(port/48))
     bz=bolge(lo); d=DIST[bz]
@@ -50,18 +52,18 @@ for ad,kod,tur,kat,kul,la,lo,kay,krit in B:
     if yedekli: yb=BACKUP_TO[bz]; yedek=f"{DIST[yb]}-DS01 ({yb})"; ym=mesafe(kod,DIST[yb])
     else: yedek="Yok"; ym=0
     neden=("kullanıcı ≥ 1.500" if kul>=1500 else "kritik hizmet") if yedekli else "kullanıcı < 1.500, kritik değil"
-    rows.append(dict(kod=kod,ad=ad,tur=tur,kat=kat,kullanici=kul,eszamanli=esz,cihaz=cihaz,ap=ap,kablolu=kablolu,port=port,sw=sw,yerleske=YERLESKE[bz],bolge=bz,birincil=birincil,birincil_m=bm,yedek=yedek,yedek_m=ym,kural_yedek=neden,enlem=la,boylam=lo,konum_kaynagi=kay,deger_turu="hesaplanan"))
+    rows.append(dict(kod=kod,ad=ad,tur=tur,kat=kat,kullanici=kul,eszamanli=esz,cihaz=cihaz,ap=ap,kablolu=kablolu,port=port,sw=sw,yerleske=YERLESKE[bz],bolge=bz,birincil=birincil,birincil_m=bm,yedek=yedek,yedek_m=ym,kural_yedek=neden,enlem=la,boylam=lo,konum_kaynagi=kay,deger_turu="hesaplanan",kritik=krit))
 with open(ROOT/"data"/"topoloji.csv","w",newline="",encoding="utf-8") as f:
     w=csv.DictWriter(f,fieldnames=list(rows[0].keys()));w.writeheader();w.writerows(rows)
 tr=lambda n:f"{n:,}".replace(",",".")
 md=["# Ağ Topolojisi Tablosu\n",
-"Bu tablo Fırat Üniversitesi kampüs ağının sentetik (uydurma ama kurallı) modelidir. Cihaz sayıları aşağıdaki kurallardan hesaplanmıştır, elle yazılmamıştır.\n",
+"Bu tablo Fırat Üniversitesi kampüs ağının sentetik (uydurma ama kurallı) modelidir. Fırat, sistemin **örnek kampüsüdür**; K1–K9 kuralları başka kampüsler için de aynı şekilde uygulanır. Cihaz sayıları aşağıdaki kurallardan hesaplanmıştır, elle yazılmamıştır.\n",
 "## 0. Veri türleri\n",
 "Fırat Üniversitesi'nin gerçek ağ altyapısı bu çalışmada kullanılmamıştır. Model üç tür veriden oluşur:\n",
 "| Tür | İçerik | Kaynak |\n|---|---|---|",
 "| **A. Gerçek coğrafi veri** | Fakülte isimleri; bina konumları (Merkez Yemekhane hariç); iki yerleşkeli kampüs yapısı | Fırat Üniversitesi resmî sitesi (fakülte listesi: https://www.firat.edu.tr/tr/page/event/fakulteler-mezuniyet-toreni-ikinci-grup-7452; yerleşkeler: SKS Daire Başkanlığı sitesi); Google Haritalar, OpenStreetMap, Wikipedia (her binanın konum kaynağı tabloda) |",
 "| **B. Sentetik tasarım parametresi** | Kat ve kullanıcı sayıları; AP, switch ve port sayıları; cihaz adları; IP adresleri; bağlantılar ve yedeklilik ilişkileri; hat kapasiteleri ve fiber uzunlukları | Bu belgedeki K1–K9 kuralları ve `docs/ag_modeli.md`; katsayıların bir kısmı kaynaklarla desteklenmiştir (bkz. `docs/kaynaklar.md`) |",
-"| **C. Simülasyon verisi** | Gecikme, paket kaybı, trafik, CPU ve bellek kullanımı, arıza durumları | Henüz üretilmemiştir; şema ve senaryo mantığı `docs/telemetri_semasi.md` dosyasındadır |\n",
+"| **C. Simülasyon verisi** | Arıza senaryoları ve beklenen (sentetik) trafik | `scripts/topoloji_dogrula.py` içinde kurallarla hesaplanır. Telemetri (gecikme, paket kaybı, CPU, bellek) gelecek çalışmaya bırakılmıştır; eski şema `arsiv/docs/telemetri_semasi.md` |\n",
 "## 1. Boyutlandırma kuralları\n",
 "| Kural | Tanım | Gerekçe | Kaynak |\n|---|---|---|---|",
 "| K1 · Eşzamanlı kullanıcı | Tepe kullanıcı × 0,6 | Bir üniversitede gün içinde aynı anda bağlı kullanıcılar günlük kullanıcıların %33–58'i olarak ölçülmüştür; yoğun saate göre boyutlandırma için üst sınır alınmıştır | Okumura & Fujimura (2023); Mohottige vd. (2022) |",

@@ -53,6 +53,25 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | Senaryo B: CS02'nin Kütüphane (KUT) binasına taşınması | `ag_modeli_uret.py` → `data/senaryo_b/` | Yalnızca karşılaştırma; konum ve uzunluklar sentetik |
 | Eşzamanlı kablosuz cihazların %85'i öğrenci, %15'i personel | `topoloji_dogrula.py` | Tasarım varsayımı (aktif-aktif bölüşüm için) |
 | Cihaz başına 2 Mbps, kablolu uç başına 5 Mbps beklenen trafik | `topoloji_dogrula.py` | Tasarım varsayımı |
-| Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına, sabit kablo maliyeti) | Planlanan: `cihaz_katalogu` ve `kablo_turu` tabloları (H1 tohum verisi, H4 maliyet tahmini) | Türk lirası (TL); her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlidir. Kaynak bulunursa künyesi `fiyat_kaynagi` alanına ve bu belgeye eklenir. Bkz. `docs/genellestirme_plani.md` |
+| Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına, sabit kablo maliyeti) | `backend/app/servisler/aktarim_eslemesi.py` (`CIHAZ_KATALOGU`, `KABLO_TURLERI`) → `cihaz_katalogu` ve `kablo_turu` tabloları (30 Kasım tohum verisi; H4 maliyet tahmini) | Türk lirası (TL); her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlidir (`fiyat_kaynagi` alanı). Model adları genel ve sentetiktir, marka yoktur. Değerler: aşağıdaki tablo. Kaynak bulunursa künyesi `fiyat_kaynagi` alanına ve bu belgeye eklenir |
+| Kablo türü kuralı: AP → bakır; aynı bina → çok modlu fiber (OM4); farklı bina → tek modlu fiber (OS2) | `aktarim_eslemesi.py: kablo_turu_adi` | Tasarım kararı (kısa mesafede çok modlu fiber, uzun mesafede tek modlu fiber yaygın uygulamadır; bu çalışmada kaynakla desteklenmemiştir) |
+
+**Tohum fiyatları (Kasım 2026 tasarım varsayımı, TL; kaynaksız):**
+
+| Cihaz modeli (sentetik) | Birim fiyat |
+|---|---|
+| Çekirdek switch 32×40G | 650.000 |
+| Dağıtım switch 24×10G + 4×40G | 280.000 |
+| Erişim switch 48×1G + 4×10G | 55.000 |
+| Sunucu switch 48×10G + 6×40G | 320.000 |
+| Kablosuz erişim noktası (çift bant) | 18.000 |
+
+| Kablo türü | TL/metre | Sabit (iki uç modül + işçilik) |
+|---|---|---|
+| Bakır Cat6 1G | 25 | 150 |
+| Çok modlu fiber OM4 10G (bina içi) | 45 | 6.000 |
+| Çok modlu fiber OM4 40G (bina içi) | 45 | 24.000 |
+| Tek modlu fiber OS2 10G (binalar arası) | 60 | 12.000 |
+| Tek modlu fiber OS2 40G (binalar arası) | 60 | 40.000 |
 
 Arşivlenen (gelecek çalışma) varsayımlar: alt ağ boyutlandırmada %25 adres payı ve OSPF maliyetleri (`arsiv/scripts/adresleme_uret.py`), telemetri formülleri (`arsiv/scripts/telemetri_uret.py`). Bu değerler bu sürümde kullanılmaz.

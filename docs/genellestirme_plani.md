@@ -233,9 +233,13 @@ T1–T15'in adları kodda numarasızdır; numaralar rapordaki sıradan gelir.
 
 ### 3.2 Tablolar
 
-**Veri merkezi binası (29 Kasım kararı):** `kampus.veri_merkezi_bina` isteğe bağlıdır. Doluysa o bina kullanılır; boşsa kural uygulanır: **en çok çekirdek + sunucu switch'i barındıran bina, eşitlikte veri sırasında ilk** (`alan/graf.py: veri_merkezi_bul`). Neden yalnız "çekirdeklerin binası" değil? Senaryo B'de çekirdekler BIDB ve KUT'a 1–1 bölünür; sunucu switch'leri sayılınca karar BIDB olur. Alan kodda henüz yok; tablo ve `SqlDeposu` ile gelecek.
+**Veri merkezi binası (29 Kasım kararı, 30 Kasım'da değişti):** Kampüs tablosunda bina kodu tutulmaz; binada `veri_merkezi_mi` işareti (varsayılan `false`) vardır. Kampüs başına en fazla bir bina işaretlenebilir: kısmi benzersiz indeks `UNIQUE (kampus_id) WHERE veri_merkezi_mi`. Neden? `kampus → bina` FK'si döngüsel ilişki (kampüs → bina → kampüs) yaratırdı; TEXT kod ise bina kodu değişince sessizce bozulurdu. İşaretli bina varsa o kullanılır; yoksa kural uygulanır: **en çok çekirdek + sunucu switch'i barındıran bina, eşitlikte veri sırasında ilk** (`alan/graf.py: veri_merkezi_bul`). Neden yalnız "çekirdeklerin binası" değil? Senaryo B'de çekirdekler BIDB ve KUT'a 1–1 bölünür; sunucu switch'leri sayılınca karar BIDB olur. Sütun tabloda var (30 Kasım); `SqlDeposu` 3 Aralık'ta okuyacak.
 
-**Kayıpsızlık ilkesi:** Fırat CSV'lerindeki her sütun ya bir tablo sütununa ya da `ek` (JSONB) alanına yazılır. Böylece veritabanından geri dışa aktarılan CSV birebir aynı olur.
+**Kayıpsızlık ilkesi:** Fırat CSV'lerindeki her sütun ya bir tablo sütununa ya da `ek` (JSONB) alanına yazılır. Böylece veritabanından geri dışa aktarılan CSV birebir aynı olur. **`ek` alanları (kampus, bina, cihaz, baglanti) yalnız CSV'den gelip tabloda karşılığı olmayan sütunlar içindir;** tabloda sütunu olan bir değer `ek`e yazılmaz.
+
+**Silme kuralları (30 Kasım):** `bina → cihaz` ve `cihaz → bağlantı` FK'leri aşağıdaki ilk taslakta `RESTRICT` idi; uygulamada PostgreSQL varsayılanı `NO ACTION` kullanıldı. İçinde cihaz olan bina tek başına silinemez; kampüs silinince her şey CASCADE ile silinir (ikisi de testli, `backend/tests/altyapi/`). Deney: bu şemada RESTRICT da kampüs silmeyi engellemiyor (cihaz kampüse de CASCADE ile bağlı); NO ACTION varsayılan olduğu ve denetimi ifade sonunda yaptığı için seçildi. Kampüsler arası tutarlılık (cihazın binası aynı kampüste mi?) H2'de servis katmanında denetlenir: ADR-014.
+
+Aşağıdaki SQL ilk taslaktır; güncel ve bağlayıcı şema `backend/app/depo/sql_modelleri.py` ve `backend/alembic/versions/0001_ilk_sema.py`'dir.
 
 ```sql
 -- Taslak şema; Alembic ile üretilecek. Adlar Türkçe, ASCII.
@@ -246,10 +250,10 @@ CREATE TABLE kampus (
   aciklama      TEXT,
   sentetik      BOOLEAN NOT NULL DEFAULT TRUE, -- arayüzde "sentetik" rozeti
   ayarlar       JSONB NOT NULL,                -- KampusAyarlari
-  veri_merkezi_bina TEXT,                      -- isteğe bağlı; boşsa veriden bulunur (aşağıdaki not)
   surum         INTEGER NOT NULL DEFAULT 1,    -- her onaylı değişiklikte +1 (taslak çakışma kontrolü)
   olusturma     TIMESTAMPTZ NOT NULL DEFAULT now(),
-  guncelleme    TIMESTAMPTZ NOT NULL DEFAULT now()
+  guncelleme    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ek            JSONB                          -- yalnız tabloda karşılığı olmayan CSV sütunları
 );
 
 CREATE TABLE bina (
@@ -261,6 +265,7 @@ CREATE TABLE bina (
   kat           INTEGER NOT NULL CHECK (kat >= 1),
   kullanici     INTEGER NOT NULL CHECK (kullanici >= 0),   -- tepe kullanıcı (K1 girdisi)
   kritik        BOOLEAN NOT NULL DEFAULT FALSE,             -- K7
+  veri_merkezi_mi BOOLEAN NOT NULL DEFAULT FALSE,           -- 30 Kasım; kampüs başına en fazla bir (kısmi indeks)
   enlem         DOUBLE PRECISION NOT NULL,
   boylam        DOUBLE PRECISION NOT NULL,
   bolge         TEXT,                          -- 'Batı' / 'Orta' / 'Doğu' / 'Çekirdek'
@@ -273,6 +278,7 @@ CREATE TABLE bina (
   ek            JSONB,                         -- CSV'deki diğer sütunlar (birincil, yedek, kural_yedek...)
   UNIQUE (kampus_id, kod)
 );
+CREATE UNIQUE INDEX uq_bina_tek_veri_merkezi ON bina (kampus_id) WHERE veri_merkezi_mi;
 
 CREATE TABLE cihaz_katalogu (
   id               SERIAL PRIMARY KEY,
@@ -307,7 +313,7 @@ CREATE TABLE cihaz (
   ad            TEXT NOT NULL,
   tur           TEXT NOT NULL,                 -- CORE / DISTRIBUTION / ACCESS / SERVER_SWITCH / AP
   rol           TEXT,                          -- core / distribution / uplink-primary / uplink-backup / access / server / wireless
-  bina_id       INTEGER NOT NULL REFERENCES bina(id) ON DELETE RESTRICT,
+  bina_id       INTEGER NOT NULL REFERENCES bina(id),       -- NO ACTION (30 Kasım)
   katalog_id    INTEGER REFERENCES cihaz_katalogu(id),
   kat           INTEGER,
   yonetim_ip    INET NOT NULL,
@@ -321,8 +327,8 @@ CREATE TABLE baglanti (
   id               SERIAL PRIMARY KEY,
   kampus_id        INTEGER NOT NULL REFERENCES kampus(id) ON DELETE CASCADE,
   kod              TEXT NOT NULL,              -- 'L0047'
-  kaynak_cihaz_id  INTEGER NOT NULL REFERENCES cihaz(id) ON DELETE RESTRICT,
-  hedef_cihaz_id   INTEGER NOT NULL REFERENCES cihaz(id) ON DELETE RESTRICT,
+  kaynak_cihaz_id  INTEGER NOT NULL REFERENCES cihaz(id),   -- NO ACTION (30 Kasım)
+  hedef_cihaz_id   INTEGER NOT NULL REFERENCES cihaz(id),   -- NO ACTION (30 Kasım)
   tur              TEXT NOT NULL,              -- BUILDING_UPLINK / DIST_CORE / CORE_INTERCONNECT / SERVER_UPLINK / ACCESS_RING / AP_ACCESS
   kablo_turu_id    INTEGER REFERENCES kablo_turu(id),
   hiz_gbps         NUMERIC NOT NULL,
@@ -331,6 +337,7 @@ CREATE TABLE baglanti (
   birincil_yedek   TEXT NOT NULL CHECK (birincil_yedek IN ('PRIMARY','BACKUP')),
   srlg             TEXT,
   durum            TEXT NOT NULL DEFAULT 'up',
+  ek               JSONB,                      -- yalnız tabloda karşılığı olmayan CSV sütunları (ör. synthetic_data)
   UNIQUE (kampus_id, kod),
   CHECK (kaynak_cihaz_id <> hedef_cihaz_id)   -- T4
 );
@@ -380,6 +387,7 @@ CREATE TABLE taslak_degisiklik (
 ## 4. Docker Compose ve Fırat verisinin aktarılması
 
 ### 4.1 `docker-compose.yml` taslağı (yalnızca PostgreSQL)
+> 30 Kasım: uygulandı. Sürüm `postgres:18.4-alpine` olarak sabitlendi; port `127.0.0.1:${POSTGRES_PORT:-5432}:5432` (5432 doluysa `.env`'den değiştirilir). Güncel dosya: depo kökündeki `docker-compose.yml`.
 ```yaml
 # Kampüs Ağı Dijital İkizi — geliştirme veritabanı
 services:
@@ -402,12 +410,21 @@ volumes:
 
 - **`.env`** (depoya girmez; `.gitignore`'da zaten var) şu anahtarları içerir: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`.
 - **`.env.example`** depoya girer; değerler boş ya da açıkça örnektir.
-- Backend bağlantı adresini `DATABASE_URL`'den okur.
+- Backend adresi `backend/app/altyapi/yapilandirma.py` (pydantic-settings) ile kurar: `DATABASE_URL` verilmişse onu, yoksa `POSTGRES_*` parçalarını kullanır; böylece port tek yerde (`.env`) değişir.
 - Testler için ayrı veritabanı (`..._test`) aynı konteynerde açılır.
 - Not: Docker Desktop komutları `~/.docker/bin` altında. Tuğba'nın terminalinde `.zprofile` ile PATH'te; Claude'un çalıştırdığı kabukta PATH'te görünmüyor. Claude komutları tam yolla çalıştırmalı ya da Tuğba'ya çalıştırtmalı.
 
 ### 4.2 Aktarım ve kanıt
-Yeni araç: `python -m backend.app.aktarim ice --kampus firat --klasor data` ve `... disa --kampus firat --klasor <hedef>`.
+Araç (30 Kasım, içe aktarma): `python -m backend.app.servisler.aktarim_servisi ice --kampus firat --ad "Fırat Üniversitesi (örnek kampüs, sentetik veri)" --klasor data --taslak-klasoru data/senaryo_b --taslak-ad "Senaryo B: CS02 Kütüphane'de (karşılaştırma)" [--yeniden]`. Dışa aktarma (`disa`) 3 Aralık.
+
+**Uygulanan kararlar (30 Kasım):**
+- **Tek işlem:** her şey tek commit; bir satır bile hatalıysa hiçbir şey yazılmaz (kampüs, tohum dahil).
+- **Tekrar çalıştırma:** kampüs varsa reddedilir (çıkış kodu 1). `--yeniden`: eski kampüs CASCADE silinir, aynı işlemde baştan yazılır; yeni veri hatalıysa eski veri kalır. Tohum yalnız eksikse eklenir (0002 göçü: `UNIQUE NULLS NOT DISTINCT`).
+- **Sütun eşleme:** `servisler/aktarim_eslemesi.py` (iki yönlü). Tabloda karşılığı olan sütun o sütuna, olmayan her sütun `ek`e (metin olarak, aynen). Bina: `eszamanli, cihaz, ap, kablolu, port, sw, birincil, birincil_m, yedek, yedek_m, kural_yedek` → `ek`; cihaz: `region, layer, synthetic_data` → `ek`; bağlantı: `synthetic_data` → `ek`. Sütun sırası `kampus.ek.csv_basliklari`'nda. GeoJSON özelliği (feature) olduğu gibi `bina.sekil`'e.
+- **Veri merkezi:** `veri_merkezi_mi = (tur == 'Veri merkezi')`; tam bir bina olmalı ve `veri_merkezi_bul` ile aynı olmalı, değilse aktarım durur.
+- **Kritik (K7):** `topoloji_uret.py` `topoloji.csv`'nin sonuna `kritik` sütunu yazar (BIDB, REK, KUT, TIP). Önceden bu bilgi CSV'de yoktu (`kural_yedek` yalnız ilk nedeni yazıyordu).
+- **Katalog/kablo eşleme:** cihaz → türünün tek modeli; kablo → AP_ACCESS bakır, aynı bina çok modlu, farklı bina tek modlu fiber, hız `bandwidth_gbps`. Eşleşme yoksa hata.
+- **Senaryo B taslağı:** `alan/fark.py: satir_farki` ile 7 değişiklik (BIDB-CS02 binası/bölgesi + L0001/03/05/07/09/11 uzunluk, dayanak, SRLG); değişiklik verisi CSV sütun adlarıyla. Not: L0009/L0011 Senaryo B'de binalar arası olur ama kablo türü taslakta değişmez; `AgModeli.uygula` (4 Aralık) ya da maliyet (H4) bunu ele almalı.
 
 1. `docker compose up -d` → `alembic upgrade head`.
 2. **İçe aktarma:** `data/topoloji.csv`, `devices.csv`, `links.csv` → kampüs `firat`; `bina_sekilleri.geojson` → `bina.sekil`. Sentetik katalog ve kablo türleri tohum verisi olarak eklenir (fiyatlar TL, "Kasım 2026 tasarım varsayımı").
@@ -418,7 +435,7 @@ Yeni araç: `python -m backend.app.aktarim ice --kampus firat --klasor data` ve 
 6. **Kanıt 2 (doğrulama):** `DT_ROOT=<geçici> python3 scripts/topoloji_dogrula.py` → **22/22**. Ayrıca `data/dogrulama_sonuclari.json` ile karşılaştırılır → aynı.
 7. **Kanıt 3 (mutasyon):** `mutasyon_testi.py --veri <geçici>` (yeni parametre) → **13/13**.
 8. **Kanıt 4 (Senaryo B taslağı):** Fırat modeli belleğe alınır, Senaryo B taslağı uygulanır, sonuç CSV'ye yazılır → `data/senaryo_b/` ile aynı. (`AgModeli.uygula` 4 Aralık'ta yazılacağı için bu kanıt o gün eklenir.)
-9. Bu adımlar `backend/tests/firat/test_aktarim_kayipsiz.py` olarak otomatik teste dönüşür. Böylece ileride kimse fark etmeden veriyi bozamaz.
+9. Bu adımlar otomatik teste dönüşür: `backend/tests/firat/test_firat_aktarim.py` (30 Kasım: sayılar, Senaryo B taslağı, veritabanından geri okunan satırların CSV ile birebir aynılığı; dosya olarak dışa aktarma 3 Aralık). Böylece ileride kimse fark etmeden veriyi bozamaz.
 
 ---
 
@@ -600,8 +617,8 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 |---|---|---|
 | 29 Kas (Paz) ✅ | `alan/geo.py` (K9 mesafe; tek kaynak), `alan/graf.py` (graph, Ctx), `alan/kampus_ayarlari.py` (Fırat varsayılanları), `alan/depo_arayuzu.py` + `depo/csv_deposu.py`; doğrulayıcı ve `main.py` yeni paketi kullanır, `main.py`'den `sys.path` kalktı; mutasyon testi `backend/`'i de kopyalar; `alan/` ve `depo/` birim testleri | 22/22, 13/13, pytest 36; `docs/dogrulama_raporu.md`, `docs/mutasyon_testi.md`, `data/dogrulama_sonuclari.json` ve API yanıtları **birebir aynı** (golden master) |
 | 29 Kas (Paz) ✅ *(30 Kasım işi öne çekildi)* | `alan/kapasite.py` (`capacity_ext`, 20:1) ve `alan/senaryolar.py` (`scenarios`, `spof`, `physical_events`) taşındı; `uplinks` → `alan/graf.py`; M12 hedef dosyası `alan/kapasite.py`; VERİ maddeleri veriden (veri merkezi, çekirdek, sunucu ve dağıtım switch'leri, SRLG grupları: `Ctx.veri_merkezi`, `Ctx.sunucu_switchleri`, `Ctx.dagitimlar`); KUT/BIDB–KUT olayları ve REG sayıları doğrulayıcıda; testler `backend/tests/alan/` (genel, sentetik küçük ağ) ve `backend/tests/firat/` (REG) olarak ayrıldı | 22/22, 13/13, pytest 60; golden master (iki rapor, JSON, API yanıtları) **birebir aynı** |
-| 1 Ara (Sal) | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için); kurulum adımları belgeye | `docker compose up -d` → sağlıklı; `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor |
-| 2 Ara (Çar) | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var |
+| 1 Ara (Sal) ✅ *(30 Kasım'da öne çekildi)* | `docker-compose.yml`, `.env.example`, `altyapi/veritabani.py`; SQLModel tabloları (`depo/sql_modelleri.py`) + Alembic ilk göç (**taslak tabloları dahil**, Senaryo B için); kurulum adımları belgeye. **Yapılan:** `postgres:18.4-alpine`; `altyapi/yapilandirma.py` (pydantic-settings) + `veritabani.py`; 8 tablo, `bina.veri_merkezi_mi` + kısmi indeks, NO ACTION; `tests/altyapi/` (Docker kapalıyken DB testleri atlanır); ADR-014 | `docker compose up -d` → sağlıklı; `alembic upgrade head` tabloları kuruyor; `downgrade` geri alıyor; `alembic check` farksız. 22/22, 13/13, pytest 76 (Docker kapalı: 61 geçti + 15 atlandı); golden master **birebir aynı** |
+| 2 Ara (Çar) ✅ *(30 Kasım'da öne çekildi)* | İçe aktarma (Fırat + sentetik katalog/kablo tohumu, TL) + Senaryo B farkının salt okunur taslak olarak yazılması. **Yapılan:** `servisler/` açıldı (`aktarim_servisi.py`, `aktarim_eslemesi.py`), `alan/fark.py`, göç 0002, `topoloji.csv`'ye `kritik` sütunu (4.2'deki kararlar) | Sayılar 20/733/763 ve 2/3/109/2/617; Senaryo B taslağında yalnız CS02 ve ilgili hatlar var (7 değişiklik). Veritabanından geri okunan satırlar CSV ile birebir aynı. 22/22, 13/13, pytest 106 (Docker kapalı: 74 + 32 atlandı); rapor dosyaları aynı |
 | 3 Ara (Per) | Dışa aktarma + kayıpsızlık testi + `mutasyon_testi.py --veri`; `SqlDeposu`; okuma uç noktaları veritabanından (`/api/kampusler/{kod}/...`); eski adresler takma ad; `api.js` kampüs parametresi | CSV farkı yok; dışa aktarılan veriyle 22/22 ve 13/13; iki depo aynı modeli veriyor (test); arayüz eskisi gibi çalışıyor |
 
 ### H2 · 4 – 9 Aralık: CRUD API

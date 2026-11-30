@@ -50,7 +50,8 @@ def veri_merkezi_bul(devices):
     iki bina eşit kalır. Sunucu switch'leri de sayılınca karar netleşir (A: BIDB 4,
     B: BIDB 3 – KUT 1). Eşitlikte veri sırasında ilk gelen bina seçilir (belirlenimci).
     Hiç çekirdek/sunucu switch'i yoksa None döner (ör. yeni, boş kampüs).
-    İleride kampus tablosundaki isteğe bağlı veri_merkezi_bina alanı doluysa o kullanılacak.
+    Veritabanında bina.veri_merkezi_mi işareti vardır (30 Kasım); içe aktarma işaretin bu
+    kuralla aynı binayı gösterdiğini denetler (servisler/aktarim_servisi.py).
     """
     sayim = Counter(d["building_id"] for d in devices if d["device_type"] in VERI_MERKEZI_TURLERI)
     # most_common eşit sayılarda ilk karşılaşılanı öne koyar (Python belgesiyle garanti)

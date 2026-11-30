@@ -1,0 +1,180 @@
+"""Veritabanı şeması: tablolar, yabancı anahtar, benzersizlik ve CHECK kuralları.
+
+Docker kapalıysa hepsi atlanır (conftest.py). Docker açıkken gerçek PostgreSQL 18'e
+karşı koşar. Her testte "bozuk" bir kayıt denenir ve veritabanının onu reddettiği,
+"sağlam" kaydı ise kabul ettiği gösterilir.
+"""
+import pytest
+from alembic import command
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
+
+from backend.app.altyapi.yapilandirma import Ayarlar
+from backend.app.depo.sql_modelleri import Baglanti, Bina, Cihaz, Kampus, Taslak, TaslakDegisiklik
+from backend.tests.conftest import TABLOLAR, alembic_ayari
+
+
+# --- küçük yardımcılar: geçerli en küçük kayıtlar ---------------------------------
+
+def kampus(s: Session, kod: str = "test") -> Kampus:
+    k = Kampus(kod=kod, ad=f"Test kampüsü {kod} (sentetik)")
+    s.add(k)
+    s.flush()                 # id'yi almak için veritabanına gönder (commit etmeden)
+    return k
+
+
+def bina(s: Session, k: Kampus, kod: str = "AAA", **alanlar) -> Bina:
+    varsayilan = dict(ad=f"Bina {kod}", tur="Fakülte", kat=2, kullanici=100, enlem=38.67, boylam=39.20)
+    b = Bina(kampus_id=k.id, kod=kod, **(varsayilan | alanlar))
+    s.add(b)
+    s.flush()
+    return b
+
+
+def cihaz(s: Session, b: Bina, kod: str, ip: str) -> Cihaz:
+    c = Cihaz(kampus_id=b.kampus_id, bina_id=b.id, kod=kod, ad=kod, tur="ACCESS", yonetim_ip=ip)
+    s.add(c)
+    s.flush()
+    return c
+
+
+def baglanti(s: Session, kampus_id: int, kaynak_id: int, hedef_id: int, kod: str = "L1") -> Baglanti:
+    l = Baglanti(kampus_id=kampus_id, kod=kod, kaynak_cihaz_id=kaynak_id, hedef_cihaz_id=hedef_id,
+                 tur="ACCESS_RING", hiz_gbps=10, birincil_yedek="PRIMARY")
+    s.add(l)
+    s.flush()
+    return l
+
+
+# --- şema ----------------------------------------------------------------------------
+
+def test_sekiz_tablo_olusur(motor):
+    assert set(TABLOLAR) <= set(inspect(motor).get_table_names())
+
+
+def test_downgrade_tablolari_siler_upgrade_geri_kurar(motor, test_url):
+    ayar = alembic_ayari(test_url)
+    command.downgrade(ayar, "base")
+    assert not set(TABLOLAR) & set(inspect(motor).get_table_names())
+    command.upgrade(ayar, "head")
+    assert set(TABLOLAR) <= set(inspect(motor).get_table_names())
+
+
+def test_sentetik_ve_zaman_varsayilanlari_veritabanindan_gelir(oturum):
+    k = kampus(oturum)
+    oturum.refresh(k)
+    assert k.sentetik is True and k.surum == 1 and k.olusturma is not None
+
+
+# --- yabancı anahtar -------------------------------------------------------------------
+
+def test_var_olmayan_cihaza_baglanti_reddedilir(oturum):
+    b = bina(oturum, kampus(oturum))
+    c = cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    with pytest.raises(IntegrityError, match="foreign key"):
+        baglanti(oturum, b.kampus_id, c.id, 999_999)
+
+
+def test_iki_var_olan_cihaz_arasinda_baglanti_kabul_edilir(oturum):
+    b = bina(oturum, kampus(oturum))
+    c1 = cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    c2 = cihaz(oturum, b, "AAA-AS02", "10.0.0.2")
+    assert baglanti(oturum, b.kampus_id, c1.id, c2.id).id is not None
+
+
+# --- benzersizlik ------------------------------------------------------------------------
+
+def test_ayni_kampuste_ayni_bina_kodu_iki_kez_eklenemez(oturum):
+    k = kampus(oturum)
+    bina(oturum, k, "MUH")
+    with pytest.raises(IntegrityError, match="uq_bina_kampus_kod"):
+        bina(oturum, k, "MUH")
+
+
+def test_farkli_kampuste_ayni_bina_kodu_eklenebilir(oturum):
+    bina(oturum, kampus(oturum, "a"), "MUH")
+    bina(oturum, kampus(oturum, "b"), "MUH")
+    assert len(oturum.exec(select(Bina).where(Bina.kod == "MUH")).all()) == 2
+
+
+def test_kampus_basina_en_fazla_bir_veri_merkezi(oturum):
+    k = kampus(oturum)
+    bina(oturum, k, "BIDB", veri_merkezi_mi=True)
+    bina(oturum, k, "MUH")                                  # işaretsiz bina sorun değil
+    with pytest.raises(IntegrityError, match="uq_bina_tek_veri_merkezi"):
+        bina(oturum, k, "KUT", veri_merkezi_mi=True)
+
+
+def test_baska_kampusun_veri_merkezi_engel_olmaz(oturum):
+    bina(oturum, kampus(oturum, "a"), "BIDB", veri_merkezi_mi=True)
+    assert bina(oturum, kampus(oturum, "b"), "VM", veri_merkezi_mi=True).id is not None
+
+
+def test_ayni_kampuste_ayni_yonetim_ip_reddedilir(oturum):     # T8
+    b = bina(oturum, kampus(oturum))
+    cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    with pytest.raises(IntegrityError, match="uq_cihaz_kampus_ip"):
+        cihaz(oturum, b, "AAA-AS02", "10.0.0.1")
+
+
+# --- CHECK kuralları -----------------------------------------------------------------------
+
+def test_kendine_baglanti_reddedilir(oturum):                  # T4
+    b = bina(oturum, kampus(oturum))
+    c = cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    with pytest.raises(IntegrityError, match="ck_baglanti_kendine_degil"):
+        baglanti(oturum, b.kampus_id, c.id, c.id)
+
+
+def test_gecersiz_kat_reddedilir(oturum):
+    with pytest.raises(IntegrityError, match="ck_bina_kat"):
+        bina(oturum, kampus(oturum), kat=0)
+
+
+def test_gecersiz_ip_reddedilir(oturum):
+    """INET türü: '10.0.0.999' gibi bir değer veritabanına hiç giremez."""
+    b = bina(oturum, kampus(oturum))
+    with pytest.raises(Exception, match="inet"):
+        cihaz(oturum, b, "AAA-AS01", "10.0.0.999")
+
+
+# --- silme kuralları (NO ACTION kararı) ------------------------------------------------------
+
+def test_kampus_silinince_butun_alt_kayitlar_silinir(oturum):
+    """Kampüs silme zinciri: bina, cihaz, bağlantı ve taslak kampüse CASCADE ile bağlı
+    olduğu için hepsi tek DELETE ile gider; bina→cihaz ve cihaz→bağlantı NO ACTION FK'leri
+    buna engel olmaz (denetim ifadenin sonunda yapılır, o anda cihazlar da silinmiştir)."""
+    k = kampus(oturum)
+    b = bina(oturum, k)
+    c1 = cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    c2 = cihaz(oturum, b, "AAA-AS02", "10.0.0.2")
+    baglanti(oturum, k.id, c1.id, c2.id)
+    t = Taslak(kampus_id=k.id, ad="deneme", temel_surum=1)
+    oturum.add(t)
+    oturum.flush()
+    oturum.add(TaslakDegisiklik(taslak_id=t.id, sira=1, islem="sil", varlik="cihaz", kod="AAA-AS01"))
+    oturum.commit()
+
+    oturum.execute(text("DELETE FROM kampus WHERE id = :id"), {"id": k.id})
+    oturum.commit()
+    for tablo in TABLOLAR:
+        assert oturum.execute(text(f"SELECT count(*) FROM {tablo}")).scalar() == 0, tablo
+
+
+def test_icinde_cihaz_olan_bina_tek_basina_silinemez(oturum):
+    b = bina(oturum, kampus(oturum))
+    cihaz(oturum, b, "AAA-AS01", "10.0.0.1")
+    with pytest.raises(IntegrityError, match="foreign key"):
+        oturum.execute(text("DELETE FROM bina WHERE id = :id"), {"id": b.id})
+
+
+# --- yapılandırma (veritabanı gerektirmez ama altyapıya ait) -----------------------------------
+
+def test_adres_parcalardan_kurulur_ve_database_url_onceliklidir():
+    a = Ayarlar(_env_file=None, postgres_user="u", postgres_password="p",
+                postgres_host="h", postgres_port=5433, postgres_db="d", test_postgres_db="t")
+    assert a.veritabani_url == "postgresql+psycopg://u:p@h:5433/d"
+    assert a.test_veritabani_url == "postgresql+psycopg://u:p@h:5433/t"
+    b = Ayarlar(_env_file=None, database_url="postgresql+psycopg://x@y/z")
+    assert b.veritabani_url == "postgresql+psycopg://x@y/z"
