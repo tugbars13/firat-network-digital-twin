@@ -151,3 +151,20 @@ def test_disa_aktarma_olmayan_taslakta_hicbir_dosya_yazmaz(oturum, motor, tmp_pa
     with pytest.raises(LookupError):
         disa_aktar(motor, "ornek", tmp_path / "disa", taslak_ad="olmayan")
     assert not (tmp_path / "disa").exists()
+
+
+# --- hesaplanan bina sütunları: saklanmaz ama denetlenir (K3, ADR-019) ---------------------------
+
+def _ap_sutunlu(fak_ap: str) -> list[str]:
+    return [TOPOLOJI[0] + ",ap", TOPOLOJI[1] + ",0", TOPOLOJI[2] + f",{fak_ap}"]
+
+
+def test_hesaplanan_sutun_hesapla_ayniysa_kabul_saklanmaz(oturum, tmp_path):
+    ice_aktar(oturum, yaz(tmp_path, topoloji=_ap_sutunlu("0")), "ornek")    # FAK'ta AP yok → 0 doğru
+    assert all(b.ek is None for b in oturum.scalars(select(Bina)))           # 'ap' ek'e yazılmadı
+
+
+def test_hesaplanan_sutun_tutarsizsa_satir_ve_sutunla_reddedilir(oturum, tmp_path):
+    with pytest.raises(AktarimHatasi, match=r"satır 3 \(FAK\), sütun 'ap': CSV '5', hesaplanan '0'"):
+        ice_aktar(oturum, yaz(tmp_path, topoloji=_ap_sutunlu("5")), "ornek")
+    assert say(oturum)["kampus"] == 0

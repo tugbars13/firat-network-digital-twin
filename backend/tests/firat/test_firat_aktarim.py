@@ -93,3 +93,13 @@ def test_veritabanindan_geri_okunan_satirlar_csv_ile_birebir_ayni(oturum, motor)
     assert sql.baglantilar() == DEPO.baglantilar()
     # GeoJSON: JSONB anahtar sırasını korumaz; içerik (anlamsal) olarak aynı olmalı
     assert sql.bina_sekilleri() == DEPO.bina_sekilleri()
+
+
+def test_hesaplanan_bina_sutunlari_saklanmaz_bidb_elle_degerleri(oturum):
+    """K3 (ADR-019): 12 hesaplanan sütun veritabanına yazılmaz (ek ve deger_turu boş); yalnız BIDB'nin
+    elle belirlenen değerleri (deger_turu 'manuel: ap, kablolu, sw') elle_degerler'de saklanır.
+    Okumada hesaplanıp CSV ile bayt bayt aynı çıktığı test_firat_kanitlar.py'de (Kanıt 1) sınanır."""
+    aktar(oturum)
+    binalar = oturum.scalars(select(Bina).order_by(Bina.id)).all()
+    assert all(b.ek is None and b.deger_turu is None for b in binalar)
+    assert {b.kod: b.elle_degerler for b in binalar if b.elle_degerler} == {"BIDB": {"ap": 6, "kablolu": 60, "sw": 2}}

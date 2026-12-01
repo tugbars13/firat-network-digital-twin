@@ -78,7 +78,12 @@ def test_ayni_kodla_kampus_cakisma(kampusler):
 def test_tek_listede_bina_cihaz_kablo_eklenir_aynen_okunur(kampusler, motor):
     d = SqlDeposu(motor, "deneme")
     d.uygula(DOLU)
-    assert d.binalar() == [bina("A")]
+    # Bina: saklanan sütunlar aynen; hesaplanan 12 sütun K1–K5/K7 ve sayımdan (400 kullanıcı, 3 kat):
+    # eszamanli ⌈240⌉, cihaz ⌈288⌉, kablolu ⌈60⌉, port ⌈(max(⌈288/25⌉, 3) + 60) × 1,2⌉ = ⌈86,4⌉ = 87;
+    # ap = 1 AP, sw = 1 erişim switch'i sayıldı; bina hattı yok → "Yok"/0
+    assert d.binalar() == [bina("A", eszamanli="240", cihaz="288", ap="1", kablolu="60", port="87", sw="1",
+                                birincil="Yok", birincil_m="0", yedek="Yok", yedek_m="0",
+                                kural_yedek="kullanıcı < 1.500, kritik değil", deger_turu="hesaplanan")]
     assert d.cihazlar() == [cihaz("A-AS01", "A"), cihaz("A-AP001", "A", tur="AP", ip="10.9.0.2")]
     assert d.baglantilar() == [kablo("L1", "A-AP001", "A-AS01")]
     assert d.surum() == 2
@@ -113,7 +118,12 @@ def test_guncelle_tablo_alani_referans_ve_ek(kampusler, motor):
               ("bina", Degisiklik("guncelle", "A", {"kullanici": "500", "ap": "12"}))])
     c = d.cihazlar()[0]
     assert (c["building_id"], c["region"], c["floor"]) == ("B", "Doğu", "2")
-    assert (d.binalar()[0]["kullanici"], d.binalar()[0]["ap"]) == ("500", "12")
+    a, b = d.binalar()
+    # kullanici saklanır; eszamanli ondan yeniden hesaplanır (K1: ⌈500 × 0,6⌉ = 300).
+    # 'ap' hesaplanan sütundur: yazılan "12" yok sayılır, binadaki AP sayılır (A'da 1 AP).
+    assert (a["kullanici"], a["eszamanli"], a["ap"]) == ("500", "300", "1")
+    # A-AS01 B'ye taşındı: switch sayısı A'da 0, B'de 1 (sayılır, elle güncellenmez)
+    assert (a["sw"], b["sw"]) == ("0", "1")
     assert d.surum() == 3                        # 1 + iki uygula (liste uzunluğu değil, çağrı sayısı)
 
 

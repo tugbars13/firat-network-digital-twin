@@ -31,7 +31,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
+from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
+from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
@@ -115,10 +117,27 @@ class SqlDeposu:
         return {k: list(v) for k, v in self._basliklar.items()}
 
     def binalar(self) -> list[Satir]:
+        """topoloji.csv satırları. Saklanan sütunlar tablodan; hesaplanan 12 sütun (eszamanli … deger_turu)
+        SAKLANMAZ, burada alan/bina_hesabi.py ile cihaz ve bağlantılardan hesaplanır (K3, ADR-019).
+        Böylece bir AP ya da yedek hat eklenince 'ap', 'yedek' sütunları kendiliğinden güncel olur.
+        Fırat'ta hesap = asıl CSV (Kanıt 1: dışa aktarılan dosya bayt bayt aynı)."""
+        basliklar = self._basliklar.get("topoloji", [])
         with Session(self.motor) as s:
-            kayitlar = s.scalars(select(Bina).where(Bina.kampus_id == self.kampus_id).order_by(Bina.id))
-            return [kayittan_satira(b.model_dump(), BINA_ESLEMI, self._basliklar.get("topoloji", []))
-                    for b in kayitlar]
+            kayitlar = list(s.scalars(select(Bina).where(Bina.kampus_id == self.kampus_id).order_by(Bina.id)))
+            ayar = KampusAyarlari(**(s.get(Kampus, self.kampus_id).ayarlar or {}))
+        satirlar = [kayittan_satira(b.model_dump(), BINA_ESLEMI, basliklar) for b in kayitlar]
+        if not kayitlar:
+            return satirlar
+        cihazlar = self.cihazlar()
+        girdi = [{"kod": b.kod, "kat": str(b.kat), "kullanici": str(b.kullanici), "kritik": str(b.kritik),
+                  "bolge": b.bolge or ""} for b in kayitlar]
+        # Veri merkezi: işaretli bina; işaret yoksa kural (graf.veri_merkezi_bul), içe aktarmayla aynı
+        vm = next((b.kod for b in kayitlar if b.veri_merkezi_mi), None) or veri_merkezi_bul(cihazlar)
+        hesap = hesaplanan_sutunlar(girdi, {b.kod: b.elle_degerler for b in kayitlar}, cihazlar,
+                                    self.baglantilar(), vm, ayar)
+        for satir, b in zip(satirlar, kayitlar):
+            satir.update({s: hesap[b.kod][s] for s in HESAPLANAN_SUTUNLAR if s in satir})
+        return satirlar
 
     def cihazlar(self) -> list[Satir]:
         with Session(self.motor) as s:
@@ -218,6 +237,11 @@ class SqlDeposu:
         if varlik not in _VARLIKLAR:
             raise GecersizIstek(f"bilinmeyen varlık: '{varlik}'")
         tablo, eslem = _VARLIKLAR[varlik]
+        if varlik == "bina" and d.veri:
+            # Hesaplanan sütunlar saklanmaz (K3): okumada cihaz/bağlantılardan yeniden hesaplanır.
+            # Hata değil yok sayma, çünkü iki CSV arasındaki farktan gelen taslakta (H4) bu sütunlar
+            # bir cihaz/bağlantı değişikliğinin SONUCU olarak değişmiş görünür; asıl değişiklik oradadır.
+            d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k not in HESAPLANAN_SUTUNLAR})
         if d.islem == "ekle":
             kayit = satirdan_kayda(d.veri or {}, eslem, f"{varlik} değişikliği", sira)
             for ref_alani, (id_alani, ref_varlik) in _REFERANSLAR.items():

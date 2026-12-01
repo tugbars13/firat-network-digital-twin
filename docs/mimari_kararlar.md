@@ -24,6 +24,7 @@
 | ADR-016 | Koordinatlar float kalır (kayıpsızlık sayısal düzeyde) | 30 Kasım 2026 | Kabul |
 | ADR-017 | Yazma = değişiklik listesi; tek `uygula`; CSV salt okunur | 1 Aralık 2026 | Kabul |
 | ADR-018 | Kurallar Strategy; GECERSIZ/CAKISMA/UYARI; yanıt biçimi ve HTTP kodları | 1 Aralık 2026 | Kabul |
+| ADR-019 | Bina sütunları: saklanan / hesaplanan (tek doğruluk kaynağı) | 1 Aralık 2026 | Kabul |
 
 ---
 
@@ -243,3 +244,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Bu düzeltme yüzünden binayı koparan bir değişiklik özette "SPOF azaldı" gibi görünebilirdi. Bunun için özete `cevrimdisi_bina` eklendi.
   - "Yedeksiz bina" sayısı, birincil ve yedekten biri eksik olan binayı sayar. Yalnız yedek hattı kalan bina da tek hatlıdır.
   - Bir yazmada iki SPOF hesabı yapılır (Fırat'ta ~0,2 sn; "önce" önbellekteki modelde bir kez). H2 sonunda ölçülecek.
+
+## ADR-019 · Bina sütunları: saklanan / hesaplanan (tek doğruluk kaynağı)
+
+- **Bağlam:** `topoloji.csv`'nin 23 sütunundan 12'si kullanıcının girdiği değil, başka değerlerden türetilen sütunlardır. Bunlar kullanıcı sayısından K1–K5 kurallarıyla (`eszamanli, cihaz, kablolu, port`), cihaz ve bağlantılardan sayımla (`ap, sw, birincil, birincil_m, yedek, yedek_m`) ve kuraldan metin olarak (`kural_yedek, deger_turu`) üretilir. H1'de kayıpsızlık için `bina.ek`'e metin olarak yazılmışlardı. H2'de cihaz ve kablo eklenince bunlar bayatlardı: bir AP eklenince `ap`, bir yedek hat çekilince `yedek` kendiliğinden değişmezdi.
+- **Seçenekler:** (a) Hepsi yazmada hesaplanıp saklanır; bağlantı değişince bina satırı da güncellenir. (b) Saklanmaz, okumada hesaplanır. (c) Yeni binada boş bırakılır.
+- **Karar:** (b), Tuğba'nın kararı (1 Aralık, K3). Kullanıcı girdisi saklanır: `kod, ad, tur, kat, kullanici, enlem, boylam, kritik, yerleske, bolge, konum_kaynagi`, `elle_degerler`, `veri_merkezi_mi`. Diğer 12 sütun saklanmaz; `SqlDeposu.binalar()` ve dışa aktarma bunları `alan/bina_hesabi.py` ile hesaplar. Ek olarak API için `ap_onerilen` ve `sw_onerilen` (K2/K5 hedefi) hesaplanır.
+  - `ap` / `sw` **sayılır**: binadaki AP sayısı; erişim + sunucu switch'i sayısı (doğrulayıcının T11 tanımı; BIDB'nin `sw = 2` değeri 2 sunucu switch'inden gelir).
+  - `port` hedefe göre hesaplanır: ⌈(AP önerisi + kablolu) × 1,2⌉ (K4). AP önerisi `max(⌈cihaz / 25⌉, kat)`'tır (K2; her katta en az bir AP).
+  - `birincil`/`yedek`: binanın PRIMARY/BACKUP `BUILDING_UPLINK`'inin hedefi `"{cihaz} ({hedef binanın bölgesi})"`; hedef aynı binadaysa "Kendi binası (dağıtım burada)"; hat yoksa "Yok"; veri merkezinde "—".
+  - Elle değer (Fırat'ta yalnız BIDB: ap 6, kablolu 60, sw 2) kuralın yerine geçer. İçe aktarmada `deger_turu`'ndaki "manuel: …" listesinden `bina.elle_degerler`'e yazılır.
+  - K7 eşiği ayar oldu: `KampusAyarlari.yedek_hat_esigi` (Fırat 1500).
+- **Gerekçe:**
+  - Bağlantılar ve cihazlar tek doğruluk kaynağı olur; çelişen iki kopya oluşamaz.
+  - İçe aktarma bu sütunları saklamaz ama **denetler**: CSV'deki değer hesapla aynı değilse aktarım satır ve sütunla durur. Böylece kayıpsızlık korunur.
+  - Kanıt 1 güçlendi. Fırat'ı yeniden içe aktarıp dışa aktarınca 5 CSV bayt bayt aynı çıkıyor: artık bu, "formüller Fırat verisini birebir üretiyor" demek. 20 bina × 12 sütun = 240 değer, `tests/alan/test_bina_hesabi.py`.
+- **Bedeli:**
+  - Bina okuması cihaz ve bağlantıları da okur (Fırat'ta ~1.500 satır; önbellekte kampüs başına bir kez).
+  - Bir CSV'nin hesaplanan sütunu kurala uymuyorsa (başka bir kampüsün elle doldurduğu dosya) içe aktarılamaz. O sütunu silmek ya da `deger_turu`'nda "manuel" demek gerekir.
+  - Yazma isteğinde gelen hesaplanan sütunlar yok sayılır, hata verilmez. Neden: H4'te iki CSV'nin farkından gelen bir taslakta bu sütunlar bir cihaz/bağlantı değişikliğinin sonucu olarak değişmiş görünür.
+  - Veritabanında `bina.deger_turu` sütunu artık kullanılmıyor (boş). Kaldırmak bir göç ister; YAGNI, şimdilik kalır.

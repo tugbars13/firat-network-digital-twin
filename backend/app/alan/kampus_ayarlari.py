@@ -31,6 +31,9 @@ class KampusAyarlari(BaseModel):
     buyume_payi: float = Field(1.2, ge=1, description="K4: port büyüme payı")
     switch_port: int = Field(48, gt=0, description="K5: erişim switch'i port sayısı")
 
+    # --- K7: yedek hat ------------------------------------------------------------------
+    yedek_hat_esigi: int = Field(1500, gt=0, description="K7: bu tepe kullanıcı sayısından itibaren yedek bina hattı gerekir")
+
     # --- K9: fiber güzergâhı -----------------------------------------------------------
     guzergah_katsayisi: float = Field(1.3, ge=1, description="K9: kuş uçuşu mesafe çarpanı")
 

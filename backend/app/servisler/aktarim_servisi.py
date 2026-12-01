@@ -46,6 +46,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlmodel import Session
 
+from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, elle_degerleri_ayikla, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.fark import farki_uygula, satir_farki
 from backend.app.alan.graf import veri_merkezi_bul
@@ -99,6 +100,32 @@ def _veri_merkezi_dogrula(bina_kayitlari: list[dict[str, Any]], cihaz_satirlari:
         raise AktarimHatasi(f"Veri merkezi tutarsız: topoloji.csv '{adaylar[0]}' diyor, "
                             f"cihazlara göre (veri_merkezi_bul) '{kural}'")
     return adaylar[0]
+
+
+def _hesaplanan_sutunlari_ayikla(bina_satirlari: list[Satir], bina_kayitlari: list[dict[str, Any]],
+                                 cihaz_satirlari: list[Satir], baglanti_satirlari: list[Satir], vm: str) -> None:
+    """Hesaplanan bina sütunları SAKLANMAZ ama DENETLENİR (K3, ADR-019; 1 Aralık).
+
+    1. deger_turu "manuel: ap, kablolu, sw" ise o değerler elle_degerler'e yazılır (BIDB).
+    2. 12 hesaplanan sütun alan/bina_hesabi.py ile yeniden hesaplanır; CSV'deki her değer hesapla
+       aynı olmalı, değilse aktarım durur (satır ve sütun söylenir). Neden durur? Saklanmayan bir
+       değer okumada yeniden hesaplanacak; farklıysa veri sessizce değişmiş olurdu (kayıpsızlık).
+    3. Bu sütunlar kayıttan (ek ve deger_turu) çıkarılır. Kayıtları yerinde değiştirir.
+    CSV'de olmayan hesaplanan sütun denetlenmez (yeni kampüsün CSV'si yalnız zorunlu sütunları içerebilir).
+    """
+    try:
+        elle = {s["kod"]: elle_degerleri_ayikla(s) for s in bina_satirlari}
+    except (ValueError, KeyError) as h:
+        raise AktarimHatasi(f"topoloji.csv deger_turu: {h}") from None
+    hesap = hesaplanan_sutunlar(bina_satirlari, elle, cihaz_satirlari, baglanti_satirlari, vm, KampusAyarlari())
+    for i, (satir, kayit) in enumerate(zip(bina_satirlari, bina_kayitlari), 2):
+        h = hesap[satir["kod"]]
+        for sutun in HESAPLANAN_SUTUNLAR:
+            if sutun in satir and satir[sutun] != h[sutun]:
+                raise AktarimHatasi(f"topoloji.csv satır {i} ({satir['kod']}), sütun '{sutun}': CSV '{satir[sutun]}', "
+                                    f"hesaplanan '{h[sutun]}' (bu sütun saklanmaz, okumada hesaplanır)")
+        ek = {k: v for k, v in (kayit["ek"] or {}).items() if k not in HESAPLANAN_SUTUNLAR}
+        kayit.update(ek=ek or None, deger_turu=None, elle_degerler=elle[satir["kod"]])
 
 
 def _sekiller(geojson: dict[str, Any] | None, bina_kodlari: set[str]) -> dict[str, dict[str, Any]]:
@@ -171,6 +198,7 @@ def _yaz(oturum: Session, klasor: Path, kod: str, ad: str, taslak_klasoru: Path 
         for uc in ("kaynak_kod", "hedef_kod"):
             if l[uc] not in cihaz_binasi:
                 raise AktarimHatasi(f"links.csv satır {i} ({l['kod']}): '{l[uc]}' cihazı yok")
+    _hesaplanan_sutunlari_ayikla(bina_satirlari, binalar, cihaz_satirlari, baglanti_satirlari, vm)
 
     # 4) Yaz ------------------------------------------------------------------------------
     eski = oturum.scalar(select(Kampus.id).where(Kampus.kod == kod))
