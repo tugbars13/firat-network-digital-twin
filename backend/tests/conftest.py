@@ -90,19 +90,25 @@ def oturum(motor) -> Iterator[Session]:
 
 # --- API istemcileri ---------------------------------------------------------------------------
 
-def api_istemcisi(depo_fabrikasi):
+def api_istemcisi(depo_fabrikasi, kampus_deposu=None):
     """Verilen depo fabrikasıyla çalışan ayrı bir uygulama + test istemcisi.
     Neden ayrı uygulama? dependency_overrides uygulamaya bağlıdır; CSV ve SQL istemcileri
-    aynı oturumda birbirini ezmesin. Önbellek istemci başına tektir (her istekte yeniden kurulmaz)."""
+    aynı oturumda birbirini ezmesin. Önbellek istemci başına tektir (her istekte yeniden kurulmaz).
+    kampus_deposu: /api/kampusler uç noktalarının deposu. Verilmezse o uç noktalar hata verir;
+    testler hiçbir durumda .env'deki asıl veritabanına yazmamalı."""
     from fastapi.testclient import TestClient
 
-    from backend.app.api.bagimliliklar import kampus_onbellegi
+    from backend.app.api import bagimliliklar
     from backend.app.main import uygulama_olustur
     from backend.app.servisler.kampus_servisi import KampusOnbellegi
 
     app = uygulama_olustur()
     onbellek = KampusOnbellegi(depo_fabrikasi)
-    app.dependency_overrides[kampus_onbellegi] = lambda: onbellek
+    app.dependency_overrides[bagimliliklar.kampus_onbellegi] = lambda: onbellek
+
+    def kampus_deposu_yok():
+        raise RuntimeError("Bu test istemcisine kampus_deposu verilmedi (asıl veritabanına yazılmasın)")
+    app.dependency_overrides[bagimliliklar.kampus_deposu] = (lambda: kampus_deposu) if kampus_deposu else kampus_deposu_yok
     return TestClient(app)
 
 

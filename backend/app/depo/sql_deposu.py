@@ -12,26 +12,84 @@ aynı sözlükleri (CSV sütun adları, metin değerler, aynı sıra) döndürü
 - Satır sırası: id sırası. İçe aktarma satırları CSV sırasıyla eklediği için id sırası = CSV sırası.
   (veri_merkezi_bul gibi kurallar eşitlikte sıraya baktığı için bu önemlidir.)
 
-Neden her metot kendi kısa oturumunu açıyor? Depo salt okunur ve tek seferlik okumalar yapar;
-oturumu dışarıdan almak, FastAPI dışındaki kullanıcıları (doğrulayıcı, dışa aktarma, testler)
-oturum yönetmeye zorlardı. Yazma işleri (H2) servis katmanında, tek işlemde yapılacak.
+Neden her metot kendi kısa oturumunu açıyor? Okumalar tek seferliktir; oturumu dışarıdan almak,
+FastAPI dışındaki kullanıcıları (doğrulayıcı, dışa aktarma, testler) oturum yönetmeye zorlardı.
+Yazma (H2, ADR-017) da tek metottur: uygula(değişiklik listesi) kendi oturumunu açar ve listenin
+tamamını TEK işlemde yazar; servis işlem sınırını düşünmek zorunda kalmaz.
 
 Örnek:
     depo = SqlDeposu(motor(), "firat")
     depo.cihazlar()[0] → {"device_id": "BIDB-CS01", "device_name": "Çekirdek switch'i 1", ...}
 """
+import logging
+from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Engine, select
+from psycopg import errors as pg_hatalari
+from sqlalchemy import Engine, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
-from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir
+from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik
+from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi
+from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
-                                               kayittan_satira)
-from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, Kampus, Taslak,
-                                            TaslakDegisiklik)
+                                               CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
+                                               VARSAYILAN_BASLIKLAR, AktarimHatasi, Eslem,
+                                               kablo_turu_adi, katalog_modeli, kayittan_satira,
+                                               satirdan_kayda)
+from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
+                                            Taslak, TaslakDegisiklik)
+
+_log = logging.getLogger(__name__)
+
+# Varlık → (tablo, CSV ⇄ tablo eşlemesi). Değişiklik verisi CSV sütun adlarıyla gelir (alan dili).
+_VARLIKLAR: dict[str, tuple[type, Eslem]] = {
+    "bina": (Bina, BINA_ESLEMI), "cihaz": (Cihaz, CIHAZ_ESLEMI), "baglanti": (Baglanti, BAGLANTI_ESLEMI)}
+_VARLIK_ADI = {"bina": "Bina", "cihaz": "Cihaz", "baglanti": "Bağlantı"}
+# Kod ile tutulan referans alanı → tablodaki kimlik sütunu ve hangi varlığın kodu olduğu
+_REFERANSLAR = {"bina_kod": ("bina_id", "bina"), "kaynak_kod": ("kaynak_cihaz_id", "cihaz"),
+                "hedef_kod": ("hedef_cihaz_id", "cihaz")}
+
+
+def tohum_ekle(oturum: Session) -> tuple[int, int]:
+    """Sentetik katalog ve kablo türlerinden EKSİK olanları ekler (genel: kampus_id boş).
+    Ad zaten varsa dokunmaz; böylece tekrar çalıştırmak kopya üretmez (0002 göçündeki
+    UNIQUE NULLS NOT DISTINCT bunu veritabanında da garanti eder). Commit etmez.
+    (1 Aralık'ta servisler/aktarim_servisi.py'den taşındı: API'den kampüs eklerken de gerekiyor.)"""
+    var_model = set(oturum.scalars(select(CihazKatalogu.model).where(CihazKatalogu.kampus_id.is_(None))))
+    var_kablo = set(oturum.scalars(select(KabloTuru.ad).where(KabloTuru.kampus_id.is_(None))))
+    yeni_m = [CihazKatalogu(**m, fiyat_kaynagi=FIYAT_KAYNAGI) for m in CIHAZ_KATALOGU if m["model"] not in var_model]
+    yeni_k = [KabloTuru(**k, fiyat_kaynagi=FIYAT_KAYNAGI) for k in KABLO_TURLERI if k["ad"] not in var_kablo]
+    oturum.add_all(yeni_m + yeni_k)
+    oturum.flush()
+    return len(yeni_m), len(yeni_k)
+
+
+def _veritabani_hatasi(h: IntegrityError, islem: str) -> Exception | None:
+    """YALNIZ bilinen kısıt ihlallerini alan hatasına çevirir (K10); tanımadığı her şey için None
+    döner ve çağıran asıl hatayı yükseltir (500, loglanır). Neden dar? Her veritabanı hatasını
+    409/422'ye çevirmek, kod hatalarını (ör. eksik zorunlu alan = NOT NULL) "kullanıcı hatası" gibi
+    gösterip gizlerdi. Bağlantı hataları (OperationalError) buraya hiç gelmez: main.py'de 503'tür.
+
+        UNIQUE                        → 409  kod/IP zaten var
+        FOREIGN KEY, ekle/güncelle    → 422  gövdedeki referans (bina, cihaz) yok
+        FOREIGN KEY, sil              → 409  silinen kayda bağlı kayıtlar var (binada cihaz)
+        CHECK                         → 422  değer kuralı (kat ≥ 1, kendine bağlantı ...)
+
+    islem: hatanın oluştuğu değişikliğin işlemi ('ekle' | 'guncelle' | 'sil'). FK ihlalinin iki
+    anlamı yalnız buna bakılarak ayrılır (her adımdan sonra flush yapıldığı için hata o adımdadır).
+    Normalde servis/depo bunları önceden yakalar; bu, son savunma hattıdır."""
+    mesaj = f"Veritabanı kuralı reddetti: {str(h.orig).splitlines()[0]}"
+    if isinstance(h.orig, pg_hatalari.UniqueViolation):
+        return Cakisma(mesaj)
+    if isinstance(h.orig, pg_hatalari.ForeignKeyViolation):
+        return Cakisma(mesaj) if islem == "sil" else GecersizIstek(mesaj)
+    if isinstance(h.orig, pg_hatalari.CheckViolation):
+        return GecersizIstek(mesaj)
+    return None
 
 
 class SqlDeposu:
@@ -93,6 +151,147 @@ class SqlDeposu:
             return None
         return {"type": "FeatureCollection", "features": sekiller}
 
+    # --- yazma (H2, ADR-017) -------------------------------------------------------------------
+
+    def uygula(self, degisiklikler: Sequence[VarlikDegisikligi]) -> None:
+        """Değişiklik listesini TEK İŞLEMDE uygular; sonunda kampus.surum 1 artar.
+
+        Değişiklik verisi CSV sütun adlarıyla gelir ('device_id', 'building_id' ...), içe aktarmadaki
+        eşleme (satirdan_kayda) ile tablo alanlarına çevrilir; bilinmeyen sütun "ek"e gider.
+        Kodlar kimliğe (id) yalnız BU kampüs içinde çevrilir: başka kampüsün binası/cihazı
+        "yok" sayılır → GecersizIstek (ADR-014, kampüsler arası tutarlılık).
+        Her adımdan sonra flush: aynı listede önce eklenen binaya sonra cihaz eklenebilsin.
+
+        Hatalar: GecersizIstek (422), Cakisma (409), KayitBulunamadi (404); hangi kısıtın hangisine
+        çevrildiği _veritabani_hatasi'nda. Bağlantı hatası (OperationalError → 503) ve tanınmayan
+        her veritabanı hatası olduğu gibi yükselir (500; tanınmayan loglanır). Hiçbirinde hiçbir şey
+        yazılmaz (geri alma).
+
+        Örnek: depo.uygula([("cihaz", Degisiklik("guncelle", "BIDB-CS02", {"building_id": "KUT"}))])
+        """
+        islem = ""
+        with Session(self.motor) as s:
+            try:
+                for sira, (varlik, d) in enumerate(degisiklikler, 1):
+                    islem = d.islem
+                    self._uygula_bir(s, sira, varlik, d)
+                kampus = s.get(Kampus, self.kampus_id)
+                kampus.surum += 1
+                s.commit()
+            except IntegrityError as h:
+                s.rollback()
+                alan_hatasi = _veritabani_hatasi(h, islem)
+                if alan_hatasi is None:          # bilinmeyen kısıt: kod hatası, gizlenmez (500)
+                    _log.exception("'%s' kampüsünde beklenmeyen veritabanı hatası", self.kampus_kod)
+                    raise
+                raise alan_hatasi from None
+            except AktarimHatasi as h:          # geçersiz değer (sayı değil, IP değil ...): veritabanına gitmeden
+                s.rollback()
+                raise GecersizIstek(str(h)) from None
+            except Exception:
+                # OperationalError (bağlantı → main.py'de 503) ve diğerleri olduğu gibi yükselir; oturum geri alınır
+                s.rollback()
+                raise
+
+    def surum(self) -> int:
+        """Kampüsün güncel sürümü (her başarılı uygula'da +1; H4'te taslak çakışma kontrolü)."""
+        with Session(self.motor) as s:
+            return s.get(Kampus, self.kampus_id).surum
+
+    def _bul(self, s: Session, varlik: str, kod: str):
+        tablo, _ = _VARLIKLAR[varlik]
+        nesne = s.scalars(select(tablo).where(tablo.kampus_id == self.kampus_id, tablo.kod == kod)).one_or_none()
+        if nesne is None:
+            raise KayitBulunamadi(f"{_VARLIK_ADI[varlik]} '{kod}' bu kampüste yok")
+        return nesne
+
+    def _referans_id(self, s: Session, varlik: str, kod: str) -> int:
+        """İstek gövdesindeki bir referans (bina/cihaz kodu) → kimlik. Yoksa 422: adresteki kayıt
+        değil gövdedeki referans bulunamadı; istek kendi başına geçersiz (K10)."""
+        tablo, _ = _VARLIKLAR[varlik]
+        id_ = s.scalar(select(tablo.id).where(tablo.kampus_id == self.kampus_id, tablo.kod == kod))
+        if id_ is None:
+            raise GecersizIstek(f"{_VARLIK_ADI[varlik]} '{kod}' '{self.kampus_kod}' kampüsünde yok")
+        return id_
+
+    def _uygula_bir(self, s: Session, sira: int, varlik: str, d: Degisiklik) -> None:
+        if varlik not in _VARLIKLAR:
+            raise GecersizIstek(f"bilinmeyen varlık: '{varlik}'")
+        tablo, eslem = _VARLIKLAR[varlik]
+        if d.islem == "ekle":
+            kayit = satirdan_kayda(d.veri or {}, eslem, f"{varlik} değişikliği", sira)
+            for ref_alani, (id_alani, ref_varlik) in _REFERANSLAR.items():
+                if ref_alani in kayit:
+                    kayit[id_alani] = self._referans_id(s, ref_varlik, kayit.pop(ref_alani))
+            if varlik == "cihaz":
+                kayit["katalog_id"] = self._katalog_id(s, kayit.get("tur", ""))
+            if varlik == "baglanti":
+                kayit["kablo_turu_id"] = self._kablo_turu_id(s, kayit)
+            s.add(tablo(kampus_id=self.kampus_id, **kayit))
+        elif d.islem == "guncelle":
+            nesne = self._bul(s, varlik, d.kod)
+            for sutun, metin in (d.veri or {}).items():
+                self._alani_guncelle(s, nesne, eslem, sutun, metin)
+        elif d.islem == "sil":
+            s.delete(self._bul(s, varlik, d.kod))
+        else:
+            raise GecersizIstek(f"bilinmeyen işlem: '{d.islem}'")
+        s.flush()
+
+    def _alani_guncelle(self, s: Session, nesne, eslem: Eslem, sutun: str, metin: str | None) -> None:
+        """Tek sütunu günceller. Tabloda karşılığı varsa o alan, yoksa "ek" (kayıpsızlık ilkesi).
+        metin None: sütunu kaldır (alan/fark.py'deki anlamla aynı)."""
+        if sutun not in eslem:
+            ek = dict(nesne.ek or {})           # yeni sözlük: JSONB değişikliği SQLAlchemy'ye görünsün
+            if metin is None:
+                ek.pop(sutun, None)
+            else:
+                ek[sutun] = metin
+            nesne.ek = ek or None
+            return
+        alan, cevir = eslem[sutun]
+        if alan == "kod":
+            raise GecersizIstek(f"kod değiştirilemez ('{sutun}'); silip yeniden ekleyin")
+        try:
+            deger = None if metin is None else cevir(metin)
+        except ValueError as h:
+            raise GecersizIstek(f"'{sutun}': {h}") from None
+        if alan in _REFERANSLAR:
+            id_alani, ref_varlik = _REFERANSLAR[alan]
+            setattr(nesne, id_alani, self._referans_id(s, ref_varlik, deger))
+        else:
+            setattr(nesne, alan, deger)
+
+    def _katalog_id(self, s: Session, tur: str) -> int:
+        """Cihaz türünün katalog modeli (genel ya da bu kampüse özel). Parça 3'te istekten seçilecek;
+        şimdilik içe aktarmadaki kural: her türün tek modeli (katalog_modeli)."""
+        try:
+            model = katalog_modeli(tur)
+        except AktarimHatasi as h:
+            raise GecersizIstek(str(h)) from None
+        id_ = s.scalar(select(CihazKatalogu.id).where(
+            CihazKatalogu.model == model,
+            or_(CihazKatalogu.kampus_id.is_(None), CihazKatalogu.kampus_id == self.kampus_id)))
+        if id_ is None:
+            raise GecersizIstek(f"katalogda '{model}' modeli yok")
+        return id_
+
+    def _kablo_turu_id(self, s: Session, kayit: dict[str, Any]) -> int:
+        """Bağlantının kablo türü, içe aktarmadaki kuralla (kablo_turu_adi): bakır / çok modlu / tek modlu."""
+        eksik = [a for a in ("kaynak_cihaz_id", "hedef_cihaz_id", "tur", "hiz_gbps") if a not in kayit]
+        if eksik:
+            raise GecersizIstek(f"bağlantıda eksik alan: {eksik}")
+        binalar = {s.get(Cihaz, kayit[u]).bina_id for u in ("kaynak_cihaz_id", "hedef_cihaz_id")}
+        try:
+            ad = kablo_turu_adi(kayit["tur"], kayit["hiz_gbps"], ayni_bina=len(binalar) == 1)
+        except AktarimHatasi as h:
+            raise GecersizIstek(str(h)) from None
+        id_ = s.scalar(select(KabloTuru.id).where(
+            KabloTuru.ad == ad, or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == self.kampus_id)))
+        if id_ is None:
+            raise GecersizIstek(f"kablo türü '{ad}' tanımlı değil")
+        return id_
+
     def taslak_degisiklikleri(self, taslak_ad: str) -> list[tuple[str, Degisiklik]]:
         """Adı verilen taslağın değişiklikleri, uygulama sırasıyla: [(varlik, Degisiklik), ...].
         varlik: 'bina' | 'cihaz' | 'baglanti'. Taslak yoksa LookupError (mesajda var olanlar)."""
@@ -105,3 +304,46 @@ class SqlDeposu:
             satirlar = s.scalars(select(TaslakDegisiklik).where(TaslakDegisiklik.taslak_id == taslak.id)
                                  .order_by(TaslakDegisiklik.sira))
             return [(d.varlik, Degisiklik(d.islem, d.kod, d.veri)) for d in satirlar]
+
+
+def _kampus_bilgisi(k: Kampus) -> dict[str, Any]:
+    return {"kod": k.kod, "ad": k.ad, "aciklama": k.aciklama, "sentetik": k.sentetik, "surum": k.surum}
+
+
+class SqlKampusDeposu:
+    """Veritabanındaki kampüslerin listesi ve yeni kampüs ekleme (KampusDeposu'na uyar, UC-15).
+
+    Neden SqlDeposu'ndan ayrı? SqlDeposu TEK bir kampüsün içini okur/yazar ve kurulurken kampüsün
+    var olmasını ister; kampüs eklemek ise henüz olmayan bir kampüs üzerinde iştir.
+    """
+
+    def __init__(self, motor: Engine):
+        self.motor = motor
+
+    def kampusler(self) -> list[dict[str, Any]]:
+        with Session(self.motor) as s:
+            return [_kampus_bilgisi(k) for k in s.scalars(select(Kampus).order_by(Kampus.kod))]
+
+    def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
+        """Boş kampüs: Fırat varsayılan ayarları (KampusAyarlari) ve data/ biçimindeki sütun başlıkları.
+        Genel katalog/kablo tohumu eksikse eklenir (veritabanına ilk kez API'den kampüs ekleniyorsa
+        cihaz ekleyebilmek için katalog gerekir). Kod varsa Cakisma (409)."""
+        with Session(self.motor) as s:
+            if s.scalar(select(Kampus.id).where(Kampus.kod == kod)) is not None:
+                raise Cakisma(f"'{kod}' kodlu kampüs zaten var")
+            tohum_ekle(s)
+            kampus = Kampus(kod=kod, ad=ad, aciklama=aciklama, sentetik=True,
+                            ayarlar=KampusAyarlari().model_dump(),
+                            ek={"csv_basliklari": {k: list(v) for k, v in VARSAYILAN_BASLIKLAR.items()}})
+            s.add(kampus)
+            try:
+                s.commit()
+            except IntegrityError as h:        # aynı anda iki istek aynı kodu eklerse (UNIQUE → 409)
+                s.rollback()
+                alan_hatasi = _veritabani_hatasi(h, "ekle")
+                if alan_hatasi is None:
+                    _log.exception("kampüs eklenirken beklenmeyen veritabanı hatası")
+                    raise
+                raise alan_hatasi from None
+            s.refresh(kampus)
+            return _kampus_bilgisi(kampus)

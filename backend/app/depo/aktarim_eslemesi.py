@@ -97,6 +97,21 @@ BAGLANTI_ESLEMI: Eslem = {
 }
 
 
+# Yeni (boş) kampüsün CSV sütun sırası: data/ klasöründeki biçim (plan bölüm 7: "biçim data/ ile
+# aynıdır"). Neden gerekli? SqlDeposu satırları kampus.ek.csv_basliklari'na göre kurar; başlık
+# listesi boş olursa API'den eklenen her bina/cihaz/bağlantı BOŞ sözlük olarak okunurdu.
+# İçe aktarılan kampüs kendi dosyasının başlıklarını kullanmaya devam eder.
+VARSAYILAN_BASLIKLAR: dict[str, list[str]] = {
+    "topoloji": ["kod", "ad", "tur", "kat", "kullanici", "eszamanli", "cihaz", "ap", "kablolu", "port", "sw",
+                 "yerleske", "bolge", "birincil", "birincil_m", "yedek", "yedek_m", "kural_yedek",
+                 "enlem", "boylam", "konum_kaynagi", "deger_turu", "kritik"],
+    "devices": ["device_id", "device_name", "device_type", "building_id", "region", "layer", "management_ip",
+                "status", "synthetic_data", "role", "floor"],
+    "links": ["link_id", "source_device", "target_device", "link_type", "bandwidth_gbps", "fiber_length_m",
+              "primary_or_backup", "status", "synthetic_data", "length_basis", "srlg"],
+}
+
+
 def satirdan_kayda(satir: Satir, eslem: Eslem, dosya: str, sira: int) -> dict[str, Any]:
     """CSV satırını tablo alanlarına çevirir; eşlemede olmayan sütunlar 'ek'e gider.
 

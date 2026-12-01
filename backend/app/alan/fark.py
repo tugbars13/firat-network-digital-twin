@@ -33,6 +33,14 @@ class FarkHatasi(ValueError):
     taslağın yanlış uygulandığını gizlerdi; bu yüzden hata verilir."""
 
 
+class KodZatenVar(FarkHatasi):
+    """'ekle' edilen kod zaten var. Yazma servisinde 409 (Cakisma) olur (1 Aralık)."""
+
+
+class KodYok(FarkHatasi):
+    """'guncelle'/'sil' edilen kod yok. Yazma servisinde 404 (KayitBulunamadi) olur (1 Aralık)."""
+
+
 def satir_farki(once: list[Satir], sonra: list[Satir], anahtar: str) -> list[Degisiklik]:
     """'once'yi 'sonra'ya çeviren değişiklikleri döndürür.
 
@@ -84,10 +92,10 @@ def farki_uygula(satirlar: list[Satir], degisiklikler: Iterable[Degisiklik], ana
         yer = {s[anahtar]: i for i, s in enumerate(sonuc)}
         if d.islem == "ekle":
             if d.kod in yer:
-                raise FarkHatasi(f"'{d.kod}' zaten var, eklenemez")
+                raise KodZatenVar(f"'{d.kod}' zaten var, eklenemez")
             sonuc.append(dict(d.veri or {}))
         elif d.kod not in yer:
-            raise FarkHatasi(f"'{d.kod}' bulunamadı ({d.islem} uygulanamaz)")
+            raise KodYok(f"'{d.kod}' bulunamadı ({d.islem} uygulanamaz)")
         elif d.islem == "sil":
             del sonuc[yer[d.kod]]
         elif d.islem == "guncelle":

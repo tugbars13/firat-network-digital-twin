@@ -51,11 +51,10 @@ from backend.app.alan.fark import farki_uygula, satir_farki
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.csv_deposu import CsvDeposu
-from backend.app.depo.sql_deposu import SqlDeposu
+from backend.app.depo.sql_deposu import SqlDeposu, tohum_ekle
 from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
                                             Taslak, TaslakDegisiklik)
 from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
-                                               CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
                                                AktarimHatasi, kablo_turu_adi, katalog_modeli,
                                                satirdan_kayda)
 
@@ -80,19 +79,8 @@ class AktarimOzeti:
     cihaz_turleri: dict[str, int] = field(default_factory=dict)
 
 
-# --- tohum -----------------------------------------------------------------------------------
-
-def tohum_ekle(oturum: Session) -> tuple[int, int]:
-    """Sentetik katalog ve kablo türlerinden EKSİK olanları ekler (genel: kampus_id boş).
-    Ad zaten varsa dokunmaz; böylece tekrar çalıştırmak kopya üretmez (0002 göçündeki
-    UNIQUE NULLS NOT DISTINCT bunu veritabanında da garanti eder). Commit etmez."""
-    var_model = set(oturum.scalars(select(CihazKatalogu.model).where(CihazKatalogu.kampus_id.is_(None))))
-    var_kablo = set(oturum.scalars(select(KabloTuru.ad).where(KabloTuru.kampus_id.is_(None))))
-    yeni_m = [CihazKatalogu(**m, fiyat_kaynagi=FIYAT_KAYNAGI) for m in CIHAZ_KATALOGU if m["model"] not in var_model]
-    yeni_k = [KabloTuru(**k, fiyat_kaynagi=FIYAT_KAYNAGI) for k in KABLO_TURLERI if k["ad"] not in var_kablo]
-    oturum.add_all(yeni_m + yeni_k)
-    oturum.flush()
-    return len(yeni_m), len(yeni_k)
+# tohum_ekle 1 Aralık'ta depo/sql_deposu.py'ye taşındı: API'den kampüs eklerken de gerekiyor ve
+# depo servisi import edemez (katman kuralı). Buradan da çağrılabilsin diye yukarıda import edildi.
 
 
 # --- yardımcılar -------------------------------------------------------------------------------

@@ -7,15 +7,17 @@ app.dependency_overrides[kampus_onbellegi] ile CSV'ye ya da test veritabanına b
 uygulama kodu değişmez.
 
 Zincir:  kampus_modeli(kod) ← kampus_onbellegi() ← depo_fabrikasi(ayarlar) ← CsvDeposu | SqlDeposu
+Yazma:   topoloji_servisi ← kampus_onbellegi() + kampus_deposu() ← CsvKampusDeposu | SqlKampusDeposu
 """
 from collections.abc import Callable
 from functools import lru_cache
 
 from fastapi import Depends
 
-from backend.app.alan.depo_arayuzu import DepoArayuzu, KampusBulunamadi
+from backend.app.alan.depo_arayuzu import DepoArayuzu, KampusBulunamadi, KampusDeposu
 from backend.app.altyapi.yapilandirma import Ayarlar, ayarlari_getir
 from backend.app.servisler.kampus_servisi import KampusModeli, KampusOnbellegi
+from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 # Eski adresler (/api/binalar ...) bu kampüse yönlenir (karar 9; 16 Aralık'ta kaldırılacak).
 ESKI_ADRES_KAMPUSU = "firat"
@@ -45,6 +47,25 @@ def depo_fabrikasi(ayar: Ayarlar) -> Callable[[str], DepoArayuzu]:
 def kampus_onbellegi() -> KampusOnbellegi:
     """Uygulama boyunca tek önbellek (ilk istekte ayarlardan kurulur)."""
     return KampusOnbellegi(depo_fabrikasi(ayarlari_getir()))
+
+
+@lru_cache
+def kampus_deposu() -> KampusDeposu:
+    """Kampüs listesi/ekleme deposu, depo_fabrikasi ile aynı ayara göre (csv | sql)."""
+    ayar = ayarlari_getir()
+    if ayar.depo_turu == "csv":
+        from backend.app.depo.csv_deposu import CsvKampusDeposu
+        return CsvKampusDeposu(ayar.csv_kampus_kodu, ayar.csv_kampus_adi)
+    from backend.app.altyapi.veritabani import motor
+    from backend.app.depo.sql_deposu import SqlKampusDeposu
+    return SqlKampusDeposu(motor())
+
+
+def topoloji_servisi(onbellek: KampusOnbellegi = Depends(kampus_onbellegi),
+                     kd: KampusDeposu = Depends(kampus_deposu)) -> TopolojiServisi:
+    """Yazma servisi. Okuma API'siyle AYNI önbelleği kullanır: yazma onu temizleyince bir sonraki
+    okuma taze veriyi görür."""
+    return TopolojiServisi(onbellek, kd)
 
 
 def kampus_modeli(kod: str, onbellek: KampusOnbellegi = Depends(kampus_onbellegi)) -> KampusModeli:

@@ -39,6 +39,7 @@ class Ayarlar(BaseSettings):
     depo_turu: Literal["sql", "csv"] = "sql"
     csv_klasoru: Path = KOK / "data"
     csv_kampus_kodu: str = "firat"
+    csv_kampus_adi: str = "Fırat Üniversitesi (örnek kampüs, sentetik veri)"   # GET /api/kampusler (CSV)
 
     def _adres(self, veritabani: str) -> str:
         return (f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"

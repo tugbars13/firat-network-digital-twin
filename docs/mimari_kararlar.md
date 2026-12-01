@@ -22,6 +22,8 @@
 | ADR-014 | Kampüsler arası tutarlılık servis katmanında | 30 Kasım 2026 | Kabul |
 | ADR-015 | Depo seçimi yapılandırmadan; veritabanı yoksa 503 | 30 Kasım 2026 | Kabul |
 | ADR-016 | Koordinatlar float kalır (kayıpsızlık sayısal düzeyde) | 30 Kasım 2026 | Kabul |
+| ADR-017 | Yazma = değişiklik listesi; tek `uygula`; CSV salt okunur | 1 Aralık 2026 | Kabul |
+| ADR-018 | Kurallar Strategy; GECERSIZ/CAKISMA/UYARI; yanıt biçimi ve HTTP kodları | 1 Aralık 2026 | Kabul |
 
 ---
 
@@ -202,3 +204,42 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Karar:** (a).
 - **Gerekçe:** `38.10` ile `38.1` aynı konumdur; mesafe (K9), harita ve 3B hesapları sayıyı kullanır, metni değil (YAGNI). Göç ve `Decimal` dönüşümü bir kazanç getirmeden iş ve risk ekler.
 - **Bedeli:** Başka bir kampüsün CSV'si sonu sıfırlı koordinat içerirse, dışa aktarılan dosya metin olarak farklı (değer olarak aynı) olur. Bu davranış `tests/depo/test_sql_deposu.py: test_sinir_koordinat_metni_degil_sayisal_degeri_korunur` ile belgelenir. Metin eşitliği gerekirse tek göçle (b)'ye geçilebilir.
+
+## ADR-017 · Yazma = değişiklik listesi; depoda tek `uygula`; CSV deposu salt okunur
+
+- **Bağlam:** H2'de bina, cihaz ve kablo eklenip düzenlenip silinecek. H4'te aynı değişiklikler önce bir taslakta toplanacak (ADR-009). Yazma yolu şimdi öyle kurulmalı ki taslak geldiğinde ikinci bir yazma yolu yazılmasın. Ayrıca API, Docker kapalıyken CSV deposuyla da çalışabiliyor (ADR-015).
+- **Seçenekler (yazma biçimi):** (a) Depoda tek metot: `uygula(değişiklik listesi)` (Command). (b) Varlık başına metotlar (`bina_ekle`, `cihaz_sil` …). (c) Servis doğrudan SQLModel oturumu kullanır.
+- **Seçenekler (CSV):** (a) Salt okunur; yazma isteği açık hata (405). (b) CSV dosyalarına yaz. (c) Uygulamada bellek içi yazılabilir depo.
+- **Karar:** Yazma (a): her kullanıcı işlemi `[(varlik, Degisiklik), …]` listesine çevrilir. Liste `YazilabilirDepo.uygula` ile **tek işlemde** yazılır (ya hepsi ya hiçbiri) ve `kampus.surum` 1 artar. CSV (a): `CsvDeposu` yazma arayüzünü uygulamaz; servis `SaltOkunurDepo` fırlatır, API 405 döner. `YazilabilirDepo`, `DepoArayuzu`'ndan ayrı bir `Protocol`'dür. Kampüs listeleme/ekleme ayrı bir `KampusDeposu`'dur (`SqlKampusDeposu`, `CsvKampusDeposu`).
+- **Gerekçe:**
+  - Liste biçimi `taslak_degisiklik` tablosuyla ve `SqlDeposu.taslak_degisiklikleri()` çıktısıyla aynıdır. H4'te değişen tek adım "listeyi asıl tabloya yaz" yerine "listeyi taslağa yaz" olur; taslak onayı da yine `uygula` çağrısıdır. Kanıt: Fırat'ın veritabanı kopyasına Senaryo B'nin 7 değişikliği `uygula` ile yazılınca `data/senaryo_b/` birebir çıkıyor (`tests/firat/test_firat_yazma.py`).
+  - Birden çok kaydı etkileyen işlemler (zincirli bina silme, bina taşınınca K9 uzunlukları) tek listedir; ya tamamı yazılır ya hiçbiri.
+  - Yazmadan önce aynı liste bellekteki modele uygulanır (`AgModeli.uygula`, `alan/fark.py: farki_uygula`), kurallar önce/sonra modele bakar. Veritabanına giden ve denetlenen değişiklik aynı nesnedir.
+  - Ayrı arayüz, arayüz ayrımı ilkesidir (SOLID "I"): CSV deposuna "yazamam" diyen boş metotlar eklenmez.
+  - CSV (b) `data/` dosyalarını, yani golden master'ı ve 22/22 kanıtını değiştirirdi. CSV (c), yeniden başlatınca kaybolan "yazılmış gibi" değişiklikler üretirdi (ADR-015'teki sessiz kayıp kaygısı).
+- **Bedeli:**
+  - Kodları kimliğe çevirme depodadır (`_referans_id`); başka kampüsün kaydı "yok" sayılır (ADR-014 bu yolla uygulanır).
+  - Docker'sız çalışırken düzenleme yapılamaz.
+  - Servis testleri için `tests/sahte_depo.py` (bellek içi, yalnız testte) gerekti. Veritabanının gerçek davranışı (tek işlem, kısıtlar) ayrıca `tests/depo/test_sql_deposu_yazma.py`'de sınanır.
+  - Yazmalar bir kilitle sırayla yapılır (tek kullanıcı). Çok kullanıcıda `surum` ile iyimser kilit gerekir.
+
+## ADR-018 · Tasarım kuralları Strategy; GECERSIZ / CAKISMA / UYARI; yanıt biçimi ve HTTP kodları
+
+- **Bağlam:** Her yazmada kurallar denetlenmeli. Plan bölüm 5 "HATA varsa 422" diyordu. H2 planında (karar K10) hatanın türüne göre farklı kod istendi. Ayrıca Fırat'ta zaten 25 SPOF var; bunların her yanıtta tekrar edilmesi gürültü olur.
+- **Seçenekler:** Kural yapısı: (a) her kural ayrı sınıf, ortak sözleşme (Strategy); (b) tek büyük doğrulama fonksiyonu. Yanıttaki uyarılar: (a) yalnız bu değişikliğin getirdikleri; (b) hepsi. Silme yanıtı: (a) 200 + gövde; (b) 204 gövdesiz. Kodlar: (a) 404/409/422 ayrımı; (b) bütün HATA'lar 422.
+- **Karar:** Hepsinde (a).
+  - **Kurallar:** `alan/kurallar.py`'de her kural `Kural` sözleşmesine uyar (`kod`, `seviye`, `denetle(once, sonra, liste)`). Seviyeler: `GECERSIZ` (istek tek başına geçersiz → 422), `CAKISMA` (mevcut durumla çakışma → 409), `UYARI` (kaydedilir, yanıtta döner). İlk kurallar T4 (kendine bağlantı, GECERSIZ) ve T6 (izole cihaz, UYARI).
+  - **Yalnız yeni bulgular:** kurallar "önce" modelde de çalıştırılır, (kural, öğe) kimliğine göre fark alınır. Önceden var olan bir sorun ilgisiz bir yazmayı engellemez.
+  - **Yanıt:** `{kayit, hatalar, uyarilar, ozet}`; `ozet = {once, sonra}`, her biri `{spof, yedeksiz_bina, asiri_abonelik_20_1, cevrimdisi_bina}`.
+  - **Kodlar:** 404 adresteki kayıt yok; 405 salt okunur depo; 409 çakışma (kod/IP var, dolu port, yinelenen kablo, onay gerektiren silme); 422 gövde geçersiz (başka kampüsün ucu dahil). Alan katmanı HTTP bilmez (`alan/hatalar.py`); çeviri yalnız `main.py: HATA_KODLARI`'ndadır.
+  - **Veritabanı hataları (son savunma hattı):** `SqlDeposu` yalnız bilinen kısıtları çevirir: UNIQUE → 409; FK ekleme/güncellemede (referans yok) → 422; FK silmede (bağlı kayıt var) → 409; CHECK → 422. Bağlantı hatası (`OperationalError`) 503'tür (ADR-015). Bunların dışındaki her veritabanı hatası (ör. NOT NULL) bir kod hatasıdır: loglanır ve olduğu gibi yükselir (500). Her şeyi 409/422'ye çevirmek, kod hatalarını kullanıcı hatası gibi gösterip gizlerdi.
+  - **Bulgu kimliği:** önce/sonra farkı (kural kodu, ilgili kayıt kodu) çiftine göre alınır, mesaja göre değil. Mesajdaki sayı değişse de (20:1'i aşan binada oran 21:1 → 22:1) aynı bulgudur; yeni uyarı dönmez (`test_kurallar.py`).
+- **Gerekçe:**
+  - Her kural tek başına bozuk/sağlam örnekle test edilir. Yeni kural eklemek mevcut kurallara dokunmaz (açık/kapalı ilkesi).
+  - 409 ile 422 ayrımı arayüze ne yapılacağını söyler: 422'de form düzeltilir, 409'da durum değişmeli (başka port seç, önce kabloyu sil, onay ver).
+  - Kablo silmenin asıl sonucu "bina artık SPOF" uyarısıdır; 204 bu bilgiyi taşıyamazdı.
+- **Bedeli / bulunan iki sorun (1 Aralık):**
+  - `senaryolar.spof` arızasız hâlde zaten çevrimdışı olan binayı da sayıyordu. Düzenlemede bir AP'nin kablosu silinince ağdaki her eleman SPOF görünüyordu (örnek ağda 3 → 16). Artık yalnız arızasız hâlde ayakta olan binalar sayılıyor. Fırat'ta başlangıçta çevrimdışı bina olmadığı için rapor değişmedi (golden master, 22/22, 13/13).
+  - Bu düzeltme yüzünden binayı koparan bir değişiklik özette "SPOF azaldı" gibi görünebilirdi. Bunun için özete `cevrimdisi_bina` eklendi.
+  - "Yedeksiz bina" sayısı, birincil ve yedekten biri eksik olan binayı sayar. Yalnız yedek hattı kalan bina da tek hatlıdır.
+  - Bir yazmada iki SPOF hesabı yapılır (Fırat'ta ~0,2 sn; "önce" önbellekteki modelde bir kez). H2 sonunda ölçülecek.

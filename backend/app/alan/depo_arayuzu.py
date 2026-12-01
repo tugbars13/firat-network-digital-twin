@@ -11,16 +11,18 @@ gerekmez; aynı metotları sağlamaları yeterlidir ("duck typing", tip denetimi
 Satırlar bugünkü CSV sütun adlarıyla (device_id, building_id ...) düz sözlüklerdir;
 analiz kodu (alan/graf.py) bu biçimi bekler. Bu adımda biçim bilerek değiştirilmedi.
 """
+from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
+
+# KampusBulunamadi 1 Aralık'ta alan/hatalar.py'ye taşındı (bütün alan hataları bir arada);
+# eski import yolları bozulmasın diye buradan da verilir.
+from backend.app.alan.hatalar import KampusBulunamadi  # noqa: F401
 
 Satir = dict[str, str]
 
-
-class KampusBulunamadi(LookupError):
-    """İstenen kodda kampüs yok. İki depo da (CSV, SQL) aynı istisnayı fırlatır; API bunu
-    404'e çevirir. Neden alan/'da? Kullanan kod hangi depoyla konuştuğunu bilmeden
-    "kampüs yok" durumunu yakalayabilsin diye (ADR-008)."""
-
+# Bir değişiklik ve hangi varlığa ait olduğu: ("bina" | "cihaz" | "baglanti", Degisiklik).
+# taslak_degisiklik tablosu ve SqlDeposu.taslak_degisiklikleri() ile aynı biçim (ADR-009, ADR-017).
+VarlikDegisikligi = tuple[str, Any]   # Any = alan.fark.Degisiklik (döngüsel import olmasın diye)
 
 @runtime_checkable
 class DepoArayuzu(Protocol):
@@ -40,4 +42,36 @@ class DepoArayuzu(Protocol):
 
     def bina_sekilleri(self) -> dict[str, Any] | None:
         """3B taban şekilleri (GeoJSON); hiç üretilmediyse None."""
+        ...
+
+
+@runtime_checkable
+class YazilabilirDepo(DepoArayuzu, Protocol):
+    """Yazmayı da destekleyen depo (ADR-017). Bugün yalnız SqlDeposu.
+
+    Neden ayrı bir arayüz (DepoArayuzu'na metot eklemek yerine)? Arayüz ayrımı ilkesi (SOLID "I"):
+    CsvDeposu yalnız okur; ona "yazamam" diyen boş bir metot zorlamak yerine yazma ayrı bir
+    sözleşmedir. Servis 'isinstance(depo, YazilabilirDepo)' ile sorar; değilse SaltOkunurDepo (405).
+
+    Neden tek metot (bina_ekle, cihaz_sil ... yerine)? Her kullanıcı işlemi bir değişiklik
+    listesidir (Command deseni). Liste tek işlemde (transaction) uygulanır: ya hepsi ya hiçbiri.
+    H4'te taslak onayı da aynı metodu çağırır; ikinci bir yazma yolu yazılmaz.
+    """
+
+    def uygula(self, degisiklikler: Sequence[VarlikDegisikligi]) -> None:
+        """Değişiklikleri sırayla, tek işlemde uygular ve kampüs sürümünü 1 artırır.
+        Hata olursa hiçbir şey yazılmaz (GecersizIstek, Cakisma ya da KayitBulunamadi)."""
+        ...
+
+
+@runtime_checkable
+class KampusDeposu(Protocol):
+    """Kampüslerin kendisi (bir kampüsün içi değil): listele ve yeni kampüs ekle (UC-15)."""
+
+    def kampusler(self) -> list[dict[str, Any]]:
+        """[{kod, ad, aciklama, sentetik, surum}, ...] koda göre sıralı."""
+        ...
+
+    def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
+        """Boş bir kampüs oluşturur; kod varsa Cakisma, depo salt okunursa SaltOkunurDepo."""
         ...

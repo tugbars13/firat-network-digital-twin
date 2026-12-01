@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.alan.depo_arayuzu import Satir
+from backend.app.alan.hatalar import SaltOkunurDepo
 
 
 class CsvDeposu:
@@ -51,3 +52,19 @@ class CsvDeposu:
         if not yol.exists():
             return None
         return json.loads(yol.read_text(encoding="utf-8"))
+
+
+class CsvKampusDeposu:
+    """CSV deposunun kampüs listesi: yalnız tek kampüs vardır (data/ klasörü) ve yeni kampüs
+    eklenemez. Neden ayrı sınıf? API "hangi depo" sorusunu bilmeden aynı uç noktayı çağırsın;
+    CSV salt okunurdur (ADR-017), ekleme açık bir SaltOkunurDepo (405) hatası verir."""
+
+    def __init__(self, kod: str, ad: str):
+        self.kod, self.ad = kod, ad
+
+    def kampusler(self) -> list[dict[str, Any]]:
+        return [{"kod": self.kod, "ad": self.ad, "aciklama": None, "sentetik": True, "surum": 1}]
+
+    def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
+        raise SaltOkunurDepo("CSV deposu salt okunurdur (DEPO_TURU=csv); kampüs eklemek için "
+                             ".env'de DEPO_TURU=sql yapın ve Docker'ı açın")

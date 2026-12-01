@@ -9,9 +9,11 @@ Kod main.py'den BİREBİR taşındı (ADR-007: önce taşı, sonra değiştir); 
 Servis depoyu yalnız DepoArayuzu olarak bilir: CSV mi veritabanı mı, umursamaz.
 
 Önbellek: Ctx (networkx grafı) kurmak ve veritabanından 1.400 satır okumak her istekte
-tekrarlanmasın diye kampüs modeli kod başına bir kez kurulur. Veri H2'ye kadar salt okunur;
-H2'de her yazma işlemi ilgili kampüsün önbelleğini temizleyecek (temizle()).
-Bedeli: API açıkken komut satırından 'ice --yeniden' yapılırsa uvicorn yeniden başlatılmalıdır.
+tekrarlanmasın diye kampüs modeli kod başına bir kez kurulur. Her başarılı yazma
+(servisler/topoloji_servisi.py) o kampüsün önbelleğini temizler (temizle()); bir sonraki
+okuma veritabanından taze model kurar.
+Bedeli: API açıkken komut satırından 'ice --yeniden' yapılırsa uvicorn yeniden başlatılmalıdır
+(o yazma API'den geçmediği için önbellek haberdar olmaz).
 """
 from collections import Counter
 from collections.abc import Callable
@@ -20,6 +22,7 @@ from functools import cached_property
 from threading import Lock
 from typing import Any
 
+from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir
 from backend.app.alan.graf import Ctx
 
@@ -54,6 +57,12 @@ class KampusModeli:
     def yukle(cls, kod: str, depo: DepoArayuzu) -> "KampusModeli":
         b, c, l = depo.binalar(), depo.cihazlar(), depo.baglantilar()
         return cls(kod, depo, b, c, l, Ctx(b, c, l), {x["link_id"] for x in l})
+
+    @cached_property
+    def ag(self) -> AgModeli:
+        """Yazma işlerinin "önce" modeli (alan/ag_modeli.py). Önbellekteki kampüs modeliyle birlikte
+        saklandığı için tasarım özeti (SPOF hesabı ~0,2 sn) her yazmada yeniden hesaplanmaz."""
+        return AgModeli(self.binalar, self.cihazlar, self.baglantilar)
 
     @cached_property
     def bina_sekilleri(self) -> dict[str, Any] | None:

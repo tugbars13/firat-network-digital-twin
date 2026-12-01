@@ -23,12 +23,32 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from backend.app.alan.depo_arayuzu import KampusBulunamadi
+from backend.app.alan.hatalar import AlanHatasi, Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
 from backend.app.altyapi.yapilandirma import ayarlari_getir
 from backend.app.api.kampus_okuma import eski_router, kampus_router
+from backend.app.api.kampusler import router as kampusler_router
+from backend.app.api.semalar import bulgu_dto
 
 VERITABANI_YOK = ("Veritabanına ulaşılamadı. Docker Desktop'ı açıp 'docker compose up -d' çalıştırın "
                   "ya da Docker'sız çalışmak için .env dosyasında DEPO_TURU=csv yapıp API'yi yeniden başlatın.")
+
+HATA_KODLARI: dict[type[AlanHatasi], int] = {
+    KayitBulunamadi: 404,   # adresteki kayıt yok
+    SaltOkunurDepo: 405,    # CSV deposuna yazma
+    Cakisma: 409,           # mevcut durumla çakışma (kod var, dolu port, onay gerektiren silme)
+    GecersizIstek: 422,     # gövde tek başına geçersiz
+}
+
+
+def _hata_yaniti(durum: int):
+    """Bir alan hatasını {detail, hatalar, ayrinti} gövdeli JSON yanıta çeviren işleyici üretir."""
+    def isleyici(_: Request, h: AlanHatasi):
+        return JSONResponse(status_code=durum, content={
+            "detail": h.mesaj,
+            "hatalar": [bulgu_dto(b).model_dump() for b in h.hatalar],
+            "ayrinti": h.ayrinti,
+        })
+    return isleyici
 
 
 def uygulama_olustur() -> FastAPI:
@@ -41,9 +61,10 @@ def uygulama_olustur() -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["*"], allow_headers=["*"])
 
-    @app.exception_handler(KampusBulunamadi)
-    def kampus_yok(_: Request, h: KampusBulunamadi):
-        return JSONResponse(status_code=404, content={"detail": str(h)})
+    # Alan hataları → HTTP (karar K10, ADR-018). Servis ve depo HTTP bilmez; çeviri yalnız burada.
+    # KampusBulunamadi, KayitBulunamadi'nın alt sınıfıdır (404).
+    for hata_turu, kod in HATA_KODLARI.items():
+        app.add_exception_handler(hata_turu, _hata_yaniti(kod))
 
     @app.exception_handler(OperationalError)
     def veritabani_yok(_: Request, __: OperationalError):
@@ -59,6 +80,7 @@ def uygulama_olustur() -> FastAPI:
             cevap["veritabani"] = "erişilebilir" if erisilebilir_mi() else "erişilemiyor"
         return cevap
 
+    app.include_router(kampusler_router)
     app.include_router(kampus_router)
     app.include_router(eski_router)
     return app

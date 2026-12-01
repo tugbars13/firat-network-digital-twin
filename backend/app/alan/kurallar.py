@@ -1,0 +1,113 @@
+"""Tasarım kuralları (Strategy deseni): her yazmada önce/sonra modeli denetler, bulgu üretir.
+
+Neden Strategy? Her kural ayrı bir sınıftır ve aynı sözleşmeye (Kural) uyar: kod, seviye,
+denetle(). Servis kuralların ne yaptığını bilmez, listeyi sırayla çalıştırır. Yeni kural eklemek
+= yeni sınıf + listeye bir satır; mevcut kurallara ve servise dokunulmaz (açık/kapalı ilkesi,
+SOLID "O"). Her kural tek başına, küçük bir ağla test edilir (tests/alan/test_kurallar.py).
+
+Seviyeler (karar K10, ADR-018):
+    GECERSIZ  istek kendi başına geçersiz            → kayıt reddedilir, 422
+    CAKISMA   istek mevcut durumla çakışıyor         → kayıt reddedilir, 409
+    UYARI     kayıt yapılır, kullanıcı uyarılır      → 200/201, yanıttaki "uyarilar"
+GECERSIZ ve CAKISMA ikisi de HATA'dır (plan bölüm 5: "HATA varsa kayıt yazılmaz").
+
+"Yalnız yeni bulgular" (karar K9): kurallar "sonra" modelin tamamına bakar; servis aynı kuralları
+"önce" modelde de çalıştırıp farkı alır. Böylece Fırat'taki mevcut 25 SPOF her yanıtta tekrar
+edilmez ve önceden var olan bir sorun, ilgisiz bir yazmayı engellemez.
+
+Kural adlarındaki T numaraları doğrulayıcıdaki testlerdir (docs/dogrulama_raporu.md); plan
+bölüm 2.3 hangi testin genel kural olduğunu listeler.
+"""
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import Protocol
+
+from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.depo_arayuzu import VarlikDegisikligi
+
+
+class Seviye(str, Enum):
+    GECERSIZ = "GECERSIZ"
+    CAKISMA = "CAKISMA"
+    UYARI = "UYARI"
+
+    @property
+    def hata_mi(self) -> bool:
+        return self is not Seviye.UYARI
+
+
+@dataclass(frozen=True)
+class Bulgu:
+    """Bir kuralın tek bir tespiti. oge: ilgili cihaz/bağlantı/bina kodu (arayüz oraya odaklanır).
+    (kural, oge) çifti bulgunun kimliğidir: önce/sonra farkı buna göre alınır."""
+    kural: str
+    seviye: Seviye
+    mesaj: str
+    oge: str | None = None
+
+    @property
+    def kimlik(self) -> tuple[str, str | None]:
+        return (self.kural, self.oge)
+
+
+class Kural(Protocol):
+    """Bütün kuralların sözleşmesi.
+    kod: kısa ad (ör. 'T4-kendine-baglanti'); seviye: ürettiği bulguların seviyesi.
+    denetle: 'sonra' modeldeki ihlalleri döndürür. 'once' ve 'degisiklikler', yalnız değişikliğe
+    bakması gereken kurallar için (ör. "yeni eklenen kablo dolu porta mı?") verilir."""
+    kod: str
+    seviye: Seviye
+
+    def denetle(self, once: AgModeli, sonra: AgModeli,
+                degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]: ...
+
+
+# --- kurallar ----------------------------------------------------------------------------------
+
+class KendineBaglantiYok:
+    """T4: bir bağlantının iki ucu aynı cihaz olamaz. Fiziksel olarak anlamsız, istek tek başına
+    geçersiz → GECERSIZ (422). Veritabanında da CHECK kısıtı var (ck_baglanti_kendine_degil);
+    kural, hatayı veritabanına gitmeden ve okunur bir mesajla yakalar."""
+    kod = "T4-kendine-baglanti"
+    seviye = Seviye.GECERSIZ
+
+    def denetle(self, once, sonra, degisiklikler):
+        return [Bulgu(self.kod, self.seviye, f"{l['link_id']}: iki ucu da {l['source_device']} (kendine bağlantı)",
+                      l["link_id"])
+                for l in sonra.baglantilar if l["source_device"] == l["target_device"]]
+
+
+class IzoleCihazYok:
+    """T6: hiç bağlantısı olmayan cihaz. Düzenleme sırasında olağandır (yeni cihaz, kablosu
+    henüz çekilmemiş), bu yüzden HATA değil UYARI: kayıt yapılır, kullanıcı hatırlatılır."""
+    kod = "T6-izole-cihaz"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        bagli = {l[u] for l in sonra.baglantilar for u in ("source_device", "target_device")}
+        return [Bulgu(self.kod, self.seviye, f"{d['device_id']} hiçbir cihaza bağlı değil", d["device_id"])
+                for d in sonra.cihazlar if d["device_id"] not in bagli]
+
+
+# Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
+VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), IzoleCihazYok())
+
+
+# --- çalıştırma --------------------------------------------------------------------------------
+
+def denetle(kurallar: Iterable[Kural], once: AgModeli, sonra: AgModeli,
+            degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]:
+    """Bütün kuralları çalıştırır, bulguları kural sırasıyla döndürür."""
+    return [b for k in kurallar for b in k.denetle(once, sonra, degisiklikler)]
+
+
+def yeni_bulgular(kurallar: Sequence[Kural], once: AgModeli, sonra: AgModeli,
+                  degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]:
+    """Değişikliğin GETİRDİĞİ bulgular: 'sonra'da olup 'önce'de olmayanlar (kimliğe göre).
+
+    'önce' bulguları, değişikliksiz denetimle (önce → önce) bulunur. Örnek: Fırat'ta bir kablo
+    silinince yalnız o silmenin yarattığı izole cihaz uyarısı döner, eskiden izole olanlar dönmez.
+    """
+    eski = {b.kimlik for b in denetle(kurallar, once, once, [])}
+    return [b for b in denetle(kurallar, once, sonra, degisiklikler) if b.kimlik not in eski]
