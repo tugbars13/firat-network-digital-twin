@@ -4,8 +4,9 @@ Beklenen değerler ornek_ag.py başındaki el hesabından gelir (Fırat varsayı
 """
 import pytest
 
+from backend.app.alan.graf import Ctx
 from backend.app.alan.kapasite import capacity_ext
-from backend.tests.alan.ornek_ag import ctx
+from backend.tests.alan.ornek_ag import BINALAR, CIHAZLAR, HATLAR, ctx
 
 
 def satir(k, bina):
@@ -47,10 +48,20 @@ def test_dagitim_yuku_ve_kampus_toplami():
     assert d["D1"]["ap_gbps"] == 1.6                       # aktif-pasif: X ve Y'nin tamamı D1'de
     assert d["D1"]["aa_gbps"] == 1.52                      # aktif-aktif: X'in hat 2'si (0,08) D1'den çıkar
     assert k["kampus_toplam_gbps"] == 1.6
-    # Bilinen sınır (davranış bilerek korunuyor, golden master): tablo yalnız birincil hattı bağlanan
-    # dağıtımları listeler. D2'ye yalnız yedek hat bağlı olduğu için D2 görünmez; aktif-aktifte D2'ye
-    # düşen 0,08 Gbps raporlanmaz. Fırat'ta her dağıtımın birincil binası var; etkilenmez.
-    assert "D2" not in d
+    # 1 Aralık 2026 (H2, bilinçli değişiklik): D2'ye yalnız X'in yedek hattı bağlı. Önceden tablo yalnız
+    # birincil hattı olan dağıtımları listelediği için D2 görünmüyordu; artık aktif-aktif yükü görünür.
+    assert d["D2"]["ap_gbps"] == 0                         # aktif-pasif: yedek hat boşta bekler
+    assert d["D2"]["aa_gbps"] == 0.08                      # aktif-aktif: X'in hat 2'si D2'den çıkar
+    assert d["D1"]["aa_gbps"] + d["D2"]["aa_gbps"] == pytest.approx(k["kampus_toplam_gbps"])
+
+
+def test_birincil_hatti_olmayan_bina_atlanir():
+    """Yeni eklenmiş, henüz kablosu çekilmemiş bina kapasite hesabını çökertmez; tabloya da girmez."""
+    yeni_bina = {"kod": "Z", "ap": "0", "kablolu": "15", "cihaz": "72"}
+    yeni_switch = {"device_id": "Z-AS01", "device_type": "ACCESS", "building_id": "Z", "role": "access"}
+    k = capacity_ext(Ctx(BINALAR + [yeni_bina], CIHAZLAR + [yeni_switch], HATLAR))
+    assert [x["bina"] for x in k["binalar"]] == ["X", "Y"]
+    assert k["kampus_toplam_gbps"] == capacity_ext(ctx())["kampus_toplam_gbps"]
 
 
 def test_dagitim_arizasinda_yedeksiz_bina_servis_disi():

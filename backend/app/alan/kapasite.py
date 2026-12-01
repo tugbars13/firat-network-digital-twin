@@ -29,12 +29,24 @@ STUDENT_SHARE = AYAR.ogrenci_payi                      # tasarım varsayımı: e
 
 
 def capacity_ext(ctx):
+    """Bina ve dağıtım switch'i kapasite tablosu (20:1, aktif-pasif / aktif-aktif, dağıtım arızası).
+
+    İki davranış 1 Aralık 2026'da bilinçli olarak değişti (H2, plan bölüm 10 "8 Ara (ek)"):
+    - Dağıtım tablosu, yalnız yedek hattı bağlı dağıtım switch'lerini de içerir. Neden? Aktif-aktif
+      bölüşümde yedek hatta da yük (hat 2) düşer; tabloda görünmezse o yük raporlanmaz.
+      Fırat'ta her dağıtımın birincil binası olduğu için rapor değişmez (golden master).
+    - Birincil hattı olmayan bina atlanır. Neden? Düzenlemede yeni eklenen bina, kablo çekilene kadar
+      hatsızdır; hesaplanacak hat yoktur ve eski kod KeyError ile çökerdi. "Bina omurgaya bağlı değil"
+      durumu hesap değil uyarıdır (alan/kurallar.py, H2).
+    """
     prim, back = uplinks(ctx)
     rows = []
     ds_ap, ds_aa = Counter(), Counter()
     for r in ctx.bld:
         b = r["kod"]
         if b == ctx.veri_merkezi:   # veri merkezi bina hattıyla değil, çekirdeğe doğrudan bağlıdır
+            continue
+        if b not in prim:           # birincil hattı olmayan bina (yeni, henüz kablosuz): hesaplanacak hat yok
             continue
         ap, kab, cihaz = int(r["ap"]), int(r["kablolu"]), int(r["cihaz"])
         edge = (ap + kab) * EDGE_PORT_GBPS
@@ -60,7 +72,9 @@ def capacity_ext(ctx):
         ds_ap[prim[b]["target_device"]] += tot
         rows.append(row)
     dsl = []
-    for d in sorted(ds_ap):
+    # ds_ap ∪ ds_aa: yalnız yedek hattı bağlı dağıtım switch'i de tabloya girer (aktif-aktifte ona da yük düşer).
+    # Bilinçli değişiklik (1 Aralık 2026); önceden yalnız ds_ap (birincil hattı olan dağıtımlar) listeleniyordu.
+    for d in sorted(set(ds_ap) | set(ds_aa)):
         dsl.append(dict(dagitim=d, ap_gbps=round(ds_ap[d], 2), ap_kullanim=round(ds_ap[d] / DIST_CORE_GBPS * 100, 1),
                         aa_gbps=round(ds_aa[d], 2), aa_kullanim=round(ds_aa[d] / (2 * DIST_CORE_GBPS) * 100, 1)))
     # Dağıtım switch'i arızası: yedekli binaların tüm yükü yedek dağıtıma geçer, yedeksiz binalar düşer
