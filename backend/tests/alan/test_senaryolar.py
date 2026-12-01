@@ -22,6 +22,14 @@ def test_spof_yedeksiz_binanin_tek_noktalarini_bulur():
     assert all("X" not in x["cevrimdisi_bina"] for x in sp)
 
 
+def test_spof_zaten_cevrimdisi_binayi_saymaz():
+    """1 Aralık 2026: Y-AP1'in kablosu silinince Y arızasız da çevrimdışıdır. Eskiden bu yüzden
+    her eleman SPOF görünüyordu (16); artık yalnız X'i düşürebilecek eleman kalmadığı için 0."""
+    from backend.tests.alan.ornek_ag import BINALAR, CIHAZLAR, HATLAR
+    sp = spof(Ctx(BINALAR, CIHAZLAR, [h for h in HATLAR if h["link_id"] != "L12"]))
+    assert sp == []
+
+
 def test_dagitim_arizasi_senaryosu():
     s3 = scenarios(ctx())["S3_dagitim_switchi"]
     assert [r["senaryo"] for r in s3] == ["D1 arızalı", "D2 arızalı"]

@@ -82,11 +82,19 @@ def scenarios(ctx):
 
 
 def spof(ctx):
-    """Tek başına arızası en az bir binayı tamamen çevrimdışı bırakan elemanlar."""
+    """Tek başına arızası en az bir binayı tamamen çevrimdışı bırakan elemanlar.
+
+    Yalnız arıza OLMADAN ayakta olan binalar sayılır (1 Aralık 2026, H2). Neden? Düzenleme
+    sırasında bir bina zaten çevrimdışı olabilir (ör. AP'sinin kablosu silinmiş). Eski hâlde o bina
+    her arızada "çevrimdışı" göründüğü için ağdaki HER eleman SPOF sayılıyordu (küçük örnek ağda
+    3 → 16). Fırat'ta başlangıçta çevrimdışı bina yoktur; sonuç ve rapor değişmez (golden master).
+    """
+    temel = set(summarize(ctx.service())[0])     # arızasız durumda zaten çevrimdışı binalar
     out = []
     cand_nodes = [d["device_id"] for d in ctx.devices if d["device_type"] in ("CORE", "DISTRIBUTION", "ACCESS", "SERVER_SWITCH")]
     for n in cand_nodes:
         off, part, lost = summarize(ctx.service(drop_nodes={n}))
+        off = [b for b in off if b not in temel]
         own = ctx.dev[n]["building_id"]
         if off:
             out.append(dict(eleman=n, tur="cihaz", cevrimdisi_bina=off, kaybedilen_ap=lost))
@@ -94,6 +102,7 @@ def spof(ctx):
         if l["link_type"] == "AP_ACCESS":
             continue
         off, part, lost = summarize(ctx.service(drop_links={l["link_id"]}))
+        off = [b for b in off if b not in temel]
         if off:
             out.append(dict(eleman=f"{l['link_id']} {l['source_device']}–{l['target_device']} ({l['link_type']})", tur="bağlantı", cevrimdisi_bina=off, kaybedilen_ap=lost))
     return out
