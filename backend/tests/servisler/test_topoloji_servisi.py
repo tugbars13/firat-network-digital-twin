@@ -163,3 +163,78 @@ def test_bos_bina_zincirsiz_silinir(tam_servis, tam_depo):
     s = tam_servis.bina_sil("ornek", "Z")
     assert s.kayit["silinen"] == {"bina": "Z", "cihazlar": [], "baglantilar": []}
     assert tam_depo.model.bul("bina", "Z") is None
+
+
+# --- cihaz ekle / düzenle / sil (H2 3a) --------------------------------------------------------
+
+def test_cihaz_oneri_yazmaz(tam_servis, tam_depo):
+    o = tam_servis.cihaz_oneri("ornek", "X", "AP")
+    # X'te X-AP1 ve X-AP2 var → sıradaki numara 3 (üç haneyle); 10.2.4.1–2 dolu → .3
+    assert (o["device_id"], o["management_ip"], o["model"]) == ("X-AP003", "10.2.4.3", "Kablosuz erişim noktası (çift bant)")
+    assert tam_depo.uygulanan == []
+    with pytest.raises(GecersizIstek):
+        tam_servis.cihaz_oneri("ornek", "YOK", "AP")
+
+
+def test_cihaz_ekle_verilmeyenler_onerilir_model_varsayilan(tam_servis, tam_depo):
+    s = tam_servis.cihaz_ekle("ornek", {"building_id": "X", "device_type": "ACCESS", "floor": "2"})
+    k = s.kayit
+    assert (k["device_id"], k["management_ip"], k["layer"], k["role"], k["floor"], k["status"]) == \
+           ("X-AS03", "10.1.4.3", "Erişim", "access", "2", "up")
+    assert k["model"] == "Erişim switch 48×1G + 4×10G" and k["region"] == "Orta"
+    assert [b.kural for b in s.uyarilar] == ["T6-izole-cihaz"]      # kablosu henüz yok
+    assert tam_depo.model.bul("cihaz", "X-AS03") is not None and "model" not in tam_depo.model.bul("cihaz", "X-AS03")
+    # depoya giden değişiklikte model var (SqlDeposu onu katalog_id'ye yazar)
+    assert tam_depo.uygulanan[-1][0][1].veri["model"] == "Erişim switch 48×1G + 4×10G"
+
+
+def test_cihaz_ekle_verilen_degerler_kullanilir(tam_servis):
+    s = tam_servis.cihaz_ekle("ornek", {"building_id": "Y", "device_type": "AP", "device_id": "Y-AP050",
+                                        "device_name": "Spor salonu AP", "management_ip": "10.2.5.50", "floor": "1"})
+    assert (s.kayit["device_id"], s.kayit["device_name"], s.kayit["management_ip"]) == \
+           ("Y-AP050", "Spor salonu AP", "10.2.5.50")
+
+
+@pytest.mark.parametrize("istek, hata", [
+    ({"building_id": "YOK", "device_type": "AP"}, GecersizIstek),                       # bina yok (ADR-014)
+    ({"building_id": "X", "device_type": "AP", "model": "Yok model"}, GecersizIstek),  # model yok
+    ({"building_id": "X", "device_type": "AP", "model": "Erişim switch 48×1G + 4×10G"}, GecersizIstek),  # tür farklı
+    ({"building_id": "X", "device_type": "AP", "device_id": "Y-AP050"}, GecersizIstek),  # başka binanın öneki
+    ({"building_id": "X", "device_type": "AP", "floor": "9"}, GecersizIstek),          # X 3 katlı
+    ({"building_id": "X", "device_type": "AP", "management_ip": "8.8.8.8"}, GecersizIstek),   # T8 özel değil
+    ({"building_id": "X", "device_type": "AP", "management_ip": "10.1.4.1"}, Cakisma),        # T8 X-AS01'in IP'si
+    ({"building_id": "X", "device_type": "AP", "device_id": "X-AP1"}, Cakisma),              # kod var
+])
+def test_cihaz_ekle_hatalari_hicbir_sey_yazilmaz(tam_servis, tam_depo, istek, hata):
+    with pytest.raises(hata):
+        tam_servis.cihaz_ekle("ornek", istek)
+    assert tam_depo.uygulanan == []
+
+
+def test_cihaz_guncelle_ve_model_degisimi(tam_servis, tam_depo):
+    s = tam_servis.cihaz_guncelle("ornek", "X-AS01", {"device_name": "Kat 1 dolabı", "management_ip": "10.1.4.10"})
+    assert (s.kayit["device_name"], s.kayit["management_ip"]) == ("Kat 1 dolabı", "10.1.4.10")
+    with pytest.raises(GecersizIstek):
+        tam_servis.cihaz_guncelle("ornek", "X-AS01", {"model": "Kablosuz erişim noktası (çift bant)"})
+    with pytest.raises(Cakisma):
+        tam_servis.cihaz_guncelle("ornek", "X-AS01", {"management_ip": "10.1.4.2"})
+    with pytest.raises(KayitBulunamadi):
+        tam_servis.cihaz_guncelle("ornek", "YOK", {"device_name": "x"})
+    assert len(tam_depo.uygulanan) == 1
+
+
+def test_bagli_cihaz_once_409_sonra_zincirle(tam_servis, tam_depo):
+    with pytest.raises(Cakisma) as h:
+        tam_servis.cihaz_sil("ornek", "Y-AS01")
+    assert h.value.ayrinti == {"baglantilar": ["L11", "L12"]} and tam_depo.uygulanan == []
+    s = tam_servis.cihaz_sil("ornek", "Y-AS01", zincir=True)
+    assert s.kayit == {"silinen": {"cihaz": "Y-AS01", "baglantilar": ["L11", "L12"]}}
+    assert [(v, d.kod) for v, d in tam_depo.uygulanan[-1]] == [("baglanti", "L11"), ("baglanti", "L12"), ("cihaz", "Y-AS01")]
+    assert ("T6-izole-cihaz", "Y-AP1") in {(b.kural, b.oge) for b in s.uyarilar}   # AP'nin switch'i gitti
+
+
+def test_bagsiz_cihaz_zincirsiz_silinir(tam_servis, tam_depo):
+    tam_servis.cihaz_ekle("ornek", {"building_id": "X", "device_type": "AP"})
+    s = tam_servis.cihaz_sil("ornek", "X-AP003")
+    assert s.kayit["silinen"] == {"cihaz": "X-AP003", "baglantilar": []}
+    assert tam_depo.model.bul("cihaz", "X-AP003") is None and "X-AP003" not in tam_depo.model.cihaz_modelleri

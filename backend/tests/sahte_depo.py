@@ -7,6 +7,7 @@ davranışı (tek işlem, kısıtlar) ayrıca tests/depo/test_sql_deposu_yazma.p
 """
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
+from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, katalog_kaydi
 
 
 class BellekDeposu:
@@ -16,12 +17,20 @@ class BellekDeposu:
     def __init__(self, binalar, cihazlar, baglantilar, ayar=None, elle=None):
         self._ayar = ayar or KampusAyarlari()
         self._elle = dict(elle or {})
-        self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar), self._ayar, self._elle)
+        self._katalog = tuple(katalog_kaydi(k) for k in CIHAZ_KATALOGU)   # sentetik tohum
+        self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar), self._ayar, self._elle,
+                              self._katalog)
         self.surum = 1
         self.uygulanan: list = []
 
     def ayarlar(self):
         return self._ayar
+
+    def katalog(self):
+        return list(self._katalog)
+
+    def cihaz_modelleri(self):
+        return dict(self.model.cihaz_modelleri)
 
     def elle_degerler(self):
         return {k: v for k, v in self._elle.items() if self.model.bul("bina", k)}
@@ -50,6 +59,9 @@ class BellekKampusDeposu:
 
     def kampusler(self):
         return [self.liste[k] for k in sorted(self.liste)]
+
+    def katalog(self, kampus_kod):
+        return [katalog_kaydi(k) for k in CIHAZ_KATALOGU]
 
     def kampus_ekle(self, kod, ad, aciklama=None):
         from backend.app.alan.hatalar import Cakisma

@@ -24,7 +24,7 @@ from typing import Any
 
 from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, binalari_yenile, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, VarlikDegisikligi
-from backend.app.alan.fark import farki_uygula
+from backend.app.alan.fark import Degisiklik, farki_uygula
 from backend.app.alan.graf import Ctx, uplinks, veri_merkezi_bul
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.alan.kapasite import capacity_ext
@@ -45,12 +45,18 @@ class AgModeli:
                     sütunlarını yeniler (2 Aralık, H2 2b). None: yenileme yok; küçük analiz testleri
                     (yalnız kapasite sütunları olan satırlar) için.
     elle_degerler : bina kodu → kuralın yerine geçen elle değerler (Fırat'ta BIDB; ADR-019).
+    katalog       : kullanılabilir cihaz modelleri ({model, tur, port_sayisi, ...}; H2 3a).
+    cihaz_modelleri: cihaz kodu → katalog modeli. Neden satırda değil? Cihaz satırları devices.csv
+                    biçimindedir (model sütunu yok); satıra eklemek dışa aktarılan CSV'yi ve golden
+                    master'ı değiştirirdi. Değişiklik verisindeki "model" anahtarı buraya taşınır.
     """
     binalar: list[Satir]
     cihazlar: list[Satir]
     baglantilar: list[Satir]
     ayar: KampusAyarlari | None = None
     elle_degerler: dict[str, dict[str, int]] = field(default_factory=dict)
+    katalog: tuple[dict[str, Any], ...] = ()
+    cihaz_modelleri: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def depodan(cls, depo: DepoArayuzu) -> "AgModeli":
@@ -82,17 +88,26 @@ class AgModeli:
         bilinmeyen = {v for v, _ in degisiklikler} - VARLIK_ANAHTARI.keys()
         if bilinmeyen:
             raise ValueError(f"bilinmeyen varlık: {sorted(bilinmeyen)}")
+        modeller, degisiklikler = _modelleri_ayir(self.cihaz_modelleri, degisiklikler)
         yeni = {}
         for varlik, anahtar in VARLIK_ANAHTARI.items():
             bunlar = [d for v, d in degisiklikler if v == varlik]
             yeni[varlik] = farki_uygula(self.satirlar(varlik), bunlar, anahtar) if bunlar else self.satirlar(varlik)
         kodlar = {b["kod"] for b in yeni["bina"]}
         elle = {k: v for k, v in self.elle_degerler.items() if k in kodlar}   # silinen binanınki düşer
-        ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle)
+        ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle, self.katalog, modeller)
         if self.ayar is None:
             return ara
         return AgModeli(binalari_yenile(ara.binalar, ara.bina_hesabi), ara.cihazlar, ara.baglantilar,
-                        self.ayar, elle)
+                        self.ayar, elle, self.katalog, modeller)
+
+    def katalog_modeli(self, model: str) -> dict[str, Any] | None:
+        """Adı verilen katalog kaydı; yoksa None."""
+        return next((k for k in self.katalog if k["model"] == model), None)
+
+    def varsayilan_model(self, tur: str) -> str | None:
+        """Türün varsayılan modeli: katalogda o türün İLK kaydı (genel tohum önce gelir). Yoksa None."""
+        return next((k["model"] for k in self.katalog if k["tur"] == tur), None)
 
     @property
     def kural_ayari(self) -> KampusAyarlari:
@@ -149,3 +164,21 @@ class AgModeli:
             "asiri_abonelik_20_1": len(capacity_ext(self.ctx)["ihlal_20_1_aktif_pasif"]),
             "cevrimdisi_bina": len(self.ctx.impact()["cevrimdisi"]),
         }
+
+
+def _modelleri_ayir(modeller: dict[str, str], degisiklikler: Sequence[VarlikDegisikligi]
+                    ) -> tuple[dict[str, str], list[VarlikDegisikligi]]:
+    """Cihaz değişikliklerindeki "model" anahtarını satırdan ayırıp cihaz → model haritasına yazar.
+    Silinen cihazın modeli haritadan düşer. Satırlar devices.csv biçiminde kalır (veritabanından
+    okunacak satırla aynı). SqlDeposu aynı anahtarı cihaz.katalog_id'ye yazar."""
+    yeni = dict(modeller)
+    temiz: list[VarlikDegisikligi] = []
+    for varlik, d in degisiklikler:
+        if varlik == "cihaz":
+            if d.islem == "sil":
+                yeni.pop(d.kod, None)
+            elif d.veri and "model" in d.veri:
+                yeni[d.kod] = d.veri["model"]
+                d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k != "model"})
+        temiz.append((varlik, d))
+    return yeni, temiz

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.alan.depo_arayuzu import Satir
-from backend.app.alan.hatalar import SaltOkunurDepo
+from backend.app.alan.hatalar import KampusBulunamadi, SaltOkunurDepo
 
 
 class CsvDeposu:
@@ -64,6 +64,13 @@ class CsvKampusDeposu:
 
     def kampusler(self) -> list[dict[str, Any]]:
         return [{"kod": self.kod, "ad": self.ad, "aciklama": None, "sentetik": True, "surum": 1}]
+
+    def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
+        """CSV'de katalog tablosu yok: içe aktarmanın kullandığı sentetik tohum katalog (salt okunur)."""
+        from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, katalog_kaydi
+        if kampus_kod != self.kod:
+            raise KampusBulunamadi(f"'{kampus_kod}' kodlu kampüs yok (CSV deposunda yalnız '{self.kod}' var)")
+        return [katalog_kaydi(k) for k in CIHAZ_KATALOGU]
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
         raise SaltOkunurDepo("CSV deposu salt okunurdur (DEPO_TURU=csv); kampüs eklemek için "

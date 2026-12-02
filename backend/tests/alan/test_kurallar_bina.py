@@ -6,6 +6,8 @@ test_firat_kurallari_bulgu_uretmez ile sınanır.
 """
 from pathlib import Path
 
+import pytest
+
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.fark import Degisiklik
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
@@ -107,3 +109,54 @@ def test_firat_kurallari_bulgu_uretmez():
                      {"BIDB": {"ap": 6, "kablolu": 60, "sw": 2}})
         assert m.veri_merkezi == "BIDB"
         assert denetle(VARSAYILAN_KURALLAR, m, m, []) == []
+
+
+# --- T8 ve cihaz yerleşimi (H2 3a) -----------------------------------------------------------
+
+from backend.app.alan.kurallar import CihazBinadaVeKatta, YonetimIpBenzersiz, YonetimIpGecerli  # noqa: E402
+
+
+def yeni_cihaz(kod="X-AS03", bina="X", ip="10.1.4.3", kat="1"):
+    return [("cihaz", Degisiklik("ekle", kod, {"device_id": kod, "device_type": "ACCESS", "building_id": bina,
+                                                "management_ip": ip, "floor": kat}))]
+
+
+def test_t8_ip_kurallari_saglam():
+    for k in (YonetimIpGecerli(), YonetimIpBenzersiz(), CihazBinadaVeKatta()):
+        assert k.denetle(SAGLAM, SAGLAM, []) == []
+    assert bulgular(YonetimIpGecerli(), yeni_cihaz()) == [] and bulgular(YonetimIpBenzersiz(), yeni_cihaz()) == []
+
+
+@pytest.mark.parametrize("ip, parca", [("8.8.8.8", "özel bir adres değil"), ("10.0.0.999", "geçerli bir IP")])
+def test_t8_genel_ya_da_bozuk_ip_gecersiz(ip, parca):
+    liste = yeni_cihaz(ip=ip)
+    b = yeni_bulgular([YonetimIpGecerli()], SAGLAM, SAGLAM.uygula(liste), liste)
+    assert [(x.oge, x.seviye) for x in b] == [("X-AS03", Seviye.GECERSIZ)] and parca in b[0].mesaj
+
+
+def test_t8_ayni_ip_iki_cihazda_cakisma_deger_olarak_karsilastirilir():
+    b = bulgular(YonetimIpBenzersiz(), yeni_cihaz(ip="10.1.4.1"))          # X-AS01'in adresi
+    assert b == [("X-AS01", Seviye.CAKISMA), ("X-AS03", Seviye.CAKISMA)]
+    liste = [("cihaz", Degisiklik("guncelle", "Y-AP1", {"management_ip": "10.1.5.1"}))]   # Y-AS01'in adresi
+    assert {o for o, _ in bulgular(YonetimIpBenzersiz(), liste)} == {"Y-AS01", "Y-AP1"}
+
+
+def test_cihaz_binasi_yok_ya_da_kat_disi_gecersiz():
+    assert bulgular(CihazBinadaVeKatta(), yeni_cihaz(bina="YOK")) == [("X-AS03", Seviye.GECERSIZ)]
+    assert bulgular(CihazBinadaVeKatta(), yeni_cihaz(kat="4")) == [("X-AS03", Seviye.GECERSIZ)]   # X 3 katlı
+    assert bulgular(CihazBinadaVeKatta(), yeni_cihaz(kat="3")) == []
+    assert bulgular(CihazBinadaVeKatta(), yeni_cihaz(kat="")) == []        # katsız cihaz (çekirdek gibi)
+
+
+def test_bina_kati_cihazlarin_altina_indirilemez():
+    liste = [("bina", Degisiklik("guncelle", "X", {"kat": "1"}))]
+    sonra = SAGLAM.uygula(yeni_cihaz(kat="3"))
+    b = yeni_bulgular([CihazBinadaVeKatta()], sonra, sonra.uygula(liste), liste)
+    assert [x.oge for x in b] == ["X-AS03"] and "1 katlı" in b[0].mesaj
+
+
+def test_t8_ip_siz_cihaz_bulgu_uretmez():
+    """K12: IP'siz cihaz (boş adres) ne 'geçersiz' ne 'çakışma'dır; iki IP'siz cihaz da çakışmaz."""
+    liste = yeni_cihaz(kod="X-AS03", ip="") + yeni_cihaz(kod="X-AS04", ip="")
+    for k in (YonetimIpGecerli(), YonetimIpBenzersiz()):
+        assert bulgular(k, liste) == []

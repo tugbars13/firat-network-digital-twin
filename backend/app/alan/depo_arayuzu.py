@@ -72,6 +72,15 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
         """Bina kodu → kuralın yerine geçen elle değerler (ADR-019; Fırat'ta yalnız BIDB)."""
         ...
 
+    def katalog(self) -> list[dict[str, Any]]:
+        """Bu kampüste kullanılabilen cihaz modelleri (genel + kampüse özel), kimlik sırasıyla:
+        [{model, tur, port_sayisi, port_hizi_gbps, uplink_sayisi, uplink_hizi_gbps, birim_fiyat, ...}]."""
+        ...
+
+    def cihaz_modelleri(self) -> dict[str, str]:
+        """Cihaz kodu → katalog modeli (modeli olmayan cihaz listede yok)."""
+        ...
+
 
 @runtime_checkable
 class KampusDeposu(Protocol):
@@ -83,4 +92,8 @@ class KampusDeposu(Protocol):
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
         """Boş bir kampüs oluşturur; kod varsa Cakisma, depo salt okunursa SaltOkunurDepo."""
+        ...
+
+    def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
+        """Kampüste kullanılabilen cihaz modelleri: genel + o kampüse özel (K13). Kampüs yoksa KampusBulunamadi."""
         ...

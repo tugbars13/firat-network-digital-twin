@@ -58,6 +58,11 @@ def _ip(m: str) -> IPv4Address | IPv6Address:
         raise ValueError(f"geçerli bir IP adresi değil: '{m}'") from None
 
 
+def _ip_bos(m: str) -> IPv4Address | IPv6Address | None:
+    """Boş metin = IP'siz cihaz (K12, 2 Aralık); doluysa _ip gibi denetlenir. Dışa aktarmada None → ''."""
+    return None if m == "" else _ip(m)
+
+
 def _ondalik(m: str) -> Decimal:
     try:
         return Decimal(m)
@@ -86,7 +91,7 @@ BINA_ESLEMI: Eslem = {
 }
 CIHAZ_ESLEMI: Eslem = {
     "device_id": ("kod", str), "device_name": ("ad", str), "device_type": ("tur", str),
-    "building_id": ("bina_kod", str), "management_ip": ("yonetim_ip", _ip),
+    "building_id": ("bina_kod", str), "management_ip": ("yonetim_ip", _ip_bos),
     "status": ("durum", str), "role": ("rol", str), "floor": ("kat", _int_bos),
 }
 BAGLANTI_ESLEMI: Eslem = {
@@ -172,6 +177,22 @@ KABLO_TURLERI: list[dict[str, Any]] = [
     dict(ad="Tek modlu fiber OS2 40G (binalar arası)", ortam="fiber", hiz_gbps=Decimal(40),
          metre_fiyati=Decimal("60.00"), sabit_maliyet=Decimal("40000.00")),
 ]
+
+
+KATALOG_ALANLARI = ("model", "tur", "port_sayisi", "port_hizi_gbps", "uplink_sayisi", "uplink_hizi_gbps",
+                    "birim_fiyat", "para_birimi", "fiyat_kaynagi")
+
+
+def katalog_kaydi(k: Any) -> dict[str, Any]:
+    """Katalog satırı (tablo nesnesi ya da tohum sözlüğü) → API/alan biçimi. Decimal → float (JSON).
+    Para birimi ve fiyat kaynağı tohumda yoksa tablo varsayılanları yazılır (TRY, tasarım varsayımı)."""
+    al = (lambda a: k.get(a)) if isinstance(k, dict) else (lambda a: getattr(k, a))
+    kayit = {a: al(a) for a in KATALOG_ALANLARI}
+    for a in ("port_hizi_gbps", "uplink_hizi_gbps", "birim_fiyat"):
+        kayit[a] = None if kayit[a] is None else float(kayit[a])
+    kayit["para_birimi"] = kayit["para_birimi"] or "TRY"
+    kayit["fiyat_kaynagi"] = kayit["fiyat_kaynagi"] or FIYAT_KAYNAGI
+    return kayit
 
 
 def katalog_modeli(cihaz_turu: str) -> str:

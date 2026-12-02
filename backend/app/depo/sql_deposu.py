@@ -40,7 +40,7 @@ from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
                                                CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
                                                VARSAYILAN_BASLIKLAR, AktarimHatasi, Eslem,
-                                               kablo_turu_adi, katalog_modeli, kayittan_satira,
+                                               kablo_turu_adi, katalog_kaydi, kayittan_satira,
                                                satirdan_kayda)
 from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
                                             Taslak, TaslakDegisiklik)
@@ -223,6 +223,20 @@ class SqlDeposu:
             return {kod: elle for kod, elle in s.execute(
                 select(Bina.kod, Bina.elle_degerler).where(Bina.kampus_id == self.kampus_id)) if elle}
 
+    def katalog(self) -> list[dict[str, Any]]:
+        """Genel + bu kampüse özel cihaz modelleri, kimlik sırasıyla (ilk kayıt = türün varsayılanı)."""
+        with Session(self.motor) as s:
+            return [katalog_kaydi(k) for k in s.scalars(select(CihazKatalogu).where(
+                or_(CihazKatalogu.kampus_id.is_(None), CihazKatalogu.kampus_id == self.kampus_id))
+                .order_by(CihazKatalogu.id))]
+
+    def cihaz_modelleri(self) -> dict[str, str]:
+        """Cihaz kodu → katalog modeli (cihaz.katalog_id üzerinden)."""
+        with Session(self.motor) as s:
+            return dict(s.execute(select(Cihaz.kod, CihazKatalogu.model)
+                                  .join(CihazKatalogu, Cihaz.katalog_id == CihazKatalogu.id)
+                                  .where(Cihaz.kampus_id == self.kampus_id)).all())
+
     def surum(self) -> int:
         """Kampüsün güncel sürümü (her başarılı uygula'da +1; H4'te taslak çakışma kontrolü)."""
         with Session(self.motor) as s:
@@ -253,13 +267,18 @@ class SqlDeposu:
             # Hata değil yok sayma, çünkü iki CSV arasındaki farktan gelen taslakta (H4) bu sütunlar
             # bir cihaz/bağlantı değişikliğinin SONUCU olarak değişmiş görünür; asıl değişiklik oradadır.
             d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k not in HESAPLANAN_SUTUNLAR})
+        model = None
+        if varlik == "cihaz" and d.veri and "model" in d.veri:
+            # "model" satır sütunu değil, katalog seçimi: cihaz.katalog_id'ye yazılır ("ek"e düşmesin)
+            model = d.veri["model"]
+            d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k != "model"})
         if d.islem == "ekle":
             kayit = satirdan_kayda(d.veri or {}, eslem, f"{varlik} değişikliği", sira)
             for ref_alani, (id_alani, ref_varlik) in _REFERANSLAR.items():
                 if ref_alani in kayit:
                     kayit[id_alani] = self._referans_id(s, ref_varlik, kayit.pop(ref_alani))
             if varlik == "cihaz":
-                kayit["katalog_id"] = self._katalog_id(s, kayit.get("tur", ""))
+                kayit["katalog_id"] = self._katalog_id(s, kayit.get("tur", ""), model)
             if varlik == "baglanti":
                 kayit["kablo_turu_id"] = self._kablo_turu_id(s, kayit)
             if varlik == "bina":
@@ -273,6 +292,8 @@ class SqlDeposu:
                 self._alani_guncelle(s, nesne, eslem, sutun, metin)
             if varlik == "bina" and "tur" in (d.veri or {}):
                 nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
+            if model is not None:
+                nesne.katalog_id = self._katalog_id(s, nesne.tur, model)
         elif d.islem == "sil":
             s.delete(self._bul(s, varlik, d.kod))
         else:
@@ -303,19 +324,23 @@ class SqlDeposu:
         else:
             setattr(nesne, alan, deger)
 
-    def _katalog_id(self, s: Session, tur: str) -> int:
-        """Cihaz türünün katalog modeli (genel ya da bu kampüse özel). Parça 3'te istekten seçilecek;
-        şimdilik içe aktarmadaki kural: her türün tek modeli (katalog_modeli)."""
-        try:
-            model = katalog_modeli(tur)
-        except AktarimHatasi as h:
-            raise GecersizIstek(str(h)) from None
-        id_ = s.scalar(select(CihazKatalogu.id).where(
-            CihazKatalogu.model == model,
-            or_(CihazKatalogu.kampus_id.is_(None), CihazKatalogu.kampus_id == self.kampus_id)))
-        if id_ is None:
+    def _katalog_id(self, s: Session, tur: str, model: str | None = None) -> int:
+        """Cihazın katalog kaydı (genel ya da bu kampüse özel). model verilmezse türün varsayılanı:
+        o türün kimlik sırasıyla ilk kaydı (içe aktarmanın seçtiği tohum modeli). Model yoksa ya da
+        başka türdense GecersizIstek (422). Servis bunu önceden denetler; bu son savunma hattıdır."""
+        sorgu = select(CihazKatalogu).where(
+            or_(CihazKatalogu.kampus_id.is_(None), CihazKatalogu.kampus_id == self.kampus_id))
+        if model is None:
+            k = s.scalars(sorgu.where(CihazKatalogu.tur == tur).order_by(CihazKatalogu.id)).first()
+            if k is None:
+                raise GecersizIstek(f"katalogda '{tur}' türünde model yok")
+            return k.id
+        k = s.scalars(sorgu.where(CihazKatalogu.model == model).order_by(CihazKatalogu.id)).first()
+        if k is None:
             raise GecersizIstek(f"katalogda '{model}' modeli yok")
-        return id_
+        if k.tur != tur:
+            raise GecersizIstek(f"'{model}' bir {k.tur} modeli; cihazın türü {tur}")
+        return k.id
 
     def _kablo_turu_id(self, s: Session, kayit: dict[str, Any]) -> int:
         """Bağlantının kablo türü, içe aktarmadaki kuralla (kablo_turu_adi): bakır / çok modlu / tek modlu."""
@@ -364,6 +389,10 @@ class SqlKampusDeposu:
     def kampusler(self) -> list[dict[str, Any]]:
         with Session(self.motor) as s:
             return [_kampus_bilgisi(k) for k in s.scalars(select(Kampus).order_by(Kampus.kod))]
+
+    def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
+        """Genel + o kampüse özel modeller, kimlik sırasıyla (K13). Kampüs yoksa KampusBulunamadi (404)."""
+        return SqlDeposu(self.motor, kampus_kod).katalog()
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
         """Boş kampüs: Fırat varsayılan ayarları (KampusAyarlari) ve data/ biçimindeki sütun başlıkları.

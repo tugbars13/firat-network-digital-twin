@@ -65,8 +65,8 @@ class KampusModeli:
         Yazılabilir depoda kampüsün ayarı ve elle değerleri de verilir: "sonra" modeli hesaplanan bina
         sütunlarını bunlarla yeniler (H2 2b). Salt okunur depoya zaten yazılamaz (405)."""
         if isinstance(self.depo, YazilabilirDepo):
-            return AgModeli(self.binalar, self.cihazlar, self.baglantilar,
-                            self.depo.ayarlar(), self.depo.elle_degerler())
+            return AgModeli(self.binalar, self.cihazlar, self.baglantilar, self.depo.ayarlar(),
+                            self.depo.elle_degerler(), tuple(self.depo.katalog()), self.depo.cihaz_modelleri())
         return AgModeli(self.binalar, self.cihazlar, self.baglantilar)
 
     @cached_property

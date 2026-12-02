@@ -288,3 +288,31 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Her bina yazmasında bina hesabı iki kez yapılır (önce/sonra; Fırat'ta 20 bina, ölçülemeyecek kadar kısa).
   - Zincirli silmede başka binaların hatları da gider (ör. dağıtım binası silinince Batı binalarının birincil hatları); bunu kullanıcı 409'daki listede görür, yanıtta özet ve uyarılar söyler.
   - Fırat'ta doğrulandı: MUH taşınınca 8 hat (L0002/3 ve MUH-DS01'e bağlı 6 bina hattı) T14 ile tutarlı yenilenir; geri taşınınca veri CSV ile birebir aynı (`tests/firat/test_firat_bina_yazma.py`).
+
+## ADR-021 · Cihaz yazma: kod/IP önerisi alan katmanında, model satırda değil haritada, bağlı cihaz silme onaylı
+
+- **Bağlam:** H2 3a'da cihaz eklenip düzenlenip silinecek (UC-17). Plan: "kod ve yönetim IP otomatik önerilir"; katalogda aynı türde birden çok model olabilir; Fırat'ın IP planı (`10.0.0.x`, `10.1.{b}.x`, `10.2.{b}.x`) `scripts/ag_modeli_uret.py`'de sabitti.
+- **Seçenekler:**
+  - Öneri: (a) alan/'da saf fonksiyon, servis kilit içinde çağırır; (b) veritabanı dizisi (sequence); (c) arayüz üretir.
+  - Model: (a) istekte isteğe bağlı, yoksa türün varsayılanı; (b) her türün tek modeli kalsın.
+  - Modelin bellekte tutulduğu yer: (a) `AgModeli.cihaz_modelleri` haritası; (b) cihaz satırına `model` sütunu.
+  - Bağlantısı olan cihazı silme: (a) 409 + liste, `?zincir=true`; (b) doğrudan sil.
+- **Karar:** Hepsinde (a) (Tuğba'nın kararı, 2 Aralık: model ve silme).
+  - `alan/cihaz_onerisi.py`: kod `{BİNA}-{AS|AP|DS|CS|SS}{sıra}` (AP üç hane), sıra = en büyük + 1; ad Fırat kalıbıyla; IP: çekirdek/dağıtım altyapı ağında, erişim/sunucu switch'i ve AP binanın ağında (b = binadaki cihazlardan okunur, yoksa kullanılmayan en küçük numara). Şablonlar `KampusAyarlari`'nda (`yonetim_*`), kurulurken denetlenir (geçerli, özel IPv4). Ağ doluysa 409.
+  - `GET .../cihazlar/oneri` yazmaz; `POST` verilmeyen kod/ad/IP/rolü aynı fonksiyonla doldurur.
+  - Kurallar: `T8-ip-gecersiz` (geçersiz ya da özel olmayan IP, 422), `T8-ip-cakisma` (aynı IP, değerle karşılaştırılır, 409), `cihaz-bina-kat` (bina bu kampüste yok ya da kat 1..bina katı dışında, 422; bina katı cihazların altına indirilirse de çalışır).
+  - PATCH: ad, kat, yönetim IP'si, rol, model. Kod, tür ve bina değişmez (422). Bina değişimi (taşıma) ayrı commit'te gelecek.
+  - Katalog: `YazilabilirDepo.katalog()` ve `cihaz_modelleri()`. Varsayılan model = türün kimlik sırasıyla ilk kaydı.
+  - **K13 (2 Aralık):** Katalog adresi kampüsün altındadır: `GET /api/kampusler/{k}/katalog/cihazlar` = genel modeller + o kampüse özel modeller. İlk taslaktaki `/api/katalog/...` kaldırıldı. Parça 4'te kablo türleri `/api/kampusler/{k}/katalog/kablolar` olacak. Başka kampüsün özel modeli bu kampüste "yok" sayılır (422; ADR-014).
+  - **K12 değişti (2 Aralık):** IP önerisi eklendi. Gerekçe: yeni cihazlar Fırat'ın adres düzenini sürdürür (`MUH-AP065` → `10.2.3.65`); şablonlar `KampusAyarlari`'ndadır (kampüse göre değişir, kurulurken denetlenir); öneri yazma kilidi içinde o anki modelden üretilir (iki eşzamanlı istek aynı adresi alamaz, sonuç yine T8'den geçer). **IP yine de boş bırakılabilir:** gövdede `"yonetim_ip": null` → IP'siz cihaz; alan hiç gönderilmezse öneri kullanılır; PATCH'te `null` IP'yi kaldırır. Bunun için Alembic **0003** `cihaz.yonetim_ip`'yi boş bırakılabilir yaptı (`uq_cihaz_kampus_ip` aynı kalır: NULL'lar eşit sayılmaz, birden çok IP'siz cihaz olabilir). IP'siz cihazda T8 kuralları bulgu üretmez. IP verilmiş ya da boş bırakılmışsa adres aranmaz (ağ dolu olsa da 409 yok).
+- **Gerekçe:**
+  - Öneri kilit içinde o anki modelden üretilir: iki eşzamanlı istek aynı kodu/IP'yi alamaz, sonuç yine kurallardan (T8) geçer. Veritabanı dizisi Fırat'ın `MUH-AP065` gibi bina bazlı numarasını üretemezdi; arayüz üretseydi kural iki yerde yazılırdı.
+  - Model satıra konsaydı `devices.csv` biçimi ve dışa aktarılan dosya değişirdi (Kanıt 1, golden master). Değişiklikteki `model` anahtarı `AgModeli`'de haritaya, `SqlDeposu`'nda `cihaz.katalog_id`'ye yazılır; `ek`'e düşmez (test).
+  - Bağlı cihaz silme, bina silmeyle aynı onay akışını kullanır; dağıtım switch'inin kazara silinmesini önler.
+- **Bedeli:**
+  - Silinen cihazın kodu yeniden kullanılmaz (sıra en büyük + 1); numaralarda boşluk kalabilir.
+  - Yeni binanın IP numarası, ilk cihaz eklenince belirlenir; binada hiç cihaz yokken önerilen numara, başka bir binaya cihaz eklenince değişebilir.
+  - Katalog ekleme/düzenleme uç noktası yok (kırpma listesinde 4.); yalnız okuma.
+  - 0003'ün geri alınması (downgrade), IP'siz cihaz varken PostgreSQL tarafından reddedilir; bilerek böyle (veri sessizce silinmesin, uydurma IP yazılmasın). Önce o cihazlara IP verilmelidir (`tests/altyapi/test_veritabani.py`).
+  - Doğrulayıcının T8 testi şimdilik Fırat'a göredir (her cihazın IP'si var); IP'siz cihazı olan bir kampüs dışa aktarılıp doğrulanırsa T8 onu işaretler. İkinci kampüste (H4) T8 bu karara göre güncellenmelidir.
+  - Fırat'ta doğrulandı: varsayılanlarla eklenen AP `MUH-AP065` / `10.2.3.65`; silinince veri CSV ile birebir aynı; 733 cihazın modeli tohum modeli (`tests/firat/test_firat_cihaz_yazma.py`).

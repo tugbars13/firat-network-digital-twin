@@ -1,7 +1,8 @@
 """API şemaları (DTO): istek gövdelerinin biçimi. pydantic doğrular; yanlış türde alan 422 döner."""
+from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, model_validator
 
 
 class Senaryo(BaseModel):
@@ -87,6 +88,90 @@ class BinaGuncelle(_BinaAlanlari):
         if bos:
             raise ValueError(f"null değer verilemez: {bos}")
         return self
+
+
+# --- cihaz (UC-17, H2 3a) --------------------------------------------------------------------
+# DTO alanları Türkçe; servis ve depo devices.csv sütun adlarıyla çalışır. Çeviri tek yerde: CIHAZ_SUTUNU.
+# Yanıttaki kayıt GET /cihazlar ile aynı biçimdedir (CSV sütun adları) + model.
+
+class CihazTuru(str, Enum):
+    CORE = "CORE"
+    DISTRIBUTION = "DISTRIBUTION"
+    ACCESS = "ACCESS"
+    SERVER_SWITCH = "SERVER_SWITCH"
+    AP = "AP"
+
+
+CIHAZ_KODU = r"^[A-Z0-9]{2,10}-[A-Z0-9]{1,10}$"
+CIHAZ_SUTUNU = {"kod": "device_id", "ad": "device_name", "tur": "device_type", "bina": "building_id",
+                "kat": "floor", "yonetim_ip": "management_ip", "rol": "role", "model": "model"}
+
+
+class _CihazAlanlari(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    def satir(self) -> dict[str, str]:
+        """Gövdede verilen alanlar → devices.csv sütun adları ve metin (IP normalleştirilmiş: str(ip)).
+        "yonetim_ip": null → management_ip "" (IP'siz cihaz, K12); diğer null'lar yazılmaz.
+        Fark önemli: hiç gönderilmeyen yonetim_ip sözlükte YOK → servis IP önerir."""
+        sonuc = {}
+        for k, v in self.model_dump(exclude_unset=True).items():
+            if v is None:
+                if k == "yonetim_ip":
+                    sonuc["management_ip"] = ""
+                continue
+            sonuc[CIHAZ_SUTUNU[k]] = v.value if isinstance(v, Enum) else str(v)
+        return sonuc
+
+
+class CihazEkle(_CihazAlanlari):
+    """Yeni cihaz (POST /api/kampusler/{kod}/cihazlar). Yalnız bina ve tür zorunlu; kod, ad, yönetim IP'si
+    ve rol verilmezse önerilir (GET .../cihazlar/oneri ile aynı), model verilmezse türün varsayılanı.
+    yonetim_ip pydantic ile denetlenir: '10.0.0.999' gibi geçersiz adres 422 (özel olup olmadığı T8 kuralında).
+    yonetim_ip (K12): gönderilmezse önerilir; açıkça null gönderilirse cihaz IP'siz eklenir."""
+    bina: str = Field(min_length=1, max_length=10, examples=["MUH"])
+    tur: CihazTuru = Field(examples=["ACCESS"])
+    kat: int | None = Field(None, ge=1, le=200, examples=[2], description="Binanın kat sayısını aşamaz")
+    kod: str | None = Field(None, pattern=CIHAZ_KODU, examples=["MUH-AS11"],
+                           description="Verilmezse önerilir; binanın koduyla başlamalı")
+    ad: str | None = Field(None, min_length=1, max_length=200)
+    yonetim_ip: IPvAnyAddress | None = Field(None, examples=["10.1.3.11"],
+                                             description="Gönderilmezse önerilir; null = IP'siz cihaz (K12)")
+    rol: str | None = Field(None, min_length=1, max_length=40, examples=["access"])
+    model: str | None = Field(None, min_length=1, max_length=120, examples=["Erişim switch 48×1G + 4×10G"])
+
+
+class CihazGuncelle(_CihazAlanlari):
+    """Cihaz düzenleme (PATCH). Kod, tür ve bina değişmez (gönderilirse 422): tür değişirse kod öneki ve
+    IP ağı da değişmeli → sil + ekle. Boş gövde 422; null yalnız yonetim_ip'de geçerli (IP'yi kaldırır, K12),
+    diğer alanlarda 422."""
+    ad: str | None = Field(None, min_length=1, max_length=200)
+    kat: int | None = Field(None, ge=1, le=200)
+    yonetim_ip: IPvAnyAddress | None = Field(None, description="null = IP'yi kaldır (K12)")
+    rol: str | None = Field(None, min_length=1, max_length=40)
+    model: str | None = Field(None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def _bos_ve_null_yok(self):
+        if not self.model_fields_set:
+            raise ValueError("değiştirilecek en az bir alan gönderin")
+        bos = sorted(k for k in self.model_fields_set if getattr(self, k) is None and k != "yonetim_ip")
+        if bos:
+            raise ValueError(f"null değer verilemez: {bos}")
+        return self
+
+
+class KatalogModeli(BaseModel):
+    """Cihaz kataloğu kaydı. Fiyatlar TL ve sentetik: 'Kasım 2026 tasarım varsayımı' (docs/kaynaklar.md)."""
+    model: str
+    tur: str
+    port_sayisi: int
+    port_hizi_gbps: float
+    uplink_sayisi: int
+    uplink_hizi_gbps: float | None = None
+    birim_fiyat: float | None = None
+    para_birimi: str
+    fiyat_kaynagi: str
 
 
 class KampusBilgisi(BaseModel):

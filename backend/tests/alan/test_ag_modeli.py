@@ -116,3 +116,19 @@ def test_silinen_binanin_elle_degerleri_duser():
     m = AgModeli(b, [d for d in c if d["building_id"] != "Y"], [h for h in l if h["link_id"] not in ("L11", "L12")],
                  KampusAyarlari(), {"Y": {"ap": 3}})
     assert m.uygula([("bina", Degisiklik("sil", "Y", None))]).elle_degerler == {}
+
+
+def test_cihaz_modeli_satira_degil_haritaya_yazilir():
+    """Değişiklikteki "model" anahtarı devices.csv satırına girmez (golden master), cihaz → model
+    haritasına gider; silinen cihazın modeli düşer; varsayılan model türün ilk katalog kaydıdır."""
+    from backend.app.alan.kampus_ayarlari import KampusAyarlari
+    from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, katalog_kaydi
+    from backend.tests.alan.ornek_ag import tam_kampus
+    m = AgModeli(*tam_kampus(), KampusAyarlari(), {}, tuple(katalog_kaydi(k) for k in CIHAZ_KATALOGU))
+    assert m.varsayilan_model("ACCESS") == "Erişim switch 48×1G + 4×10G" and m.varsayilan_model("ROUTER") is None
+    veri = {"device_id": "X-AS03", "device_type": "ACCESS", "building_id": "X", "model": "M"}
+    s = m.uygula([("cihaz", Degisiklik("ekle", "X-AS03", veri))])
+    assert "model" not in s.bul("cihaz", "X-AS03") and s.cihaz_modelleri == {"X-AS03": "M"}
+    s2 = s.uygula([("cihaz", Degisiklik("guncelle", "X-AS03", {"model": "N"}))])
+    assert s2.cihaz_modelleri == {"X-AS03": "N"} and s.cihaz_modelleri == {"X-AS03": "M"}   # eski model değişmez
+    assert s2.uygula([("cihaz", Degisiklik("sil", "X-AS03", None))]).cihaz_modelleri == {}

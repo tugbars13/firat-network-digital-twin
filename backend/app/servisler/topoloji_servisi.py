@@ -23,6 +23,7 @@ from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_degisiklikleri import bina_baglilari, k9_degisiklikleri, silme_degisiklikleri
+from backend.app.alan.cihaz_onerisi import cihaz_onerisi
 from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi, YazilabilirDepo
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
@@ -155,6 +156,110 @@ class TopolojiServisi:
             silinen.update(bina=kod, cihazlar=cihazlar, baglantilar=baglantilar)
             return silme_degisiklikleri(kod, cihazlar, baglantilar)
         return self._isle(kampus_kod, uret, lambda sonra: {"silinen": silinen})
+
+
+    # --- cihaz (UC-17) --------------------------------------------------------------------------
+
+    def cihaz_oneri(self, kampus_kod: str, bina: str, tur: str) -> dict[str, Any]:
+        """Binaya eklenecek cihaz için kod, ad, IP ve varsayılan model önerisi (yazmaz; okuma).
+        Bina yoksa 422 (sorgu parametresindeki referans yok). Ağ doluysa 409."""
+        ag = self.onbellek.getir(kampus_kod).ag
+        return _oneri(ag, bina, tur)
+
+    def cihaz_ekle(self, kampus_kod: str, istek: dict[str, Any]) -> YazmaSonucu:
+        """Yeni cihaz. istek: devices.csv sütun adlarıyla; zorunlu building_id ve device_type.
+        Verilmeyen device_id / device_name / management_ip / role önerilir (alan/cihaz_onerisi.py);
+        management_ip "" ise cihaz IP'siz eklenir (K12: öneri varsayılandır, zorunlu değildir);
+        model verilmezse türün varsayılan katalog modeli. region (binanın bölgesi), layer, status,
+        synthetic_data kendiliğinden yazılır. Öneri kilit içinde, o anki modelden yapılır: iki eşzamanlı
+        istek aynı kodu/IP'yi alamaz.
+
+        Hatalar: bina yok / model yok ya da türü farklı / kod binanın koduyla başlamıyor → 422;
+        kod var → 409; IP başka cihazda → 409 (T8); IP özel değil, kat binada yok → 422.
+        Yanıt uyarısı: yeni cihaz henüz kablosuz → T6 (izole cihaz).
+        """
+        kod_kutusu: list[str] = []
+
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            bina, tur = istek["building_id"], istek["device_type"]
+            o = _oneri(ag, bina, tur, istek.get("model"), ip_oner="management_ip" not in istek)
+            kod = istek.get("device_id") or o["device_id"]
+            if not kod.startswith(f"{bina}-"):
+                raise GecersizIstek(f"Yeni cihazın kodu binanın koduyla başlamalı ('{bina}-...'), '{kod}' geldi")
+            satir = {"device_id": kod, "device_name": istek.get("device_name") or o["device_name"],
+                     "device_type": tur, "building_id": bina, "region": o["region"], "layer": o["layer"],
+                     # K12: anahtar yoksa öneri; "" açıkça IP'siz cihaz
+                     "management_ip": istek["management_ip"] if "management_ip" in istek else o["management_ip"],
+                     "status": "up",
+                     "synthetic_data": "True", "role": istek.get("role") or o["role"],
+                     "floor": istek.get("floor", ""), "model": o["model"]}
+            kod_kutusu.append(kod)
+            return [("cihaz", Degisiklik("ekle", kod, satir))]
+        return self._isle(kampus_kod, uret, lambda sonra: cihaz_kaydi(sonra, kod_kutusu[0]))
+
+    def cihaz_guncelle(self, kampus_kod: str, kod: str, alanlar: dict[str, Any]) -> YazmaSonucu:
+        """Cihazın verilen alanlarını değiştirir (device_name, floor, management_ip, role, model).
+        Kod, tür ve bina burada değişmez (tür değişirse kod öneki ve IP ağı da değişmeliydi: sil + ekle).
+        Model başka türdense 422; kurallar eklemedekiyle aynı."""
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            cihaz = _cihaz_var_mi(ag, kod)
+            if "model" in alanlar:
+                _modeli_dogrula(ag, alanlar["model"], cihaz["device_type"])
+            return [("cihaz", Degisiklik("guncelle", kod, dict(alanlar)))]
+        return self._isle(kampus_kod, uret, lambda sonra: cihaz_kaydi(sonra, kod))
+
+    def cihaz_sil(self, kampus_kod: str, kod: str, zincir: bool = False) -> YazmaSonucu:
+        """Cihazı siler. Bağlantısı varsa (karar 7'nin cihaz karşılığı, 2 Aralık): zincir=False → 409 +
+        silinecek bağlantıların listesi; zincir=True → bağlantılar ve cihaz tek işlemde silinir.
+        Uyarılar silmenin sonucunu söyler (ör. dağıtım switch'i gidince kopan binalar, özet)."""
+        silinen: dict[str, Any] = {}
+
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            _cihaz_var_mi(ag, kod)
+            hatlar = [l["link_id"] for l in ag.baglantilar if kod in (l["source_device"], l["target_device"])]
+            if hatlar and not zincir:
+                raise Cakisma(f"'{kod}' cihazına bağlı {len(hatlar)} bağlantı var; birlikte silmek için isteği "
+                              "?zincir=true ile tekrarlayın", ayrinti={"baglantilar": hatlar})
+            silinen.update(cihaz=kod, baglantilar=hatlar)
+            return [("baglanti", Degisiklik("sil", h, None)) for h in hatlar] + [("cihaz", Degisiklik("sil", kod, None))]
+        return self._isle(kampus_kod, uret, lambda sonra: {"silinen": silinen})
+
+
+def _modeli_dogrula(ag: AgModeli, model: str, tur: str) -> None:
+    k = ag.katalog_modeli(model)
+    if k is None:
+        raise GecersizIstek(f"Katalogda '{model}' modeli yok")
+    if k["tur"] != tur:
+        raise GecersizIstek(f"'{model}' bir {k['tur']} modeli; cihazın türü {tur}")
+
+
+def _oneri(ag: AgModeli, bina: str, tur: str, model: str | None = None, ip_oner: bool = True) -> dict[str, Any]:
+    """Öneri + model (verilmişse doğrulanır, yoksa türün varsayılanı), devices.csv sütun adlarıyla."""
+    try:
+        o = cihaz_onerisi(ag.binalar, ag.cihazlar, bina, tur, ag.kural_ayari, ip_oner)
+    except ValueError as h:          # bina ya da tür yok: istekteki referans geçersiz (ADR-014)
+        raise GecersizIstek(str(h)) from None
+    if model is not None:
+        _modeli_dogrula(ag, model, tur)
+    elif ag.katalog:
+        model = ag.varsayilan_model(tur)
+        if model is None:
+            raise GecersizIstek(f"Katalogda '{tur}' türünde model yok")
+    bolge = (ag.bul("bina", bina) or {}).get("bolge", "")
+    return {"device_id": o.kod, "device_name": o.ad, "device_type": tur, "building_id": bina,
+            "region": bolge, "layer": o.katman, "management_ip": o.yonetim_ip, "role": o.rol, "model": model}
+
+
+def _cihaz_var_mi(ag: AgModeli, kod: str) -> Satir:
+    cihaz = ag.bul("cihaz", kod)
+    if cihaz is None:
+        raise KayitBulunamadi(f"Cihaz '{kod}' bu kampüste yok")
+    return cihaz
+
+
+def cihaz_kaydi(ag: AgModeli, kod: str) -> dict[str, Any]:
+    """Yanıttaki cihaz kaydı: devices.csv satırı (GET /cihazlar ile aynı alanlar) + katalog modeli."""
+    return {**ag.bul("cihaz", kod), "model": ag.cihaz_modelleri.get(kod)}
 
 
 def _bina_var_mi(ag: AgModeli, kod: str) -> Satir:

@@ -148,7 +148,8 @@ class KabloTuru(SQLModel, table=True):
 
 class Cihaz(SQLModel, table=True):
     """Ağ cihazı (switch, AP). Kod ve yönetim IP'si kampüs içinde benzersizdir (T8).
-    yonetim_ip INET türündedir: geçersiz IP veritabanına hiç giremez."""
+    yonetim_ip INET türündedir: geçersiz IP veritabanına hiç giremez. Boş bırakılabilir (K12, göç 0003):
+    IP'siz cihaz; birden çok IP'siz cihaz olabilir (UNIQUE'te NULL'lar eşit sayılmaz)."""
     __tablename__ = "cihaz"
     __table_args__ = (
         UniqueConstraint("kampus_id", "kod", name="uq_cihaz_kampus_kod"),
@@ -164,7 +165,7 @@ class Cihaz(SQLModel, table=True):
     bina_id: int = Field(foreign_key="bina.id", index=True)          # NO ACTION (yukarıdaki not)
     katalog_id: int | None = Field(default=None, foreign_key="cihaz_katalogu.id")
     kat: int | None = None
-    yonetim_ip: IPv4Address | IPv6Address = Field(sa_type=INET)   # veritabanı da IP nesnesi döndürür
+    yonetim_ip: IPv4Address | IPv6Address | None = Field(default=None, sa_type=INET)   # IP nesnesi; None = IP'siz
     durum: str = Field(default="up", sa_column_kwargs={"server_default": "up"})
     ek: dict | None = Field(default=None, sa_type=JSONB)              # region, layer gibi CSV sütunları
 

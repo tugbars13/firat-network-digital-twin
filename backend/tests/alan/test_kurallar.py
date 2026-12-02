@@ -58,12 +58,16 @@ def test_t6_kablosu_silinen_ap_izole_kalir():
 # --- çalıştırma: yalnız yeni bulgular (K9) -----------------------------------------------------
 
 def test_once_var_olan_uyari_tekrar_edilmez():
-    """Önce Z1 izole; Z2 eklenince yalnız Z2 bildirilir (Fırat'taki eski SPOF'lar gibi)."""
+    """Önce Z1 izole; Z2 eklenince yalnız Z2 bildirilir (Fırat'taki eski SPOF'lar gibi).
+    Kurallar açıkça verilir: bu küçük analiz ağında cihazların IP'si ve B1/B2 bina satırları yok
+    (yalnız grafik/kapasite için kurulmuş); T8 ve bina kuralları tests/alan/test_kurallar_bina.py'de
+    "tam" kampüsle sınanır. (2 Aralık'a kadar burada VARSAYILAN_KURALLAR kullanılıyordu.)"""
+    kurallar = (KendineBaglantiYok(), IzoleCihazYok())
     once = SAGLAM.uygula(ekle("cihaz", "Z1", cihaz("Z1")))
     liste = ekle("cihaz", "Z2", cihaz("Z2"))
     sonra = once.uygula(liste)
-    assert [b.oge for b in denetle(VARSAYILAN_KURALLAR, once, sonra, liste)] == ["Z1", "Z2"]
-    assert [b.oge for b in yeni_bulgular(VARSAYILAN_KURALLAR, once, sonra, liste)] == ["Z2"]
+    assert [b.oge for b in denetle(kurallar, once, sonra, liste)] == ["Z1", "Z2"]
+    assert [b.oge for b in yeni_bulgular(kurallar, once, sonra, liste)] == ["Z2"]
 
 
 def test_sorun_giderilirse_yeni_bulgu_yok():

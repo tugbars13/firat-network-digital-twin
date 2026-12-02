@@ -13,7 +13,9 @@ tasarım varsayımıdır; bkz. docs/kaynaklar.md.
 Yalnız bugün kodda kullanılan alanlar vardır (YAGNI). Fırat'a özgü regresyon sayıları
 (108 halka bağlantısı, 13.517 m fiber) ayar değildir; doğrulayıcıda kalır.
 """
-from pydantic import BaseModel, ConfigDict, Field
+from ipaddress import ip_network
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class KampusAyarlari(BaseModel):
@@ -45,3 +47,22 @@ class KampusAyarlari(BaseModel):
     bina_hatti_gbps: int = Field(10, gt=0, description="K8: bina → dağıtım hattı")
     dagitim_cekirdek_gbps: int = Field(40, gt=0, description="K8: dağıtım → çekirdek hattı")
     ogrenci_payi: float = Field(0.85, ge=0, le=1, description="Aktif-aktif bölüşümde kablosuz trafiğin öğrenci payı")
+
+    # --- Yönetim IP planı (2 Aralık, H2 3a; önceden scripts/ag_modeli_uret.py'de sabitti) -------
+    # Yeni cihaza IP önerilirken kullanılır (alan/cihaz_onerisi.py). {b} = binanın IP numarası.
+    # RFC 1918 özel blok 10.0.0.0/8 içinde; tasarım varsayımıdır.
+    yonetim_altyapi_agi: str = Field("10.0.0.0/24", description="Çekirdek ve dağıtım switch'lerinin yönetim ağı")
+    yonetim_erisim_sablonu: str = Field("10.1.{b}.0/24", description="Erişim ve sunucu switch'leri; {b} = bina numarası")
+    yonetim_ap_sablonu: str = Field("10.2.{b}.0/24", description="Kablosuz erişim noktaları; {b} = bina numarası")
+
+    @field_validator("yonetim_altyapi_agi", "yonetim_erisim_sablonu", "yonetim_ap_sablonu")
+    @classmethod
+    def _gecerli_ag(cls, v: str) -> str:
+        """Şablon b=1 ile geçerli bir IPv4 ağı vermeli; yanlış yazılmış ayar ilk öneride değil, kurulurken yakalansın."""
+        try:
+            ag = ip_network(v.format(b=1))
+        except (ValueError, KeyError, IndexError) as h:
+            raise ValueError(f"geçersiz yönetim ağı/şablonu '{v}': {h}") from None
+        if ag.version != 4 or not ag.is_private:
+            raise ValueError(f"yönetim ağı özel bir IPv4 bloğu olmalı: '{v}'")
+        return v

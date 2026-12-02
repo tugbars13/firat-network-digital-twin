@@ -18,9 +18,11 @@ edilmez ve önceden var olan bir sorun, ilgisiz bir yazmayı engellemez.
 Kural adlarındaki T numaraları doğrulayıcıdaki testlerdir (docs/dogrulama_raporu.md); plan
 bölüm 2.3 hangi testin genel kural olduğunu listeler.
 """
+from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from ipaddress import ip_address
 from typing import Protocol
 
 from backend.app.alan.ag_modeli import AgModeli
@@ -162,8 +164,79 @@ class SwitchOnerininAltinda(_OnerininAltinda):
     kod, sayilan, onerilen, ad = "K5-switch-eksik", "sw", "sw_onerilen", "switch"
 
 
+class YonetimIpGecerli:
+    """T8 (a): yönetim IP'si geçerli ve ÖZEL (RFC 1918 / IPv6 ULA) bir adres olmalı. Yönetim ağı
+    internete açık olmamalıdır; genel bir adres yazım hatası ya da güvenlik sorunudur. İstek kendi
+    başına geçersiz → GECERSIZ (422). IP'siz cihaz (boş adres; K12) bu kuralın konusu değildir."""
+    kod = "T8-ip-gecersiz"
+    seviye = Seviye.GECERSIZ
+
+    def denetle(self, once, sonra, degisiklikler):
+        bulgular = []
+        for d in sonra.cihazlar:
+            if not d.get("management_ip"):
+                continue                     # IP'siz cihaz (K12)
+            try:
+                ozel = ip_address(d["management_ip"]).is_private
+            except ValueError:
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{d['device_id']}: '{d.get('management_ip')}' geçerli bir IP adresi değil",
+                                      d["device_id"]))
+                continue
+            if not ozel:
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{d['device_id']}: {d['management_ip']} özel bir adres değil "
+                                      "(yönetim ağı 10.0.0.0/8, 172.16.0.0/12 ya da 192.168.0.0/16 içinde olmalı)",
+                                      d["device_id"]))
+        return bulgular
+
+
+class YonetimIpBenzersiz:
+    """T8 (b): iki cihaz aynı yönetim IP'sini kullanamaz (adres çakışması: cihaza uzaktan erişilemez).
+    Mevcut bir cihazla çakışma → CAKISMA (409); arayüz önerilen başka bir adresi seçtirir.
+    Karşılaştırma IP değeriyle yapılır (metinle değil): '10.0.0.01' gibi yazımlar da yakalanır.
+    IP'siz cihazlar (K12) birbiriyle çakışmaz (veritabanında da UNIQUE'te NULL'lar eşit değildir)."""
+    kod = "T8-ip-cakisma"
+    seviye = Seviye.CAKISMA
+
+    def denetle(self, once, sonra, degisiklikler):
+        gruplar: dict[object, list[str]] = defaultdict(list)
+        for d in sonra.cihazlar:
+            if not d.get("management_ip"):
+                continue                     # IP'siz cihaz (K12)
+            try:
+                gruplar[ip_address(d["management_ip"])].append(d["device_id"])
+            except ValueError:
+                continue                     # geçersiz adres YonetimIpGecerli'nin işi
+        return [Bulgu(self.kod, self.seviye, f"{k}: yönetim IP'si {ip} başka cihazda da var ({', '.join(kodlar)})", k)
+                for ip, kodlar in gruplar.items() if len(kodlar) > 1 for k in kodlar]
+
+
+class CihazBinadaVeKatta:
+    """Cihazın binası bu kampüste olmalı (ADR-014: başka kampüsün binası "yok" sayılır) ve katı
+    (verilmişse) 1 ile binanın kat sayısı arasında olmalı. İkisi de formdaki bir alanın yanlışlığıdır
+    → GECERSIZ (422). Bina düzenlenip kat sayısı cihazların katının altına indirilirse de bu kural
+    çalışır: önce cihazlar taşınmalı ya da silinmeli."""
+    kod = "cihaz-bina-kat"
+    seviye = Seviye.GECERSIZ
+
+    def denetle(self, once, sonra, degisiklikler):
+        katlar = {b["kod"]: b.get("kat", "") for b in sonra.binalar}
+        bulgular = []
+        for d in sonra.cihazlar:
+            bina, kat = d.get("building_id"), d.get("floor", "")
+            if bina not in katlar:
+                bulgular.append(Bulgu(self.kod, self.seviye, f"{d['device_id']}: bina '{bina}' bu kampüste yok",
+                                      d["device_id"]))
+            elif kat not in ("", None) and katlar[bina] not in ("", None) and not 1 <= int(kat) <= int(katlar[bina]):
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{d['device_id']}: kat {kat}, {bina} binası {katlar[bina]} katlı", d["device_id"]))
+        return bulgular
+
+
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
-VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), TekVeriMerkezi(), IzoleCihazYok(),
+VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli(), CihazBinadaVeKatta(),
+                                          TekVeriMerkezi(), YonetimIpBenzersiz(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
                                           SwitchOnerininAltinda())
 

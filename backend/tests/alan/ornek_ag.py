@@ -67,6 +67,7 @@ def ctx():
 #   DC: veri merkezi · B1: D1'in binası · B2: D2'nin binası
 #   X : 1.600 kullanıcı → K7 gereği iki hat; iki hattı var (L6 birincil, L7 yedek)
 #   Y : 400 kullanıcı, kritik değil → tek hat yeterli (L11)
+#   IP planı Fırat'ınki gibi: X = bina 4 (10.1.4.x / 10.2.4.x), Y = bina 5
 
 def tam_bina(kod, tur="Fakülte", kat=1, kullanici=0, enlem=38.0, boylam=39.0, kritik=False, bolge="Orta"):
     return {"kod": kod, "ad": f"{kod} binası", "tur": tur, "kat": str(kat), "kullanici": str(kullanici),
@@ -93,5 +94,11 @@ def tam_kampus():
         a, c = bina_of[h["source_device"]], bina_of[h["target_device"]]
         hatlar.append({**h, "fiber_length_m": str(mesafe(yer[a], yer[c])) if a != c else "",
                        "length_basis": "K9 (bina koordinatlarından)" if a != c else "bina içi – uzunluk tanımlanmadı"})
-    m = AgModeli(binalar, list(CIHAZLAR), hatlar, KampusAyarlari())
-    return binalari_yenile(binalar, m.bina_hesabi), list(CIHAZLAR), hatlar
+    # Yönetim IP'leri (T8) ve katlar: gerçek satırlar gibi. Altyapı 10.0.0.x, X ve Y kendi ağlarında.
+    ip = {"C1": "10.0.0.1", "C2": "10.0.0.2", "D1": "10.0.0.11", "D2": "10.0.0.12",
+          "X-AS01": "10.1.4.1", "X-AS02": "10.1.4.2", "X-AP1": "10.2.4.1", "X-AP2": "10.2.4.2",
+          "Y-AS01": "10.1.5.1", "Y-AP1": "10.2.5.1"}
+    cihazlar = [{**d, "device_name": d["device_id"], "management_ip": ip[d["device_id"]],
+                 "floor": "1" if d["building_id"] in ("X", "Y") else ""} for d in CIHAZLAR]
+    m = AgModeli(binalar, cihazlar, hatlar, KampusAyarlari())
+    return binalari_yenile(binalar, m.bina_hesabi), cihazlar, hatlar

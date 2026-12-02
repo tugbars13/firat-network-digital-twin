@@ -32,7 +32,7 @@ def bina(s: Session, k: Kampus, kod: str = "AAA", **alanlar) -> Bina:
     return b
 
 
-def cihaz(s: Session, b: Bina, kod: str, ip: str) -> Cihaz:
+def cihaz(s: Session, b: Bina, kod: str, ip: str | None) -> Cihaz:
     c = Cihaz(kampus_id=b.kampus_id, bina_id=b.id, kod=kod, ad=kod, tur="ACCESS", yonetim_ip=ip)
     s.add(c)
     s.flush()
@@ -109,6 +109,30 @@ def test_kampus_basina_en_fazla_bir_veri_merkezi(oturum):
 def test_baska_kampusun_veri_merkezi_engel_olmaz(oturum):
     bina(oturum, kampus(oturum, "a"), "BIDB", veri_merkezi_mi=True)
     assert bina(oturum, kampus(oturum, "b"), "VM", veri_merkezi_mi=True).id is not None
+
+
+def _yonetim_ip_bos_olabilir_mi(motor) -> bool:
+    return next(c for c in inspect(motor).get_columns("cihaz") if c["name"] == "yonetim_ip")["nullable"]
+
+
+def test_0003_yonetim_ip_bos_birakilabilir_geri_alinabilir(motor, test_url):
+    """Göç 0003 (K12): upgrade → IP'siz cihaz yazılabilir; IP'siz cihaz varken downgrade REDDEDİLİR
+    (veri sessizce değişmesin); cihaz kaldırılınca downgrade NOT NULL'ı geri koyar; upgrade yeniden açar."""
+    ayar = alembic_ayari(test_url)
+    assert _yonetim_ip_bos_olabilir_mi(motor)
+    with Session(motor) as s:
+        b = bina(s, kampus(s, "goc"))
+        cihaz(s, b, "AAA-AP001", None)
+        cihaz(s, b, "AAA-AP002", None)          # iki IP'siz cihaz: UNIQUE'te NULL'lar eşit değil
+        s.commit()
+    with pytest.raises(Exception, match="null"):
+        command.downgrade(ayar, "0002")
+    with motor.begin() as b:
+        b.execute(text("TRUNCATE kampus RESTART IDENTITY CASCADE"))
+    command.downgrade(ayar, "0002")
+    assert not _yonetim_ip_bos_olabilir_mi(motor)
+    command.upgrade(ayar, "head")
+    assert _yonetim_ip_bos_olabilir_mi(motor)
 
 
 def test_ayni_kampuste_ayni_yonetim_ip_reddedilir(oturum):     # T8
