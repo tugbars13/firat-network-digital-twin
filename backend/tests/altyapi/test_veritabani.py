@@ -202,3 +202,26 @@ def test_adres_parcalardan_kurulur_ve_database_url_onceliklidir():
     assert a.test_veritabani_url == "postgresql+psycopg://u:p@h:5433/t"
     b = Ayarlar(_env_file=None, database_url="postgresql+psycopg://x@y/z")
     assert b.veritabani_url == "postgresql+psycopg://x@y/z"
+
+
+def test_0004_kablo_azami_uzunluk_geri_alinabilir(motor, test_url):
+    """Göç 0004 (H2-K7, ADR-022): sütun eklenir, genel tohum kayıtlarına tasarım varsayımı değerleri yazılır;
+    downgrade sütunu kaldırır; upgrade geri kurar."""
+    from backend.app.depo.sql_deposu import tohum_ekle
+    from backend.app.depo.sql_modelleri import KabloTuru
+    ayar = alembic_ayari(test_url)
+    command.downgrade(ayar, "0003")
+    assert "azami_uzunluk_m" not in {c["name"] for c in inspect(motor).get_columns("kablo_turu")}
+    with motor.begin() as b:     # 0003 şemasında tohum: göç var olan kayıtlara değer yazmalı
+        b.execute(text("INSERT INTO kablo_turu (ad, ortam, hiz_gbps) VALUES ('Bakır Cat6 1G', 'bakır', 1), "
+                       "('Tek modlu fiber OS2 40G (binalar arası)', 'fiber', 40)"))
+    command.upgrade(ayar, "head")
+    with Session(motor) as s:
+        assert dict(s.exec(select(KabloTuru.ad, KabloTuru.azami_uzunluk_m)).all()) == {
+            "Bakır Cat6 1G": 100, "Tek modlu fiber OS2 40G (binalar arası)": 10000}
+        tohum_ekle(s)              # eksik üç tür tohumdan, değerleriyle
+        s.commit()
+        assert dict(s.exec(select(KabloTuru.ad, KabloTuru.azami_uzunluk_m)).all())[
+            "Çok modlu fiber OM4 40G (bina içi)"] == 150
+    with motor.begin() as b:
+        b.execute(text("TRUNCATE kablo_turu RESTART IDENTITY CASCADE"))

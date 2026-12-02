@@ -54,7 +54,9 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | Eşzamanlı kablosuz cihazların %85'i öğrenci, %15'i personel | `topoloji_dogrula.py` | Tasarım varsayımı (aktif-aktif bölüşüm için) |
 | Cihaz başına 2 Mbps, kablolu uç başına 5 Mbps beklenen trafik | `topoloji_dogrula.py` | Tasarım varsayımı |
 | Maliyet tahmini birim fiyatları (switch, AP, fiber metre başına, sabit kablo maliyeti) | `backend/app/depo/aktarim_eslemesi.py` (`CIHAZ_KATALOGU`, `KABLO_TURLERI`) → `cihaz_katalogu` ve `kablo_turu` tabloları (30 Kasım tohum verisi; H4 maliyet tahmini) | Türk lirası (TL); her fiyat "Kasım 2026 tasarım varsayımı" olarak işaretlidir (`fiyat_kaynagi` alanı). Model adları genel ve sentetiktir, marka yoktur. Değerler: aşağıdaki tablo. Kaynak bulunursa künyesi `fiyat_kaynagi` alanına ve bu belgeye eklenir |
-| Kablo türü kuralı: AP → bakır; aynı bina → çok modlu fiber (OM4); farklı bina → tek modlu fiber (OS2) | `aktarim_eslemesi.py: kablo_turu_adi` | Tasarım kararı (kısa mesafede çok modlu fiber, uzun mesafede tek modlu fiber yaygın uygulamadır; bu çalışmada kaynakla desteklenmemiştir) |
+| Kablo türü kuralı: AP → bakır; aynı bina → çok modlu fiber (OM4); farklı bina → tek modlu fiber (OS2) | `alan/kablo_turu.py: kablo_turu_sec` (2 Aralık'ta tek kaynağa taşındı; önceden `aktarim_eslemesi.py: kablo_turu_adi`) | Tasarım kararı (kısa mesafede çok modlu fiber, uzun mesafede tek modlu fiber yaygın uygulamadır; bu çalışmada kaynakla desteklenmemiştir) |
+| Kablo türü azami uzunlukları: Cat6 100 m, OM4 10G 400 m, OM4 40G 150 m, OS2 10G ve 40G 10.000 m (H2-K7) | `kablo_turu.azami_uzunluk_m` (Alembic 0004; tohum `aktarim_eslemesi.py: KABLO_TURLERI`) | **Bekleyen kaynak taraması.** Tasarım varsayımı; kaynak bulunursa künyesi buraya eklenir ve yalnız değer değişir. Aşım UYARI'dır (`kablo-mesafe`, ADR-022) |
+| Yönetim IP planı: altyapı `10.0.0.0/24`, erişim/sunucu `10.1.{b}.0/24`, AP `10.2.{b}.0/24` | `KampusAyarlari.yonetim_*` (H2 3a; önceden `ag_modeli_uret.py`) | Tasarım kararı (RFC 1918 özel blok içinde) |
 
 **Tohum fiyatları (Kasım 2026 tasarım varsayımı, TL; kaynaksız):**
 

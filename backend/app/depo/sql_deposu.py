@@ -36,11 +36,12 @@ from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisik
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi
+from backend.app.alan.kablo_turu import kablo_turu_sec
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
                                                CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
                                                VARSAYILAN_BASLIKLAR, AktarimHatasi, Eslem,
-                                               kablo_kaydi, kablo_turu_adi, katalog_kaydi, kayittan_satira,
+                                               kablo_kaydi, katalog_kaydi, kayittan_satira,
                                                satirdan_kayda)
 from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
                                             Taslak, TaslakDegisiklik)
@@ -346,7 +347,7 @@ class SqlDeposu:
 
     def _kablo_turlerini_yenile(self, s: Session, cihaz: Cihaz) -> None:
         """Cihaz başka binaya taşındı: ona bağlı her hattın kablo türünü yeniden seçer (aynı işlemde).
-        Neden? Bina içi hat çok modlu fiber, binalar arası hat tek modlu fiberdir (kablo_turu_adi);
+        Neden? Bina içi hat çok modlu fiber, binalar arası hat tek modlu fiberdir (alan/kablo_turu.py);
         BIDB-CS02 KUT'a taşınınca L0001/L0009/L0011 binalar arası olur, kablo türü de değişmeli.
         Kablo türü CSV'de yoktur; bu yüzden değişiklik listesinde değil, burada türetilir (eklemedeki
         _kablo_turu_id kuralının aynısı). Önce flush: cihazın yeni bina_id'si sorguda görünsün."""
@@ -366,20 +367,26 @@ class SqlDeposu:
                                   .where(Baglanti.kampus_id == self.kampus_id)).all())
 
     def _kablo_turu_id(self, s: Session, kayit: dict[str, Any]) -> int:
-        """Bağlantının kablo türü, içe aktarmadaki kuralla (kablo_turu_adi): bakır / çok modlu / tek modlu."""
+        """Bağlantının kablo türü: alan/kablo_turu.py: kablo_turu_sec (tek kaynak; kablo–mesafe kuralı da onu
+        kullanır), bu kampüsün kablo listesi (genel + kampüse özel, kimlik sırası) üzerinde."""
         eksik = [a for a in ("kaynak_cihaz_id", "hedef_cihaz_id", "tur", "hiz_gbps") if a not in kayit]
         if eksik:
             raise GecersizIstek(f"bağlantıda eksik alan: {eksik}")
         binalar = {s.get(Cihaz, kayit[u]).bina_id for u in ("kaynak_cihaz_id", "hedef_cihaz_id")}
+        kablolar = list(s.scalars(select(KabloTuru).where(
+            or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == self.kampus_id)).order_by(KabloTuru.id)))
         try:
-            ad = kablo_turu_adi(kayit["tur"], kayit["hiz_gbps"], ayni_bina=len(binalar) == 1)
-        except AktarimHatasi as h:
-            raise GecersizIstek(str(h)) from None
-        id_ = s.scalar(select(KabloTuru.id).where(
-            KabloTuru.ad == ad, or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == self.kampus_id)))
-        if id_ is None:
-            raise GecersizIstek(f"kablo türü '{ad}' tanımlı değil")
-        return id_
+            secilen = kablo_turu_sec(kayit["tur"], kayit["hiz_gbps"], len(binalar) == 1,
+                                     [{"ad": k.ad, "ortam": k.ortam, "hiz_gbps": k.hiz_gbps, "id": k.id} for k in kablolar])
+        except ValueError as h:
+            raise GecersizIstek(f"kablo türü tanımlı değil: {h}") from None
+        return secilen["id"]
+
+    def kablolar(self) -> list[dict[str, Any]]:
+        """Bu kampüsün kablo türleri (genel + kampüse özel, kimlik sırasıyla); kablo–mesafe kuralı için."""
+        with Session(self.motor) as s:
+            return [kablo_kaydi(k) for k in s.scalars(select(KabloTuru).where(
+                or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == self.kampus_id)).order_by(KabloTuru.id))]
 
     def taslak_degisiklikleri(self, taslak_ad: str) -> list[tuple[str, Degisiklik]]:
         """Adı verilen taslağın değişiklikleri, uygulama sırasıyla: [(varlik, Degisiklik), ...].

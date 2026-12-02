@@ -7,7 +7,7 @@ davranışı (tek işlem, kısıtlar) ayrıca tests/depo/test_sql_deposu_yazma.p
 """
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
-from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, katalog_kaydi
+from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, KABLO_TURLERI, kablo_kaydi, katalog_kaydi
 
 
 class BellekDeposu:
@@ -18,8 +18,9 @@ class BellekDeposu:
         self._ayar = ayar or KampusAyarlari()
         self._elle = dict(elle or {})
         self._katalog = tuple(katalog_kaydi(k) for k in CIHAZ_KATALOGU)   # sentetik tohum
+        self._kablolar = tuple(kablo_kaydi(k) for k in KABLO_TURLERI)
         self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar), self._ayar, self._elle,
-                              self._katalog)
+                              self._katalog, kablolar=self._kablolar)
         self.surum = 1
         self.uygulanan: list = []
 
@@ -31,6 +32,9 @@ class BellekDeposu:
 
     def cihaz_modelleri(self):
         return dict(self.model.cihaz_modelleri)
+
+    def kablolar(self):
+        return list(self._kablolar)
 
     def elle_degerler(self):
         return {k: v for k, v in self._elle.items() if self.model.bul("bina", k)}

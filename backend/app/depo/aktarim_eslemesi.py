@@ -26,6 +26,7 @@ from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Any, Callable
 
 from backend.app.alan.depo_arayuzu import Satir
+from backend.app.alan.kablo_turu import kablo_turu_sec
 
 
 class AktarimHatasi(ValueError):
@@ -165,17 +166,18 @@ CIHAZ_KATALOGU: list[dict[str, Any]] = [
          uplink_sayisi=1, uplink_hizi_gbps=Decimal(1), birim_fiyat=Decimal("18000.00")),
 ]
 
+# azami_uzunluk_m: H2-K7 / ADR-022 tasarım varsayımı (kaynak yok; docs/kaynaklar.md bölüm 5). Göç 0004 ile aynı.
 KABLO_TURLERI: list[dict[str, Any]] = [
     dict(ad="Bakır Cat6 1G", ortam="bakır", hiz_gbps=Decimal(1),
-         metre_fiyati=Decimal("25.00"), sabit_maliyet=Decimal("150.00")),
+         metre_fiyati=Decimal("25.00"), sabit_maliyet=Decimal("150.00"), azami_uzunluk_m=100),
     dict(ad="Çok modlu fiber OM4 10G (bina içi)", ortam="fiber", hiz_gbps=Decimal(10),
-         metre_fiyati=Decimal("45.00"), sabit_maliyet=Decimal("6000.00")),
+         metre_fiyati=Decimal("45.00"), sabit_maliyet=Decimal("6000.00"), azami_uzunluk_m=400),
     dict(ad="Çok modlu fiber OM4 40G (bina içi)", ortam="fiber", hiz_gbps=Decimal(40),
-         metre_fiyati=Decimal("45.00"), sabit_maliyet=Decimal("24000.00")),
+         metre_fiyati=Decimal("45.00"), sabit_maliyet=Decimal("24000.00"), azami_uzunluk_m=150),
     dict(ad="Tek modlu fiber OS2 10G (binalar arası)", ortam="fiber", hiz_gbps=Decimal(10),
-         metre_fiyati=Decimal("60.00"), sabit_maliyet=Decimal("12000.00")),
+         metre_fiyati=Decimal("60.00"), sabit_maliyet=Decimal("12000.00"), azami_uzunluk_m=10000),
     dict(ad="Tek modlu fiber OS2 40G (binalar arası)", ortam="fiber", hiz_gbps=Decimal(40),
-         metre_fiyati=Decimal("60.00"), sabit_maliyet=Decimal("40000.00")),
+         metre_fiyati=Decimal("60.00"), sabit_maliyet=Decimal("40000.00"), azami_uzunluk_m=10000),
 ]
 
 
@@ -195,7 +197,8 @@ def katalog_kaydi(k: Any) -> dict[str, Any]:
     return kayit
 
 
-KABLO_ALANLARI = ("ad", "ortam", "hiz_gbps", "metre_fiyati", "sabit_maliyet", "para_birimi", "fiyat_kaynagi")
+KABLO_ALANLARI = ("ad", "ortam", "hiz_gbps", "metre_fiyati", "sabit_maliyet", "azami_uzunluk_m", "para_birimi",
+                  "fiyat_kaynagi")
 
 
 def kablo_kaydi(k: Any) -> dict[str, Any]:
@@ -219,17 +222,9 @@ def katalog_modeli(cihaz_turu: str) -> str:
 
 
 def kablo_turu_adi(baglanti_turu: str, hiz_gbps: Decimal, ayni_bina: bool) -> str:
-    """Bağlantının kablo türü (tasarım kuralı):
-    - AP_ACCESS → bakır (AP'ler kat dolabındaki switch'e bakırla bağlanır, PoE);
-    - uçlar farklı binalarda → tek modlu fiber (yüzlerce metre–kilometre);
-    - aynı binada → çok modlu fiber (kısa mesafe, daha ucuz modül);
-    hız bağlantının hızıdır. Uygun tür yoksa hata."""
-    if baglanti_turu == "AP_ACCESS":
-        ortam, ek = "bakır", None
-    else:
-        ortam, ek = "fiber", ("(bina içi)" if ayni_bina else "(binalar arası)")
-    for k in KABLO_TURLERI:
-        if k["ortam"] == ortam and k["hiz_gbps"] == hiz_gbps and (ek is None or k["ad"].endswith(ek)):
-            return k["ad"]
-    raise AktarimHatasi(f"{baglanti_turu} {hiz_gbps} Gbps ({'aynı bina' if ayni_bina else 'binalar arası'}) "
-                        "için kablo türü yok")
+    """Bağlantının kablo türü adı, sentetik tohum listesinden (içe aktarma). Kural alan/kablo_turu.py'dedir
+    (2 Aralık'ta tek kaynağa taşındı); burada yalnız tohum listesi verilir ve hata AktarimHatasi'na çevrilir."""
+    try:
+        return kablo_turu_sec(baglanti_turu, hiz_gbps, ayni_bina, KABLO_TURLERI)["ad"]
+    except ValueError as h:
+        raise AktarimHatasi(str(h)) from None

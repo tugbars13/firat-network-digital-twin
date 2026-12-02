@@ -184,6 +184,7 @@ class KabloTuruDTO(BaseModel):
     hiz_gbps: float
     metre_fiyati: float | None = None
     sabit_maliyet: float | None = None
+    azami_uzunluk_m: int | None = Field(None, description="H2-K7 tasarım varsayımı; boş = sınır bilinmiyor")
     para_birimi: str
     fiyat_kaynagi: str
 
@@ -249,6 +250,13 @@ class YazmaYaniti(BaseModel):
     hatalar: list[BulguDTO] = Field(default_factory=list)
     uyarilar: list[BulguDTO] = Field(default_factory=list)
     ozet: dict[str, Any] | None = None
+
+
+class UyariListesi(BaseModel):
+    """GET /api/kampusler/{k}/uyarilar: şu anki bütün bulgular, kurala göre sayılar ve tasarım özeti."""
+    uyarilar: list[BulguDTO]
+    sayilar: dict[str, int]
+    ozet: dict[str, Any]
 
 
 class HataYaniti(BaseModel):

@@ -27,6 +27,7 @@ from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik, farki_uygula
 from backend.app.alan.graf import Ctx, uplinks, veri_merkezi_bul
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
+from backend.app.alan.kablo_turu import kablo_turu_sec
 from backend.app.alan.kapasite import capacity_ext
 from backend.app.alan.port_dolulugu import PortDurumu, port_kapasitesi, port_kullanimi
 from backend.app.alan.senaryolar import spof
@@ -47,6 +48,7 @@ class AgModeli:
                     (yalnız kapasite sütunları olan satırlar) için.
     elle_degerler : bina kodu → kuralın yerine geçen elle değerler (Fırat'ta BIDB; ADR-019).
     katalog       : kullanılabilir cihaz modelleri ({model, tur, port_sayisi, ...}; H2 3a).
+    kablolar      : kablo türleri (H2 4b; kablo–mesafe kuralı, alan/kablo_turu.py).
     cihaz_modelleri: cihaz kodu → katalog modeli. Neden satırda değil? Cihaz satırları devices.csv
                     biçimindedir (model sütunu yok); satıra eklemek dışa aktarılan CSV'yi ve golden
                     master'ı değiştirirdi. Değişiklik verisindeki "model" anahtarı buraya taşınır.
@@ -58,6 +60,7 @@ class AgModeli:
     elle_degerler: dict[str, dict[str, int]] = field(default_factory=dict)
     katalog: tuple[dict[str, Any], ...] = ()
     cihaz_modelleri: dict[str, str] = field(default_factory=dict)
+    kablolar: tuple[dict[str, Any], ...] = ()
 
     @classmethod
     def depodan(cls, depo: DepoArayuzu) -> "AgModeli":
@@ -96,11 +99,12 @@ class AgModeli:
             yeni[varlik] = farki_uygula(self.satirlar(varlik), bunlar, anahtar) if bunlar else self.satirlar(varlik)
         kodlar = {b["kod"] for b in yeni["bina"]}
         elle = {k: v for k, v in self.elle_degerler.items() if k in kodlar}   # silinen binanınki düşer
-        ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle, self.katalog, modeller)
+        ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle, self.katalog, modeller,
+                       self.kablolar)
         if self.ayar is None:
             return ara
         return AgModeli(binalari_yenile(ara.binalar, ara.bina_hesabi), ara.cihazlar, ara.baglantilar,
-                        self.ayar, elle, self.katalog, modeller)
+                        self.ayar, elle, self.katalog, modeller, self.kablolar)
 
     def katalog_modeli(self, model: str) -> dict[str, Any] | None:
         """Adı verilen katalog kaydı; yoksa None."""
@@ -120,6 +124,32 @@ class AgModeli:
         return {d["device_id"]: PortDurumu(kullanim[d["device_id"]],
                                            port_kapasitesi(self.katalog_modeli(self.cihaz_modeli(d["device_id"]) or "")))
                 for d in self.cihazlar}
+
+    def kablo_turu(self, l: Satir) -> dict[str, Any] | None:
+        """Hattın kablo türü kaydı (alan/kablo_turu.py; veritabanına yazılanla aynı kural). Kablo listesi
+        yoksa (CSV deposu, küçük testler) ya da eşleşme yoksa None."""
+        if not self.kablolar:
+            return None
+        binasi = self._cihaz_binasi
+        try:
+            return kablo_turu_sec(l["link_type"], l["bandwidth_gbps"],
+                                  binasi.get(l["source_device"]) == binasi.get(l["target_device"]), self.kablolar)
+        except (ValueError, KeyError):
+            return None
+
+    @cached_property
+    def _cihaz_binasi(self) -> dict[str, str]:
+        return {d["device_id"]: d["building_id"] for d in self.cihazlar}
+
+    @cached_property
+    def spof_listesi(self) -> list[dict[str, Any]]:
+        """Tek hata noktaları (alan/senaryolar.py: spof). Özet ve SPOF kuralı paylaşır; model başına bir kez."""
+        return spof(self.ctx)
+
+    @cached_property
+    def asiri_abonelik(self) -> list[str]:
+        """Aktif-pasif çalışmada 20:1'i aşan binalar (alan/kapasite.py). Özet ve 20:1 kuralı paylaşır."""
+        return list(capacity_ext(self.ctx)["ihlal_20_1_aktif_pasif"])
 
     def varsayilan_model(self, tur: str) -> str | None:
         """Türün varsayılan modeli: katalogda o türün İLK kaydı (genel tohum önce gelir). Yoksa None."""
@@ -175,9 +205,9 @@ class AgModeli:
         """
         birincil, yedek = uplinks(self.ctx)
         return {
-            "spof": len(spof(self.ctx)),
+            "spof": len(self.spof_listesi),
             "yedeksiz_bina": sum(1 for b in birincil.keys() ^ yedek.keys() if b != self.ctx.veri_merkezi),
-            "asiri_abonelik_20_1": len(capacity_ext(self.ctx)["ihlal_20_1_aktif_pasif"]),
+            "asiri_abonelik_20_1": len(self.asiri_abonelik),
             "cevrimdisi_bina": len(self.ctx.impact()["cevrimdisi"]),
         }
 

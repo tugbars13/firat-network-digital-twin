@@ -39,7 +39,10 @@ def test_birincil_silinip_yeni_ust_hat_primary_olur(firat):
     assert r.status_code == 201
     k = r.json()["kayit"]
     assert (k["link_id"], k["primary_or_backup"], k["link_type"], k["fiber_length_m"]) == ("L0764", "PRIMARY", "BUILDING_UPLINK", "")
-    assert r.json()["uyarilar"] == [] and r.json()["ozet"]["sonra"]["yedeksiz_bina"] == r.json()["ozet"]["once"]["yedeksiz_bina"] - 1
+    assert r.json()["ozet"]["sonra"]["yedeksiz_bina"] == r.json()["ozet"]["once"]["yedeksiz_bina"] - 1
+    # MUH baştan beri 20:1'i aşar; birincil hattı yokken kapasite hesabı binayı atladığı için (capacity_ext,
+    # 1a kararı) ara durumda görünmüyordu, birincil geri gelince "yeni" uyarı olarak döner. Bilinen sınırlılık (ADR-022).
+    assert [(u["kural"], u["oge"]) for u in r.json()["uyarilar"]] == [("20:1-asimi", "MUH")]
 
 
 def test_yedek_birincil_yer_degistirme_ve_geri_birebir(firat):

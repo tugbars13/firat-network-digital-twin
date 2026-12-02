@@ -141,6 +141,7 @@ class KabloTuru(SQLModel, table=True):
     hiz_gbps: Decimal = Field(sa_type=Numeric)
     metre_fiyati: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))   # TL / metre
     sabit_maliyet: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))  # TL; iki uç modül + işçilik
+    azami_uzunluk_m: int | None = None         # H2-K7 / ADR-022 (göç 0004); boş = sınır bilinmiyor, denetlenmez
     para_birimi: str = Field(default="TRY", sa_column_kwargs={"server_default": "TRY"})
     fiyat_kaynagi: str = Field(default="Kasım 2026 tasarım varsayımı",
                                sa_column_kwargs={"server_default": "Kasım 2026 tasarım varsayımı"})

@@ -75,6 +75,9 @@ def tam_bina(kod, tur="Fakülte", kat=1, kullanici=0, enlem=38.0, boylam=39.0, k
             "konum_kaynagi": "sentetik", "kritik": str(kritik)}
 
 
+HIZ = {"CORE_INTERCONNECT": "40", "DIST_CORE": "40", "BUILDING_UPLINK": "10", "ACCESS_RING": "10", "AP_ACCESS": "1"}
+
+
 def tam_kampus():
     """(binalar, cihazlar, hatlar): hesaplanan bina sütunları da dolu (SqlDeposu'nun okuduğu gibi)."""
     from backend.app.alan.ag_modeli import AgModeli
@@ -92,7 +95,8 @@ def tam_kampus():
     hatlar = []
     for h in HATLAR:
         a, c = bina_of[h["source_device"]], bina_of[h["target_device"]]
-        hatlar.append({**h, "fiber_length_m": str(mesafe(yer[a], yer[c])) if a != c else "",
+        hatlar.append({**h, "bandwidth_gbps": HIZ[h["link_type"]],
+                       "fiber_length_m": str(mesafe(yer[a], yer[c])) if a != c else "",
                        "length_basis": "K9 (bina koordinatlarından)" if a != c else "bina içi – uzunluk tanımlanmadı"})
     # Yönetim IP'leri (T8) ve katlar: gerçek satırlar gibi. Altyapı 10.0.0.x, X ve Y kendi ağlarında.
     ip = {"C1": "10.0.0.1", "C2": "10.0.0.2", "D1": "10.0.0.11", "D2": "10.0.0.12",

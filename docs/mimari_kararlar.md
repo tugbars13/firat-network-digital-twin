@@ -362,3 +362,19 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Bedeli / sınırlılık:**
   - **En fazla iki üst hat:** bir bina (ya da dağıtım/sunucu switch'i) en fazla bir birincil ve bir yedek üst hatla modellenir. Üç yollu (ör. iki dağıtıma + doğrudan çekirdeğe) ya da aktif-aktif çoklu bağlantı (link aggregation) tasarımlar bu araçla kurulamaz. Neden kabul edildi? Analiz (`uplinks`, `capacity_ext`, K7) binayı iki hatla modelliyor; üçüncü hat hesapta sessizce kaybolurdu. Genişletmek analiz katmanını da değiştirmeyi gerektirir (gelecek çalışma).
   - Fırat'ta doğrulandı: L0047 silinip MUH'a yeni üst hat eklenince PRIMARY (L0764); L0048 birincil yapılınca L0047 yedek olur, uyarı yok, geri alınca birebir; yeni MUH → TEK hattı K9 uzunluğunda ve tek modlu fiberde; dolu AP'ye kablo 409 (`tests/firat/test_firat_baglanti_yazma.py`).
+
+## ADR-022 · Kablo–mesafe sınırı veride; `/uyarilar` ve durum kuralları (parça 4b)
+
+- **Bağlam:** H2-K7: kablo türünün azami uzunluğu olmalı ve aşılırsa kullanıcı uyarılmalı. H2-K14: `/uyarilar` parça 4'te. Kablo türü seçimi (bakır / çok modlu / tek modlu) üç yerde gerekiyordu: içe aktarma, yazma ve bu kural.
+- **Seçenekler:** Sınır: (a) `kablo_turu.azami_uzunluk_m` sütunu; (b) kodda sabit. Aşım: (a) UYARI; (b) HATA. Kablo türü: (a) tek fonksiyon `alan/kablo_turu.py`; (b) depo ve kural ayrı ayrı.
+- **Karar:** Hepsinde (a).
+  - Alembic **0004**: `kablo_turu.azami_uzunluk_m` (boş = sınır bilinmiyor, denetlenmez); genel tohum kayıtlarına **tasarım varsayımı** değerler: Cat6 100 m, OM4 10G 400 m, OM4 40G 150 m, OS2 10G ve 40G 10.000 m (H2-K7'deki "OS2 10.000 m" iki hıza da uygulandı). Kaynak uydurulmadı; `docs/kaynaklar.md` bölüm 5'te.
+  - Kural `kablo-mesafe` (UYARI): `fiber_length_m` > azami. Uzunluk ölçüm değil K9 tahmini, sınır da varsayım; kesin olmayan iki değerin karşılaştırması kaydı engellemez.
+  - `alan/kablo_turu.py: kablo_turu_sec` tek kaynak: içe aktarma (`kablo_turu_adi` artık onu çağırır), `SqlDeposu._kablo_turu_id` (veritabanındaki genel + kampüse özel liste) ve `AgModeli.kablo_turu`. Kanıt: Fırat'ın 763 hattında modelin seçtiği tür = veritabanına yazılan tür.
+  - Durum kuralları (UYARI): `SPOF` (öğe: cihaz ya da bağlantı kodu), `20:1-asimi`, `port-asimi` (karar 6: içe aktarılan veride port aşımı UYARI). SPOF ve 20:1 listesi `AgModeli`'de bir kez hesaplanır, özet ve kurallar paylaşır.
+  - `GET /api/kampusler/{k}/uyarilar`: bütün kurallar değişikliksiz çalıştırılır; `{uyarilar, sayilar, ozet}`, sıra GECERSIZ → CAKISMA → UYARI. Fırat: 25 SPOF + 9 bina 20:1 (doğrulama raporuyla aynı); CSV-API = SQL-API. CSV deposunda elle değerler satırdan okunur (yoksa BIDB için yanlış K5 uyarısı çıkıyordu).
+- **Gerekçe:** Sınır veride olunca kaynak bulunduğunda yalnız değer değişir. SPOF'un kural olması H2-K8'i tamamlar: kablo silme yanıtı artık "L0048 artık SPOF" der (yalnız özetteki sayı değil). `/uyarilar` ile yazma yanıtı aynı kuralları kullanır: arayüzün uyarı paneli ve yanıt aynı dili konuşur.
+- **Bedeli / sınırlılık:**
+  - Bina içi hatların uzunluğu tanımsızdır; bakır AP kablosunun 100 m sınırı bu yüzden denetlenemez (yalnız binalar arası fiber).
+  - Her yazmada SPOF hesabı iki kez yapılır ("önce" önbellekte). Ölçüm (2 Aralık, Fırat, test veritabanı): yazma 0,2–0,5 sn, `/uyarilar` ilk çağrı 0,28 sn, önbellekli 0,004 sn; < 1 sn hedefi tutuyor.
+  - **20:1 görünmezliği:** `capacity_ext` birincil hattı olmayan binayı atlar (parça 1a). Birincil hattı silinen bina ara durumda 20:1 listesinden düşer, hat geri gelince "yeni" uyarı olarak döner (testte belgelendi: L0047 → MUH). İyileştirme: birincil yoksa yedek hattı aktif sayarak hesaplamak (golden master'ı etkilemez; Fırat'ta her binanın birincili var) — H4'e not.

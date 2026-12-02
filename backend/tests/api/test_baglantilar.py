@@ -118,3 +118,14 @@ def test_csv_deposunda_405_ve_kablo_katalogu():
     assert c.patch(f"{a}/L0047", json={"srlg": "x"}).status_code == 405
     assert c.delete(f"{a}/L0047").status_code == 405
     assert len(c.get("/api/kampusler/firat/katalog/kablolar").json()) == 5
+
+
+def test_uzun_hat_kaydedilir_kablo_mesafe_uyarisi(c):
+    """ADR-022: ~30 km uzaktaki binaya hat 201 ile kaydedilir, yanıtta kablo-mesafe UYARI'sı (OS2 10.000 m)."""
+    c.post(f"{K}/binalar", json={"kod": "UZK", "ad": "Uzak yerleşke", "tur": "Fakülte", "kat": 1, "kullanici": 50,
+                                 "enlem": 38.2, "boylam": 39.0, "bolge": "Uzak"})
+    c.post(f"{K}/cihazlar", json={"bina": "UZK", "tur": "ACCESS"})
+    r = c.post(f"{K}/baglantilar", json={"uclar": ["UZK-AS01", "VM-CS01"]})
+    assert r.status_code == 201 and int(r.json()["kayit"]["fiber_length_m"]) > 10000
+    assert [(u["kural"], u["oge"]) for u in r.json()["uyarilar"] if u["kural"] == "kablo-mesafe"] == [("kablo-mesafe", "L0001")]
+    assert ("kablo-mesafe", "L0001") in {(u["kural"], u["oge"]) for u in c.get(f"{K}/uyarilar").json()["uyarilar"]}

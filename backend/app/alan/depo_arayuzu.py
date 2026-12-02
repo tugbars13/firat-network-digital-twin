@@ -81,6 +81,11 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
         """Cihaz kodu → katalog modeli (modeli olmayan cihaz listede yok)."""
         ...
 
+    def kablolar(self) -> list[dict[str, Any]]:
+        """Bu kampüsün kablo türleri (genel + kampüse özel), kimlik sırasıyla: [{ad, ortam, hiz_gbps,
+        azami_uzunluk_m, ...}]. Kablo türü seçimi (alan/kablo_turu.py) ve kablo–mesafe kuralı bunu kullanır."""
+        ...
+
 
 @runtime_checkable
 class KampusDeposu(Protocol):

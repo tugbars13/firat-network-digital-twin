@@ -23,6 +23,8 @@ from threading import Lock
 from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
+from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, YazilabilirDepo
 from backend.app.alan.graf import Ctx
 
@@ -66,8 +68,12 @@ class KampusModeli:
         sütunlarını bunlarla yeniler (H2 2b). Salt okunur depoya zaten yazılamaz (405)."""
         if isinstance(self.depo, YazilabilirDepo):
             return AgModeli(self.binalar, self.cihazlar, self.baglantilar, self.depo.ayarlar(),
-                            self.depo.elle_degerler(), tuple(self.depo.katalog()), self.depo.cihaz_modelleri())
-        return AgModeli(self.binalar, self.cihazlar, self.baglantilar)
+                            self.depo.elle_degerler(), tuple(self.depo.katalog()), self.depo.cihaz_modelleri(),
+                            tuple(self.depo.kablolar()))
+        # Salt okunur depo (CSV): elle değerler satırın deger_turu sütunundan okunur (CSV asıl kaynaktır; içe
+        # aktarma da böyle yapar). Yoksa /uyarilar BIDB için yanlış K5 uyarısı verirdi (CSV ≠ SQL). 4b, 2 Aralık.
+        elle = {b["kod"]: e for b in self.binalar if (e := elle_degerleri_ayikla(b))}
+        return AgModeli(self.binalar, self.cihazlar, self.baglantilar, elle_degerler=elle)
 
     @cached_property
     def bina_sekilleri(self) -> dict[str, Any] | None:
@@ -180,3 +186,20 @@ def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantil
         "kaybedilen_uc_cihaz": imp["cihaz_kayip"],
         "bina_durumu": durum,
     }
+
+
+def uyarilar(m: KampusModeli) -> dict[str, Any]:
+    """Kampüsün ŞU ANKİ bütün tasarım bulguları (UC-07; H2-K14: /uyarilar parça 4'te).
+
+    Yazma yanıtlarındaki kuralların aynısı (alan/kurallar.py: VARSAYILAN_KURALLAR) değişikliksiz çalıştırılır:
+    SPOF, 20:1, eksik yedek hat (K7), AP/switch önerinin altında (K2/K5), izole cihaz, kablo–mesafe, port aşımı
+    (içe aktarılan veri, karar 6) ve veri tutarlılığı (IP, kat, veri merkezi, üst hat). Yazma yanıtı "bu
+    değişikliğin getirdiklerini" gösterir; bu uç "şu an ne var"ı. Sıra: GECERSIZ, CAKISMA, UYARI; her biri
+    kural sırasıyla. Fırat'ta 25 SPOF + 9 bina 20:1 (doğrulama raporuyla aynı).
+    CSV deposunda katalog/kablo listesi yok: port ve kablo–mesafe kuralları bulgu üretemez.
+    """
+    ag = m.ag
+    sira = {Seviye.GECERSIZ: 0, Seviye.CAKISMA: 1, Seviye.UYARI: 2}
+    bulgular: list[Bulgu] = sorted(denetle(VARSAYILAN_KURALLAR, ag, ag, []), key=lambda b: sira[b.seviye])
+    sayilar = dict(Counter(b.kural for b in bulgular))
+    return {"uyarilar": bulgular, "sayilar": sayilar, "ozet": ag.ozet}

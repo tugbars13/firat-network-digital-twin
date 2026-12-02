@@ -311,12 +311,79 @@ class UstHatSiniri:
         return bulgular
 
 
+class KabloMesafeSiniri:
+    """H2-K7 / ADR-022: hattın uzunluğu kablo türünün azami uzunluğunu aşarsa UYARI ("kablo-mesafe").
+    Neden UYARI, HATA değil? Uzunluk ölçüm değil, K9 tahminidir (kuş uçuşu × 1,3); sınırlar da tasarım
+    varsayımıdır (Cat6 100 m, OM4 10G 400 m, OM4 40G 150 m, OS2 10.000 m). Kesin olmayan iki değerin
+    karşılaştırması kaydı engellememeli; tasarımcı uyarılır (ara aktif cihaz, başka kablo türü).
+    Sınırı bilinmeyen (azami_uzunluk_m boş) ya da uzunluğu tanımsız (bina içi) hat denetlenmez."""
+    kod = "kablo-mesafe"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        bulgular = []
+        for l in sonra.baglantilar:
+            if not l.get("fiber_length_m"):
+                continue
+            k = sonra.kablo_turu(l)
+            if k is None or not k.get("azami_uzunluk_m"):
+                continue
+            uzunluk, azami = int(l["fiber_length_m"]), int(k["azami_uzunluk_m"])
+            if uzunluk > azami:
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{l['link_id']}: {uzunluk} m, {k['ad']} için azami {azami} m "
+                                      "(tasarım varsayımı)", l["link_id"]))
+        return bulgular
+
+
+class PortAsimi:
+    """Karar 6'nın ikinci yarısı: içe aktarılan veride port aşımı UYARI'dır (yeni kablodaki HATA port-dolu
+    kuralındadır). Mevcut durumun tamamına bakar; /uyarilar bunu listeler. Yazmalarda yeni bir aşım ancak
+    yeni kabloyla oluşabilir ve o zaman port-dolu zaten 409 verir."""
+    kod = "port-asimi"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        return [Bulgu(self.kod, self.seviye, f"{k}: {p.kullanilan} kablo, {p.kapasite} port (kapasite aşıldı)", k)
+                for k, p in sonra.port_durumu.items() if p.asildi_mi]
+
+
+class TekHataNoktasi:
+    """SPOF: tek başına arızası en az bir binayı tamamen çevrimdışı bırakan eleman (alan/senaryolar.py: spof;
+    doğrulama raporundaki 25 ile aynı hesap). UYARI. Neden kural? H2-K8: kablo silmenin asıl sonucu çoğu zaman
+    "bu eleman artık SPOF" uyarısıdır; yanıtta yalnız YENİ SPOF'lar döner (H2-K9). Öğe: cihaz ya da bağlantı kodu."""
+    kod = "SPOF"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        bulgular = []
+        for x in sonra.spof_listesi:
+            oge = x["eleman"].split(" ", 1)[0]          # bağlantıda "L0047 MUH-AS01–MUH-DS01 (...)"
+            bulgular.append(Bulgu(self.kod, self.seviye,
+                                  f"{x['eleman']}: tek başına arızası {', '.join(x['cevrimdisi_bina'])} binasını "
+                                  f"çevrimdışı bırakır ({x['kaybedilen_ap']} AP)", oge))
+        return bulgular
+
+
+class AsiriAbonelik:
+    """20:1: aktif-pasif çalışmada erişim katmanı aşırı abonelik oranı 20:1'i aşan bina (Cisco 2013;
+    alan/kapasite.py). UYARI; yanıtta yalnız yeni aşımlar (ör. kullanıcı sayısı artırılan bina)."""
+    kod = "20:1-asimi"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        esik = sonra.kural_ayari.asiri_abonelik_hedefi
+        return [Bulgu(self.kod, self.seviye, f"{b}: aktif-pasif aşırı abonelik {esik}:1'i aşıyor", b)
+                for b in sonra.asiri_abonelik]
+
+
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
 VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli(), CihazBinadaVeKatta(),
                                           TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), AyniKabloTekrari(),
                                           UstHatSiniri(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
-                                          SwitchOnerininAltinda())
+                                          SwitchOnerininAltinda(), KabloMesafeSiniri(), PortAsimi(),
+                                          TekHataNoktasi(), AsiriAbonelik())
 
 
 # --- çalıştırma --------------------------------------------------------------------------------

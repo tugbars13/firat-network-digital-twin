@@ -100,15 +100,22 @@ def test_k2_k5_oneri_kadar_cihazi_olan_bina_saglam():
     assert bulgular(ApOnerininAltinda(), liste) == [] and bulgular(SwitchOnerininAltinda(), liste) == []
 
 
-def test_firat_kurallari_bulgu_uretmez():
-    """Fırat (ve Senaryo B) bina kurallarına uyar: yeni kurallar mevcut veride hiç bulgu üretmez,
-    böylece Fırat'taki ilgisiz bir yazmanın yanıtı da gürültüsüz kalır."""
+def test_firat_kurallari_yalniz_rapordaki_spof_ve_20_1():
+    """Fırat (ve Senaryo B) bina, cihaz, IP, port, kablo kurallarına uyar: bu kurallar mevcut veride hiç
+    bulgu üretmez, böylece ilgisiz bir yazmanın yanıtı gürültüsüz kalır. Durum kuralları (4b) ise doğrulama
+    raporundaki sorunları listeler: A'da 25 SPOF ve 20:1'i aşan 9 bina (docs/dogrulama_raporu.md ile aynı)."""
+    from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, KABLO_TURLERI, kablo_kaydi, katalog_kaydi
     for klasor in (VERI, VERI / "senaryo_b"):
         d = CsvDeposu(klasor, bina_klasoru=VERI)
         m = AgModeli(d.binalar(), d.cihazlar(), d.baglantilar(), KampusAyarlari(),
-                     {"BIDB": {"ap": 6, "kablolu": 60, "sw": 2}})
+                     {"BIDB": {"ap": 6, "kablolu": 60, "sw": 2}},
+                     tuple(katalog_kaydi(k) for k in CIHAZ_KATALOGU), kablolar=tuple(kablo_kaydi(k) for k in KABLO_TURLERI))
         assert m.veri_merkezi == "BIDB"
-        assert denetle(VARSAYILAN_KURALLAR, m, m, []) == []
+        bulgular_ = denetle(VARSAYILAN_KURALLAR, m, m, [])
+        assert {b.kural for b in bulgular_} == {"SPOF", "20:1-asimi"}
+        if klasor == VERI:
+            assert sum(b.kural == "SPOF" for b in bulgular_) == 25
+            assert sum(b.kural == "20:1-asimi" for b in bulgular_) == 9
 
 
 # --- T8 ve cihaz yerleşimi (H2 3a) -----------------------------------------------------------
@@ -230,3 +237,49 @@ def test_ust_hat_iki_birincil_cakisma_birincil_ve_yedek_saglam():
     assert bulgular(UstHatSiniri(), hat_ekle("L99", "Y-AS01", "D2", "BUILDING_UPLINK", "BACKUP")) == []
     assert bulgular(UstHatSiniri(), hat_ekle("L99", "Y-AS01", "D2", "BUILDING_UPLINK")) == [("Y", Seviye.CAKISMA)]
     assert bulgular(UstHatSiniri(), hat_ekle("L99", "D1", "C2", "DIST_CORE", "BACKUP")) == [("D1", Seviye.CAKISMA)]
+
+
+# --- 4b: kablo–mesafe (ADR-022), port aşımı (karar 6), SPOF, 20:1 ------------------------------
+
+from backend.app.alan.kurallar import AsiriAbonelik, KabloMesafeSiniri, PortAsimi, TekHataNoktasi  # noqa: E402
+from backend.app.depo.aktarim_eslemesi import KABLO_TURLERI, kablo_kaydi  # noqa: E402
+
+KABLOLAR = tuple(kablo_kaydi(k) for k in KABLO_TURLERI)
+
+
+def test_kablo_mesafe_tohum_sinirlarinda_saglam_kisa_sinirda_uyari():
+    m = AgModeli(*tam_kampus(), KampusAyarlari(), kablolar=KABLOLAR)
+    assert KabloMesafeSiniri().denetle(m, m, []) == []
+    kisa = tuple({**k, "azami_uzunluk_m": 100} if k["ad"].startswith("Tek modlu") else k for k in KABLOLAR)
+    k = AgModeli(*tam_kampus(), KampusAyarlari(), kablolar=kisa)
+    b = KabloMesafeSiniri().denetle(k, k, [])
+    binalar_arasi = [l["link_id"] for l in k.baglantilar if l["fiber_length_m"]]
+    assert [x.oge for x in b] == binalar_arasi and all(x.seviye is Seviye.UYARI for x in b)
+    assert "azami 100 m (tasarım varsayımı)" in b[0].mesaj
+
+
+def test_kablo_mesafe_sinir_ya_da_liste_yoksa_denetlenmez():
+    sinirsiz = tuple({**k, "azami_uzunluk_m": None} for k in KABLOLAR)
+    for m in (AgModeli(*tam_kampus(), KampusAyarlari(), kablolar=sinirsiz), AgModeli(*tam_kampus())):
+        assert KabloMesafeSiniri().denetle(m, m, []) == []
+
+
+def test_port_asimi_durum_uyarisi():
+    asilmis = KATALOGLU.uygula(kablo_ekle("L98", "X-AP1", "X-AS02"))
+    assert [(b.oge, b.seviye) for b in PortAsimi().denetle(asilmis, asilmis, [])] == [("X-AP1", Seviye.UYARI)]
+    assert PortAsimi().denetle(KATALOGLU, KATALOGLU, []) == []
+
+
+def test_spof_kurali_ozetle_ayni_ve_yeni_spof_uyari():
+    b = TekHataNoktasi().denetle(SAGLAM, SAGLAM, [])
+    assert len(b) == SAGLAM.ozet["spof"] and {x.oge for x in b} == {"Y-AS01", "L11", "D1"}
+    liste = [("baglanti", Degisiklik("sil", "L7", None))]           # X'in yedek hattı: X-AS01, L6, D1 tek nokta olur
+    yeni = yeni_bulgular([TekHataNoktasi()], SAGLAM, SAGLAM.uygula(liste), liste)
+    assert {x.oge for x in yeni} == {"X-AS01", "L6"} and all(x.seviye is Seviye.UYARI for x in yeni)
+
+
+def test_20_1_yeni_asim_uyari():
+    # X (2 AP + 240 kablolu uç → 24,2:1) başta da aşıyor; Y'nin kullanıcısı artınca YENİ bulgu yalnız Y
+    assert [b.oge for b in AsiriAbonelik().denetle(SAGLAM, SAGLAM, [])] == ["X"]
+    liste = [("bina", Degisiklik("guncelle", "Y", {"kullanici": "200000"}))]    # kablolu uç patlar
+    assert bulgular(AsiriAbonelik(), liste) == [("Y", Seviye.UYARI)]
