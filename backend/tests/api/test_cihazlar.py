@@ -98,7 +98,7 @@ def test_duzenle(c, motor):
     assert c.patch(f"{ADRES}/YOK-AS01", json={"ad": "x"}).status_code == 404
 
 
-@pytest.mark.parametrize("govde", [{}, {"ad": None}, {"kod": "SPR-AS09"}, {"tur": "AP"}, {"bina": "SPR"},
+@pytest.mark.parametrize("govde", [{}, {"ad": None}, {"kod": "SPR-AS09"}, {"tur": "AP"}, {"bina": "YOK"}, {"bina": None},
                                    {"kat": 0}, {"kat": 3}, {"yonetim_ip": "bozuk"}, {"yonetim_ip": "1.1.1.1"}])
 def test_duzenle_gecersiz_422(c, motor, govde):
     c.post(ADRES, json={"bina": "SPR", "tur": "ACCESS"})

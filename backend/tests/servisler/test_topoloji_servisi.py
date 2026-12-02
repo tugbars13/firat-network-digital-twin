@@ -238,3 +238,22 @@ def test_bagsiz_cihaz_zincirsiz_silinir(tam_servis, tam_depo):
     s = tam_servis.cihaz_sil("ornek", "X-AP003")
     assert s.kayit["silinen"] == {"cihaz": "X-AP003", "baglantilar": []}
     assert tam_depo.model.bul("cihaz", "X-AP003") is None and "X-AP003" not in tam_depo.model.cihaz_modelleri
+
+
+# --- cihaz taşıma (H2 3a, ayrı commit) -------------------------------------------------------
+
+def test_cihaz_tasima_tek_listede_cihaz_ve_hatlar(tam_servis, tam_depo):
+    s = tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "Y"})
+    assert [(v, d.kod) for v, d in tam_depo.uygulanan[-1]] == [("cihaz", "X-AS02"), ("baglanti", "L7"),
+                                                               ("baglanti", "L8"), ("baglanti", "L10")]
+    assert (s.kayit["building_id"], s.kayit["device_id"]) == ("Y", "X-AS02")     # kod değişmez (H2-K11)
+    assert tam_depo.model.bul("baglanti", "L8")["srlg"] == "SRLG-X-Y"
+
+
+def test_cihaz_tasima_hatalari_ve_ayni_bina_yazmaz(tam_servis, tam_depo):
+    with pytest.raises(GecersizIstek, match="YOK"):
+        tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "YOK"})
+    with pytest.raises(GecersizIstek):                       # Y 2 katlı, X-AS02 kat 1 → kat 3 istenirse
+        tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "Y", "floor": "3"})
+    s = tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "X"})
+    assert tam_depo.uygulanan == [] and tam_depo.surum == 1 and s.kayit["building_id"] == "X"

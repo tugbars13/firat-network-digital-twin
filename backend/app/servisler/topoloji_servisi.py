@@ -24,6 +24,7 @@ from typing import Any
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_degisiklikleri import bina_baglilari, k9_degisiklikleri, silme_degisiklikleri
 from backend.app.alan.cihaz_onerisi import cihaz_onerisi
+from backend.app.alan.cihaz_tasima import tasima_degisiklikleri
 from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi, YazilabilirDepo
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
@@ -96,6 +97,10 @@ class TopolojiServisi:
                                      "değişiklik için .env'de DEPO_TURU=sql yapın ve Docker'ı açın")
             once = m.ag
             degisiklikler = uret(once)
+            if not degisiklikler:
+                # Değişecek bir şey yok (ör. cihazı zaten bulunduğu binaya "taşımak"): hiçbir şey yazılmaz,
+                # sürüm artmaz; yanıt yine kayıt ve (aynı) özetle döner.
+                return YazmaSonucu(kayit=kayit(once) if kayit else None, ozet={"once": once.ozet, "sonra": once.ozet})
             try:
                 sonra = once.uygula(degisiklikler)
             except KodZatenVar as h:
@@ -198,13 +203,24 @@ class TopolojiServisi:
         return self._isle(kampus_kod, uret, lambda sonra: cihaz_kaydi(sonra, kod_kutusu[0]))
 
     def cihaz_guncelle(self, kampus_kod: str, kod: str, alanlar: dict[str, Any]) -> YazmaSonucu:
-        """Cihazın verilen alanlarını değiştirir (device_name, floor, management_ip, role, model).
-        Kod, tür ve bina burada değişmez (tür değişirse kod öneki ve IP ağı da değişmeliydi: sil + ekle).
-        Model başka türdense 422; kurallar eklemedekiyle aynı."""
+        """Cihazın verilen alanlarını değiştirir (device_name, floor, management_ip, role, model, building_id).
+        Kod ve tür değişmez (H2-K11; tür değişirse kod öneki ve IP ağı da değişmeliydi: sil + ekle).
+        Model başka türdense 422; kurallar eklemedekiyle aynı.
+
+        Taşıma (building_id; 2 Aralık): cihaz, bölgesi ve bağlı hatlarının uzunluğu (K9), dayanağı ve
+        SRLG'si TEK listede değişir (alan/cihaz_tasima.py); kablo türünü depo aynı işlemde yeniler.
+        Kod değişmez (BIDB-CS02 KUT'ta da BIDB-CS02'dir; Senaryo B'deki gibi). Hedef bina yoksa 422;
+        cihazın katı yeni binada yoksa 422 (cihaz-bina-kat). Yanıt uyarıları taşımanın sonucunu söyler."""
         def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
             cihaz = _cihaz_var_mi(ag, kod)
             if "model" in alanlar:
                 _modeli_dogrula(ag, alanlar["model"], cihaz["device_type"])
+            if "building_id" in alanlar:
+                try:
+                    return tasima_degisiklikleri(ag, kod, alanlar["building_id"],
+                                                 ag.kural_ayari.guzergah_katsayisi, ek_alanlar=dict(alanlar))
+                except ValueError as h:          # hedef bina yok: gövdedeki referans geçersiz (ADR-014)
+                    raise GecersizIstek(str(h)) from None
             return [("cihaz", Degisiklik("guncelle", kod, dict(alanlar)))]
         return self._isle(kampus_kod, uret, lambda sonra: cihaz_kaydi(sonra, kod))
 

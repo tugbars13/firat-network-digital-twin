@@ -294,6 +294,8 @@ class SqlDeposu:
                 nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
             if model is not None:
                 nesne.katalog_id = self._katalog_id(s, nesne.tur, model)
+            if varlik == "cihaz" and "building_id" in (d.veri or {}):
+                self._kablo_turlerini_yenile(s, nesne)
         elif d.islem == "sil":
             s.delete(self._bul(s, varlik, d.kod))
         else:
@@ -341,6 +343,27 @@ class SqlDeposu:
         if k.tur != tur:
             raise GecersizIstek(f"'{model}' bir {k.tur} modeli; cihazın türü {tur}")
         return k.id
+
+    def _kablo_turlerini_yenile(self, s: Session, cihaz: Cihaz) -> None:
+        """Cihaz başka binaya taşındı: ona bağlı her hattın kablo türünü yeniden seçer (aynı işlemde).
+        Neden? Bina içi hat çok modlu fiber, binalar arası hat tek modlu fiberdir (kablo_turu_adi);
+        BIDB-CS02 KUT'a taşınınca L0001/L0009/L0011 binalar arası olur, kablo türü de değişmeli.
+        Kablo türü CSV'de yoktur; bu yüzden değişiklik listesinde değil, burada türetilir (eklemedeki
+        _kablo_turu_id kuralının aynısı). Önce flush: cihazın yeni bina_id'si sorguda görünsün."""
+        s.flush()
+        hatlar = s.scalars(select(Baglanti).where(Baglanti.kampus_id == self.kampus_id, or_(
+            Baglanti.kaynak_cihaz_id == cihaz.id, Baglanti.hedef_cihaz_id == cihaz.id)))
+        for l in hatlar:
+            l.kablo_turu_id = self._kablo_turu_id(s, {"kaynak_cihaz_id": l.kaynak_cihaz_id,
+                                                      "hedef_cihaz_id": l.hedef_cihaz_id,
+                                                      "tur": l.tur, "hiz_gbps": l.hiz_gbps})
+
+    def baglanti_kablo_turleri(self) -> dict[str, str]:
+        """Bağlantı kodu → kablo türü adı (maliyet ve taşıma testleri için; CSV'de yok)."""
+        with Session(self.motor) as s:
+            return dict(s.execute(select(Baglanti.kod, KabloTuru.ad)
+                                  .join(KabloTuru, Baglanti.kablo_turu_id == KabloTuru.id)
+                                  .where(Baglanti.kampus_id == self.kampus_id)).all())
 
     def _kablo_turu_id(self, s: Session, kayit: dict[str, Any]) -> int:
         """Bağlantının kablo türü, içe aktarmadaki kuralla (kablo_turu_adi): bakır / çok modlu / tek modlu."""

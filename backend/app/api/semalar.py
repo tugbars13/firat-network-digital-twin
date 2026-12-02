@@ -142,9 +142,12 @@ class CihazEkle(_CihazAlanlari):
 
 
 class CihazGuncelle(_CihazAlanlari):
-    """Cihaz düzenleme (PATCH). Kod, tür ve bina değişmez (gönderilirse 422): tür değişirse kod öneki ve
-    IP ağı da değişmeli → sil + ekle. Boş gövde 422; null yalnız yonetim_ip'de geçerli (IP'yi kaldırır, H2-K12),
-    diğer alanlarda 422."""
+    """Cihaz düzenleme (PATCH). Kod ve tür değişmez (gönderilirse 422; H2-K11): tür değişirse kod öneki ve
+    IP ağı da değişmeli → sil + ekle. bina verilirse cihaz taşınır: hatlarının uzunluğu (K9), dayanağı,
+    SRLG'si ve kablo türü aynı işlemde yenilenir; kod değişmez. Boş gövde 422; null yalnız yonetim_ip'de
+    geçerli (IP'yi kaldırır, H2-K12), diğer alanlarda 422."""
+    bina: str | None = Field(None, min_length=1, max_length=10, examples=["KUT"],
+                             description="Cihazı bu binaya taşı (Senaryo B: BIDB-CS02 → KUT)")
     ad: str | None = Field(None, min_length=1, max_length=200)
     kat: int | None = Field(None, ge=1, le=200)
     yonetim_ip: IPvAnyAddress | None = Field(None, description="null = IP'yi kaldır (H2-K12)")

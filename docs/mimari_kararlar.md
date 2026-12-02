@@ -316,3 +316,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - 0003'ün geri alınması (downgrade), IP'siz cihaz varken PostgreSQL tarafından reddedilir; bilerek böyle (veri sessizce silinmesin, uydurma IP yazılmasın). Önce o cihazlara IP verilmelidir (`tests/altyapi/test_veritabani.py`).
   - Doğrulayıcının T8 testi şimdilik Fırat'a göredir (her cihazın IP'si var); IP'siz cihazı olan bir kampüs dışa aktarılıp doğrulanırsa T8 onu işaretler. İkinci kampüste (H4) T8 bu karara göre güncellenmelidir.
   - Fırat'ta doğrulandı: varsayılanlarla eklenen AP `MUH-AP065` / `10.2.3.65`; silinince veri CSV ile birebir aynı; 733 cihazın modeli tohum modeli (`tests/firat/test_firat_cihaz_yazma.py`).
+
+### ADR-021 eki · Cihaz taşıma (2 Aralık, ayrı commit)
+
+- **Bağlam:** Tuğba'nın kararı (2 Aralık): cihaz başka binaya taşınabilsin; hatların uzunluğu (K9), bina içi/arası durumu ve kablo türü aynı işlemde güncellensin. Kabul: Fırat'ta BIDB-CS02 → KUT = `data/senaryo_b/`.
+- **Karar:**
+  - `PATCH .../cihazlar/{kod}` gövdesinde `bina`. Kod değişmez (H2-K11; Senaryo B'de de `BIDB-CS02` KUT'tadır).
+  - `alan/cihaz_tasima.py: tasima_degisiklikleri` tek liste üretir: cihaz (`building_id`, `region`) + bağlı her hattın değişen alanları: binalar arası → K9 uzunluk ve "K9 (bina koordinatlarından)"; bina içi → uzunluk boş ve hat türüne göre bina içi dayanak metni; SRLG adlandırmaya uyuyorsa yeniden adlandırılır (`SRLG-{kaynak}-{hedef}` / `SITE-{bina}`), uymuyorsa (elle verilmiş) dokunulmaz. Bu iki kural Fırat A ve Senaryo B'deki 763 hattın hepsinde doğrulandı.
+  - Kablo türü CSV'de olmadığı için listede değil: `SqlDeposu`, cihazın binası değişince bağlı hatların `kablo_turu_id`'sini aynı işlemde yeniden seçer (eklemedeki kuralın aynısı).
+  - Boş değişiklik listesi (aynı binaya "taşıma") hiçbir şey yazmaz, sürüm artmaz.
+- **Sonuç (kabul testi, `tests/firat/test_firat_cihaz_tasima.py`):**
+  - Cihazlar ve binalar `data/senaryo_b/` ile birebir; bağlantılarda uzunluk ve SRLG birebir.
+  - **Fark 1 (bilerek):** 6 hattın uzunluk dayanağı metni. Senaryo B senaryoya özgü "K9 – senaryo B sentetik varsayımı" notunu yazar; genel taşıma "K9 (bina koordinatlarından)" yazar (uzunluk gerçekten koordinatlardan hesaplandı). Bu sayede geri taşıma A'yı birebir verir.
+  - **Fark 2 (kablo türü, yalnız veritabanında):** L0001 (40G), L0009 ve L0011 (10G) çok modlu → tek modlu fiber. L0003/05/07 zaten binalar arasıydı, değişmez.
+  - **Bilinen eksiklik kapandı:** Senaryo B taslağı uygulanınca kablo türü önceden değişmiyordu (plan 4.2 notu). Taslak CS02'nin bina değişikliğini içerdiği için artık depo onu da yeniler; taslak sonrası satırlar yine `data/senaryo_b/` ile aynı (Kanıt 4 bozulmadı).
+  - Yanıt: yeni uyarı yok; özet önce = sonra (SPOF 25). Taşıma mantıksal grafiği değiştirmez; fiziksel risk farkı (SRLG, ortak güzergâh) doğrulama raporundaki A/B karşılaştırmasında ölçülür.
+  - Geri taşıma (KUT → BIDB): cihaz, bina, bağlantı satırları ve kablo türleri başlangıçla birebir.
+- **Bedeli:**
+  - Senaryoya özgü dayanak notları (ör. "senaryo B sentetik varsayımı") taşımada korunmaz.
+  - Kablo türü yalnız cihaz taşımada yenilenir; bir hattın uçları değişmediği sürece başka bir durumda gerekmez (H2-K11: uçlar değiştirilemez). H4'te maliyet karşılaştırması kablo türünü depodan (`baglanti_kablo_turleri`) okumalı.
+
