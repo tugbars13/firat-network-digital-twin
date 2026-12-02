@@ -203,3 +203,30 @@ def test_kucuk_modele_gecis_kapasiteyi_asarsa_cakisma():
     m = AgModeli(*tam_kampus(), KampusAyarlari(), {}, KATALOGLU.katalog + (kucuk,))
     liste = [("cihaz", Degisiklik("guncelle", "X-AS01", {"model": "Erişim 2 port"}))]   # X-AS01'de 3 kablo
     assert port_bulgulari(m, liste) == [("X-AS01", Seviye.CAKISMA)]
+
+
+# --- T5 aynı kablo (H2-K5) ve üst hat sınırı (4a) ------------------------------------------------
+
+from backend.app.alan.kurallar import AyniKabloTekrari, UstHatSiniri  # noqa: E402
+
+
+def hat_ekle(kod, a, b, tur, rol="PRIMARY"):
+    return [("baglanti", Degisiklik("ekle", kod, {"link_id": kod, "source_device": a, "target_device": b,
+                                                   "link_type": tur, "primary_or_backup": rol,
+                                                   "fiber_length_m": ""}))]
+
+
+def test_t5_ve_ust_hat_saglam():
+    for k in (AyniKabloTekrari(), UstHatSiniri()):
+        assert k.denetle(SAGLAM, SAGLAM, []) == []
+
+
+def test_t5_ayni_iki_cihaz_ayni_tur_ters_yon_de_cakisma():
+    b = bulgular(AyniKabloTekrari(), hat_ekle("L99", "X-AS02", "X-AS01", "ACCESS_RING"))   # L8'in tersi
+    assert b == [("L8", Seviye.CAKISMA), ("L99", Seviye.CAKISMA)]
+
+
+def test_ust_hat_iki_birincil_cakisma_birincil_ve_yedek_saglam():
+    assert bulgular(UstHatSiniri(), hat_ekle("L99", "Y-AS01", "D2", "BUILDING_UPLINK", "BACKUP")) == []
+    assert bulgular(UstHatSiniri(), hat_ekle("L99", "Y-AS01", "D2", "BUILDING_UPLINK")) == [("Y", Seviye.CAKISMA)]
+    assert bulgular(UstHatSiniri(), hat_ekle("L99", "D1", "C2", "DIST_CORE", "BACKUP")) == [("D1", Seviye.CAKISMA)]

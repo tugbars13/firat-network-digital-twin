@@ -72,6 +72,13 @@ class CsvKampusDeposu:
             raise KampusBulunamadi(f"'{kampus_kod}' kodlu kampüs yok (CSV deposunda yalnız '{self.kod}' var)")
         return [katalog_kaydi(k) for k in CIHAZ_KATALOGU]
 
+    def kablolar(self, kampus_kod: str) -> list[dict[str, Any]]:
+        """CSV'de kablo tablosu yok: içe aktarmanın kullandığı sentetik tohum kablo türleri."""
+        from backend.app.depo.aktarim_eslemesi import KABLO_TURLERI, kablo_kaydi
+        if kampus_kod != self.kod:
+            raise KampusBulunamadi(f"'{kampus_kod}' kodlu kampüs yok (CSV deposunda yalnız '{self.kod}' var)")
+        return [kablo_kaydi(k) for k in KABLO_TURLERI]
+
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
         raise SaltOkunurDepo("CSV deposu salt okunurdur (DEPO_TURU=csv); kampüs eklemek için "
                              ".env'de DEPO_TURU=sql yapın ve Docker'ı açın")

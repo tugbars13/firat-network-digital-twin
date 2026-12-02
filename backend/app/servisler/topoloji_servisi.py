@@ -16,15 +16,17 @@ Kilit: uvicorn istekleri iş parçacıklarında çalıştırır. İki yazma ayn�
 birbirinin kuralını atlamasın diye yazmalar sırayla yapılır. Tek kullanıcılı bir araç için
 yeterli ve basit; çok kullanıcıda kampus.surum ile iyimser kilit gerekir (H4'te taslak için gelecek).
 """
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.baglanti_turu import baglanti_turu_bul, eksik_rol, gruptaki_roller, ust_hat_grubu
 from backend.app.alan.bina_degisiklikleri import bina_baglilari, k9_degisiklikleri, silme_degisiklikleri
 from backend.app.alan.cihaz_onerisi import cihaz_onerisi
-from backend.app.alan.cihaz_tasima import tasima_degisiklikleri
+from backend.app.alan.cihaz_tasima import beklenen_srlg, hat_ozellikleri, tasima_degisiklikleri
 from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi, YazilabilirDepo
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
@@ -246,6 +248,107 @@ class TopolojiServisi:
             silinen.update(cihaz=kod, baglantilar=hatlar)
             return [("baglanti", Degisiklik("sil", h, None)) for h in hatlar] + [("cihaz", Degisiklik("sil", kod, None))]
         return self._isle(kampus_kod, uret, lambda sonra: {"silinen": silinen})
+
+
+    # --- bağlantı (UC-18, parça 4a) --------------------------------------------------------------
+
+    def baglanti_ekle(self, kampus_kod: str, istek: dict[str, Any]) -> YazmaSonucu:
+        """Yeni kablo. istek: uclar (iki cihaz kodu, sıra önemsiz); isteğe bağlı link_id, yedek (bool), srlg.
+
+        Türetilen (H2-K4): tür, yön (kaynak = alt katman), hız (alan/baglanti_turu.py); uzunluk K9 ile
+        (binalar arası) ya da boş (bina içi) ve uzunluk dayanağı; SRLG verilmezse adlandırma kuralıyla
+        (alan/cihaz_tasima.py ile aynı); kablo türü depoda (bakır / çok modlu / tek modlu).
+        Birincil/yedek (üst hatlarda): verilmezse grupta EKSİK olan rol (eksik_rol); ikisi de varsa 409.
+        Kod verilmezse sıradaki 'L####'.
+
+        Hatalar: uç yok / tanımsız tür / üst hat olmayan türe yedek=true → 422; kod var, aynı kablo (T5),
+        dolu port, grupta aynı rol → 409.
+        """
+        kod_kutusu: list[str] = []
+
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            a, b = (ag.bul("cihaz", k) for k in istek["uclar"])
+            eksik = [k for k, c in zip(istek["uclar"], (a, b)) if c is None]
+            if eksik:
+                raise GecersizIstek(f"Cihaz bu kampüste yok: {', '.join(eksik)}")
+            try:
+                bt = baglanti_turu_bul(a, b, ag.kural_ayari)
+            except ValueError as h:
+                raise GecersizIstek(str(h)) from None
+            cihaz_binasi = {d["device_id"]: d["building_id"] for d in ag.cihazlar}
+            kb, hb = cihaz_binasi[bt.kaynak], cihaz_binasi[bt.hedef]
+            satir = {"link_id": istek.get("link_id") or _sonraki_baglanti_kodu(ag), "source_device": bt.kaynak,
+                     "target_device": bt.hedef, "link_type": bt.tur, "bandwidth_gbps": bt.hiz_gbps,
+                     **hat_ozellikleri({"link_type": bt.tur}, kb, hb, {b_["kod"]: b_ for b_ in ag.binalar},
+                                       ag.kural_ayari.guzergah_katsayisi),
+                     "primary_or_backup": _rol(ag, bt, istek.get("yedek"), cihaz_binasi), "status": "up",
+                     "synthetic_data": "True", "srlg": istek.get("srlg", beklenen_srlg(kb, hb))}
+            kod_kutusu.append(satir["link_id"])
+            return [("baglanti", Degisiklik("ekle", satir["link_id"], satir))]
+        return self._isle(kampus_kod, uret, lambda sonra: dict(sonra.bul("baglanti", kod_kutusu[0])))
+
+    def baglanti_guncelle(self, kampus_kod: str, kod: str, alanlar: dict[str, Any]) -> YazmaSonucu:
+        """Yalnız yedek (birincil ↔ yedek) ve SRLG değişir (2 Aralık; uçlar ve tür değişmez, H2-K11;
+        uzunluk K9 ile hesaplanır, elle girilmez).
+
+        Birincil/yedek değişimi YER DEĞİŞTİRMEdir (2 Aralık kararı): bir hat birincil yapılınca aynı grubun
+        (binanın; DIST_CORE/SERVER_UPLINK'te aynı cihazın) mevcut birincil hattı aynı listede yedek olur
+        (ve tersi). Tek işlem: bina bir an bile tek hatlı kalmaz. Üst hat olmayan türde yedek → 422."""
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            l = ag.bul("baglanti", kod)
+            if l is None:
+                raise KayitBulunamadi(f"Bağlantı '{kod}' bu kampüste yok")
+            veri: dict[str, str] = {}
+            liste: list[VarlikDegisikligi] = []
+            if "srlg" in alanlar and alanlar["srlg"] != l.get("srlg"):
+                veri["srlg"] = alanlar["srlg"]
+            if "yedek" in alanlar:
+                cihaz_binasi = {d["device_id"]: d["building_id"] for d in ag.cihazlar}
+                grup = ust_hat_grubu(l, cihaz_binasi)
+                if grup is None:
+                    raise GecersizIstek(f"{kod} bir {l['link_type']} hattı; birincil/yedek yalnız üst hatlarda "
+                                        f"(BUILDING_UPLINK, DIST_CORE, SERVER_UPLINK) değişir")
+                yeni = "BACKUP" if alanlar["yedek"] else "PRIMARY"
+                if yeni != l["primary_or_backup"]:
+                    veri["primary_or_backup"] = yeni
+                    eski = l["primary_or_backup"]
+                    for diger in gruptaki_roller(ag.baglantilar, cihaz_binasi, grup, haric=kod)[yeni]:
+                        liste.append(("baglanti", Degisiklik("guncelle", diger, {"primary_or_backup": eski})))
+            if veri:
+                liste.insert(0, ("baglanti", Degisiklik("guncelle", kod, veri)))
+            return liste
+        return self._isle(kampus_kod, uret, lambda sonra: dict(sonra.bul("baglanti", kod)))
+
+    def baglanti_sil(self, kampus_kod: str, kod: str) -> YazmaSonucu:
+        """Kabloyu siler; 200 + uyarılar ve özet (H2-K8: asıl sonuç çoğu zaman "bina artık SPOF")."""
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            if ag.bul("baglanti", kod) is None:
+                raise KayitBulunamadi(f"Bağlantı '{kod}' bu kampüste yok")
+            return [("baglanti", Degisiklik("sil", kod, None))]
+        return self._isle(kampus_kod, uret, lambda sonra: {"silinen": {"baglanti": kod}})
+
+
+def _sonraki_baglanti_kodu(ag: AgModeli) -> str:
+    """'L####' biçimindeki en büyük numara + 1 (Fırat'ta L0764). Silinen kod yeniden kullanılmaz."""
+    numaralar = [int(m.group(1)) for l in ag.baglantilar if (m := re.fullmatch(r"L(\d+)", l["link_id"]))]
+    return f"L{max(numaralar, default=0) + 1:04d}"
+
+
+def _rol(ag: AgModeli, bt, yedek: bool | None, cihaz_binasi: dict[str, str]) -> str:
+    """Yeni kablonun birincil/yedek rolü. Üst hat değilse hep PRIMARY (yedek=true → 422).
+    Üst hatta: istekte verildiyse o (grupta aynı rol varsa kural 409 verir); verilmediyse EKSİK olan."""
+    if not bt.ust_hat_mi:
+        if yedek:
+            raise GecersizIstek(f"{bt.tur} hattında birincil/yedek yok; yedek yalnız üst hatlarda verilir")
+        return "PRIMARY"
+    if yedek is not None:
+        return "BACKUP" if yedek else "PRIMARY"
+    grup = ust_hat_grubu({"link_type": bt.tur, "source_device": bt.kaynak}, cihaz_binasi)
+    rol = eksik_rol(gruptaki_roller(ag.baglantilar, cihaz_binasi, grup))
+    if rol is None:
+        raise Cakisma(f"{grup[1]}: {bt.tur} grubunda birincil ve yedek hat zaten var; en fazla iki üst hat "
+                      "olur (önce birini silin)")
+    return rol
 
 
 def _modeli_dogrula(ag: AgModeli, model: str, tur: str) -> None:

@@ -195,6 +195,20 @@ def katalog_kaydi(k: Any) -> dict[str, Any]:
     return kayit
 
 
+KABLO_ALANLARI = ("ad", "ortam", "hiz_gbps", "metre_fiyati", "sabit_maliyet", "para_birimi", "fiyat_kaynagi")
+
+
+def kablo_kaydi(k: Any) -> dict[str, Any]:
+    """Kablo türü (tablo nesnesi ya da tohum sözlüğü) → API biçimi; katalog_kaydi ile aynı yaklaşım."""
+    al = (lambda a: k.get(a)) if isinstance(k, dict) else (lambda a: getattr(k, a))
+    kayit = {a: al(a) for a in KABLO_ALANLARI}
+    for a in ("hiz_gbps", "metre_fiyati", "sabit_maliyet"):
+        kayit[a] = None if kayit[a] is None else float(kayit[a])
+    kayit["para_birimi"] = kayit["para_birimi"] or "TRY"
+    kayit["fiyat_kaynagi"] = kayit["fiyat_kaynagi"] or FIYAT_KAYNAGI
+    return kayit
+
+
 def katalog_modeli(cihaz_turu: str) -> str:
     """Cihaz türünün katalogdaki modeli (her türün tek modeli var; ACCESS 48 port, K5).
     Eşleşme yoksa hata: sessizce boş bırakmak maliyet hesabını gizlice eksik yapardı."""

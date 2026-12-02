@@ -26,6 +26,7 @@ from ipaddress import ip_address
 from typing import Protocol
 
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.baglanti_turu import ust_hat_grubu
 from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, kural_yedek_metni, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import VarlikDegisikligi
 from backend.app.alan.graf import uplinks
@@ -266,9 +267,54 @@ class PortDolu:
         return bulgular
 
 
+class AyniKabloTekrari:
+    """H2-K5: aynı iki cihaz arasında AYNI TÜRDE ikinci kablo → CAKISMA (409). Doğrulayıcının T5 kuralının
+    yazma karşılığıdır. Neden? Çift kablo ya kayıt hatasıdır ya da (link aggregation) bu projenin
+    modellemediği bir durumdur; analizde ikinci kablo sahte bir yedeklilik gibi görünürdü.
+    Yön önemsizdir: A→B ile B→A aynı kablo çiftidir."""
+    kod = "T5-ayni-kablo"
+    seviye = Seviye.CAKISMA
+
+    def denetle(self, once, sonra, degisiklikler):
+        gruplar: dict[tuple, list[str]] = defaultdict(list)
+        for l in sonra.baglantilar:
+            gruplar[(frozenset((l["source_device"], l["target_device"])), l["link_type"])].append(l["link_id"])
+        return [Bulgu(self.kod, self.seviye, f"{k}: {' ↔ '.join(sorted(uclar))} arasında aynı türde ({tur}) "
+                                             f"başka kablo var ({', '.join(kodlar)})", k)
+                for (uclar, tur), kodlar in gruplar.items() if len(kodlar) > 1 for k in kodlar]
+
+
+class UstHatSiniri:
+    """Bir üst hat grubunda (binanın BUILDING_UPLINK'leri; dağıtım/sunucu switch'inin çekirdek hatları) en fazla
+    bir PRIMARY ve bir BACKUP olur → aşılırsa CAKISMA (409). Bu, "en fazla iki üst hat" sınırıdır (ADR-023).
+    Neden? Analiz (alan/graf.py: uplinks, alan/kapasite.py) binayı birincil + yedek iki hatla modeller; üçüncü hat
+    ya da iki birincil hesapta sessizce kaybolurdu. Servis rolü eksik olana göre atar; bu kural, istekte açıkça
+    verilen rolün ve PATCH'in son denetimidir."""
+    kod = "ust-hat-siniri"
+    seviye = Seviye.CAKISMA
+
+    def denetle(self, once, sonra, degisiklikler):
+        cihaz_binasi = {d["device_id"]: d["building_id"] for d in sonra.cihazlar}
+        gruplar: dict[tuple, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        for l in sonra.baglantilar:
+            g = ust_hat_grubu(l, cihaz_binasi)
+            if g is not None:
+                gruplar[g][l.get("primary_or_backup", "")].append(l["link_id"])
+        bulgular = []
+        for (tur, anahtar), roller in gruplar.items():
+            fazla = {r: k for r, k in roller.items() if len(k) > 1}
+            if fazla:
+                ayrinti = "; ".join(f"{len(k)} {r} ({', '.join(k)})" for r, k in fazla.items())
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{anahtar}: {tur} grubunda en fazla bir PRIMARY ve bir BACKUP olur; {ayrinti}",
+                                      anahtar))
+        return bulgular
+
+
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
 VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli(), CihazBinadaVeKatta(),
-                                          TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), IzoleCihazYok(),
+                                          TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), AyniKabloTekrari(),
+                                          UstHatSiniri(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
                                           SwitchOnerininAltinda())
 

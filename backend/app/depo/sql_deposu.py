@@ -40,7 +40,7 @@ from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIHAZ_ESLEMI,
                                                CIHAZ_KATALOGU, FIYAT_KAYNAGI, KABLO_TURLERI,
                                                VARSAYILAN_BASLIKLAR, AktarimHatasi, Eslem,
-                                               kablo_turu_adi, katalog_kaydi, kayittan_satira,
+                                               kablo_kaydi, kablo_turu_adi, katalog_kaydi, kayittan_satira,
                                                satirdan_kayda)
 from backend.app.depo.sql_modelleri import (Baglanti, Bina, Cihaz, CihazKatalogu, KabloTuru, Kampus,
                                             Taslak, TaslakDegisiklik)
@@ -416,6 +416,13 @@ class SqlKampusDeposu:
     def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
         """Genel + o kampüse özel modeller, kimlik sırasıyla (H2-K13). Kampüs yoksa KampusBulunamadi (404)."""
         return SqlDeposu(self.motor, kampus_kod).katalog()
+
+    def kablolar(self, kampus_kod: str) -> list[dict[str, Any]]:
+        """Kablo türleri: genel + o kampüse özel, kimlik sırasıyla (H2-K13). Kampüs yoksa KampusBulunamadi."""
+        kampus_id = SqlDeposu(self.motor, kampus_kod).kampus_id
+        with Session(self.motor) as s:
+            return [kablo_kaydi(k) for k in s.scalars(select(KabloTuru).where(
+                or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == kampus_id)).order_by(KabloTuru.id))]
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:
         """Boş kampüs: Fırat varsayılan ayarları (KampusAyarlari) ve data/ biçimindeki sütun başlıkları.

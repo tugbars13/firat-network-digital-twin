@@ -277,3 +277,77 @@ def test_cihaz_detayi_ve_kayitta_port(tam_servis):
         tam_servis.cihaz_detayi("ornek", "YOK")
     s = tam_servis.cihaz_ekle("ornek", {"building_id": "X", "device_type": "AP"})
     assert s.kayit["port"] == {"kullanilan": 0, "kapasite": 1, "bos": 1}
+
+
+# --- bağlantı ekle / düzenle / sil (4a) -------------------------------------------------------
+
+def test_baglanti_ekle_tur_yon_uzunluk_srlg_turetilir(tam_servis, tam_depo):
+    tam_servis.cihaz_ekle("ornek", {"building_id": "X", "device_type": "AP", "floor": "1"})      # X-AP003
+    s = tam_servis.baglanti_ekle("ornek", {"uclar": ["X-AS01", "X-AP003"]})                     # sıra ters
+    k = s.kayit
+    assert (k["link_id"], k["source_device"], k["target_device"], k["link_type"], k["bandwidth_gbps"]) == \
+           ("L0013", "X-AP003", "X-AS01", "AP_ACCESS", "1")      # 'L####' biçimi (Fırat gibi)
+    assert (k["fiber_length_m"], k["length_basis"], k["srlg"], k["primary_or_backup"]) == \
+           ("", "bina içi bakır kablo – uzunluk tanımlanmadı", "SITE-X", "PRIMARY")
+    assert s.uyarilar == []          # T6 (izole AP) ÖNCE vardı, şimdi giderildi; yeni uyarı yok
+
+
+def test_binalar_arasi_ust_hat_k9_ve_eksik_rol(tam_servis, tam_depo):
+    s = tam_servis.baglanti_ekle("ornek", {"uclar": ["Y-AS01", "D2"]})          # Y'nin yalnız PRIMARY'si var
+    y, b2 = tam_depo.model.bul("bina", "Y"), tam_depo.model.bul("bina", "B2")
+    from backend.app.alan.geo import mesafe
+    assert (s.kayit["primary_or_backup"], s.kayit["fiber_length_m"], s.kayit["srlg"]) == \
+           ("BACKUP", str(mesafe(y, b2)), "SRLG-Y-B2")
+    with pytest.raises(Cakisma, match="en fazla iki üst hat"):
+        tam_servis.baglanti_ekle("ornek", {"uclar": ["Y-AS01", "C1"]})          # ACCESS→CORE, ama grup dolu
+
+
+def test_birincili_silinen_binaya_yeni_ust_hat_primary(tam_servis):
+    tam_servis.baglanti_sil("ornek", "L6")                                     # X'in birincili; yalnız L7 (BACKUP)
+    s = tam_servis.baglanti_ekle("ornek", {"uclar": ["X-AS01", "C1"]})          # collapsed core da olur
+    assert (s.kayit["link_type"], s.kayit["primary_or_backup"]) == ("BUILDING_UPLINK", "PRIMARY")
+
+
+@pytest.mark.parametrize("istek, hata", [
+    ({"uclar": ["X-AS01", "YOK"]}, GecersizIstek),                          # uç yok
+    ({"uclar": ["X-AS01", "Y-AS01"]}, GecersizIstek),                       # erişim katmanı transit (H2-K4)
+    ({"uclar": ["D1", "D2"]}, GecersizIstek),                               # tanımsız tür
+    ({"uclar": ["X-AS01", "X-AS01"]}, GecersizIstek),                       # T4 kendine
+    ({"uclar": ["X-AS01", "X-AS02"]}, Cakisma),                             # T5: L8 zaten var
+    ({"uclar": ["X-AP1", "X-AS02"]}, Cakisma),                              # dolu port (AP 1/1)
+    ({"uclar": ["X-AS01", "X-AS02"], "link_id": "L1"}, Cakisma),            # kod var
+    ({"uclar": ["Y-AS01", "D2"], "yedek": False}, Cakisma),                 # iki PRIMARY (üst hat sınırı)
+    ({"uclar": ["C1", "C2"], "yedek": True}, GecersizIstek),                # çekirdek arası hatta yedek yok
+])
+def test_baglanti_ekle_hatalari_hicbir_sey_yazilmaz(tam_servis, tam_depo, istek, hata):
+    with pytest.raises(hata):
+        tam_servis.baglanti_ekle("ornek", istek)
+    assert tam_depo.uygulanan == []
+
+
+def test_yedek_birincil_yer_degistirme_tek_listede_ve_geri(tam_servis, tam_depo):
+    once = [dict(l) for l in tam_depo.model.baglantilar]
+    s = tam_servis.baglanti_guncelle("ornek", "L7", {"yedek": False})           # L7 BACKUP → PRIMARY
+    assert [(d.kod, d.veri) for _, d in tam_depo.uygulanan[-1]] == \
+           [("L7", {"primary_or_backup": "PRIMARY"}), ("L6", {"primary_or_backup": "BACKUP"})]
+    assert s.uyarilar == [] and s.ozet["sonra"]["yedeksiz_bina"] == s.ozet["once"]["yedeksiz_bina"]
+    tam_servis.baglanti_guncelle("ornek", "L7", {"yedek": True})
+    assert tam_depo.model.baglantilar == once
+
+
+def test_baglanti_guncelle_srlg_ve_hatalar(tam_servis, tam_depo):
+    assert tam_servis.baglanti_guncelle("ornek", "L8", {"srlg": "KANAL-3"}).kayit["srlg"] == "KANAL-3"
+    with pytest.raises(GecersizIstek, match="yalnız üst hatlarda"):
+        tam_servis.baglanti_guncelle("ornek", "L8", {"yedek": True})
+    with pytest.raises(KayitBulunamadi):
+        tam_servis.baglanti_guncelle("ornek", "YOK", {"srlg": "x"})
+    n = len(tam_depo.uygulanan)
+    tam_servis.baglanti_guncelle("ornek", "L6", {"yedek": False})              # zaten PRIMARY: yazılmaz
+    assert len(tam_depo.uygulanan) == n
+
+
+def test_baglanti_sil_200_govdeli_uyari(tam_servis):
+    s = tam_servis.baglanti_sil("ornek", "L11")                                 # Y'nin tek bina hattı
+    assert s.kayit == {"silinen": {"baglanti": "L11"}} and s.ozet["sonra"]["cevrimdisi_bina"] == 1
+    with pytest.raises(KayitBulunamadi):
+        tam_servis.baglanti_sil("ornek", "L11")

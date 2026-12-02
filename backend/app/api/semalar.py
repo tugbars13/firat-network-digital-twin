@@ -177,6 +177,54 @@ class KatalogModeli(BaseModel):
     fiyat_kaynagi: str
 
 
+class KabloTuruDTO(BaseModel):
+    """Kablo türü kaydı. Fiyatlar TL ve sentetik: 'Kasım 2026 tasarım varsayımı'."""
+    ad: str
+    ortam: str
+    hiz_gbps: float
+    metre_fiyati: float | None = None
+    sabit_maliyet: float | None = None
+    para_birimi: str
+    fiyat_kaynagi: str
+
+
+# --- bağlantı (UC-18, parça 4a) -----------------------------------------------------------------
+
+class BaglantiEkle(BaseModel):
+    """Yeni kablo. Yalnız iki uç zorunlu (sıra önemsiz); tür, yön, hız, uzunluk ve kablo türü türetilir (H2-K4).
+    yedek: üst hatlarda (BUILDING_UPLINK, DIST_CORE, SERVER_UPLINK) verilmezse grupta eksik rol seçilir.
+    srlg verilmezse adlandırma kuralıyla ("SRLG-A-B" / "SITE-A")."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    uclar: list[str] = Field(min_length=2, max_length=2, examples=[["MUH-AP001", "MUH-AS01"]])
+    kod: str | None = Field(None, pattern=r"^[A-Z0-9][A-Z0-9-]{1,19}$", examples=["L0764"])
+    yedek: bool | None = Field(None, description="true = BACKUP, false = PRIMARY; verilmezse eksik olan")
+    srlg: str | None = Field(None, max_length=60)
+
+    def istek(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"uclar": list(self.uclar)}
+        for alan, sutun in (("kod", "link_id"), ("yedek", "yedek"), ("srlg", "srlg")):
+            if getattr(self, alan) is not None:
+                d[sutun] = getattr(self, alan)
+        return d
+
+
+class BaglantiGuncelle(BaseModel):
+    """Kablo düzenleme: yalnız yedek ve SRLG (uçlar, tür değişmez: H2-K11; uzunluk K9). yedek değişimi yer
+    değiştirmedir: grubun diğer hattı ters role geçer. Boş gövde ve null 422."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    yedek: bool | None = None
+    srlg: str | None = Field(None, max_length=60)
+
+    @model_validator(mode="after")
+    def _bos_ve_null_yok(self):
+        if not self.model_fields_set:
+            raise ValueError("değiştirilecek en az bir alan gönderin (yedek, srlg)")
+        bos = sorted(k for k in self.model_fields_set if getattr(self, k) is None)
+        if bos:
+            raise ValueError(f"null değer verilemez: {bos}")
+        return self
+
+
 class KampusBilgisi(BaseModel):
     kod: str
     ad: str

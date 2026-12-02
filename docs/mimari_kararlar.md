@@ -146,6 +146,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 
 - **Kurgusal ikinci kampüs:** Gerçek bir üniversiteye benzemeyen "Örnek Kampüs B (kurgusal)". *Gerekçe:* gerçek veri yasağı (değişmez kural 1) ve Fırat'tan bilerek farklı (iki katmanlı, tek bölge) olması saklı varsayımları ortaya çıkarır. *Bedeli:* gerçekçilik iddiası yoktur.
 - **Senaryo B salt okunur taslak:** Fırat'a bağlı, `salt_okunur = TRUE` bir taslak; `data/senaryo_b/` regresyon için kalır. *Gerekçe:* taslak özelliğinin hazır örneği olur ve yanlışlıkla onaylanıp mevcut tasarımı (A) değiştiremez. *Bedeli:* taslak tablosunda tek bir istisna alanı (`salt_okunur`).
+- **Erişim katmanı transit (H2-K4 eki, 2 Aralık):** ACCESS ↔ ACCESS farklı binada (bir binanın erişim switch'i başka binanınkine bağlanırsa, o bina diğerinin üzerinden "transit" geçer) şimdilik **422** ("tanımsız bağlantı türü"; `alan/baglanti_turu.py`). Danışman onaylarsa **UYARI** "erişim katmanı transit" olur; bunun için `uplinks()` (bina hattı yalnız dağıtım/çekirdeğe giden BUILDING_UPLINK'i sayıyor) ve `capacity_ext` (transit binanın yükü ara binanın hattına da biner) uyarlanmalı. *Gerekçe:* HATA = fiziken imkânsız ya da tutarsız; UYARI = mümkün ama kötü tasarım. Transit fiziken mümkündür, ama analiz bugün onu doğru hesaplayamadığı için onaya kadar HATA'dır. *Bedeli:* bazı gerçek kampüslerde görülen zincir (daisy-chain) bina bağlantıları kurulamaz. Soru `CLAUDE.md` ve plan 11.3'te açık.
 - **Silmek yerine arşiv:** Kapsam dışı dosyalar silinmedi, `arsiv/`'e taşındı. *Gerekçe:* gelecek çalışma için emek korunur, geçmiş git'te de görünür kalır. *Bedeli:* depo büyür; arşivdeki betikler eski yollar yüzünden oradan çalışmaz.
 
 ## ADR-012 · Mantıksal topoloji editörü (React Flow, Packet Tracer benzeri)
@@ -343,3 +344,21 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Cihaz detayı:** `GET /api/kampusler/{k}/cihazlar/{kod}` = satır + model + `port {kullanilan, kapasite, bos}`; yazma yanıtındaki cihaz kaydı da aynı.
 - **Fırat:** hiçbir cihaz aşmıyor; en yoğun erişim switch'i 13/52, dağıtım 13/28, çekirdek 6/32, sunucu switch'i 5/54; 617 AP'nin hepsi 1/1 (tek portu switch'e bağlı), yani bir AP'ye ikinci kablo 409 (`tests/firat/test_firat_port.py`).
 - **Bedeli:** Hıza göre port ayrımı yok (1G kablo 10G uplink portunu da "doldurur"); port numarası yok. İçe aktarılan verideki aşım UYARI'sı /uyarilar ile parça 4'te (H2-K14).
+
+## ADR-023 · Bağlantı yazma: tür uçlardan, rol eksik olana göre, birincil/yedek değişimi yer değiştirme
+
+> Numara notu: ADR-022 kablo–mesafe sınırına ayrıldı (H2-K7, parça 4b); 4a'nın kararı bu yüzden ADR-023'tür.
+
+- **Bağlam:** Parça 4a'da kablo eklenip düzenlenip silinecek (UC-18). H2-K4: tür ve yön uçlardan çıkarılır, kullanıcı seçmez. 2 Aralık'ta üç soru Tuğba'ya soruldu.
+- **Karar:**
+  - **Tür tablosu** `alan/baglanti_turu.py`: AP → ACCESS/SERVER_SWITCH = AP_ACCESS 1G (yalnız bina içi); ACCESS ↔ ACCESS = ACCESS_RING 10G (yalnız bina içi); ACCESS → DISTRIBUTION **ve ACCESS → CORE** = BUILDING_UPLINK (`bina_hatti_gbps`); DISTRIBUTION → CORE = DIST_CORE (`dagitim_cekirdek_gbps`); SERVER_SWITCH → CORE = SERVER_UPLINK 10G; CORE ↔ CORE = CORE_INTERCONNECT 40G. Kaynak alt katmandır. Fırat A ve Senaryo B'nin 763 hattının hepsi, uçlar hangi sırayla verilirse verilsin, bu tablodan birebir çıkar (test). Tanımsız eşleşme 422; farklı binalardaki iki erişim switch'inin mesajı "erişim katmanı transit, danışman kararı bekleniyor" der (H2-K4).
+  - **ACCESS → CORE izinli (Tuğba, 2 Aralık):** iki katmanlı (collapsed core) ikinci örnek kampüs (plan bölüm 9) API'den kurulabilsin. `uplinks()` ve kapasite hesabı hedefin türüne bakmadığı için değişiklik gerekmedi (test: boş kampüste VM/FAK).
+  - **Birincil/yedek rolü eksik olana göre (Tuğba, 2 Aralık):** üst hat grubunda (BUILDING_UPLINK → kaynağın binası, `uplinks()` ile aynı; DIST_CORE/SERVER_UPLINK → kaynak cihaz) PRIMARY yoksa PRIMARY (birincili silinmiş binada da), yalnız PRIMARY varsa BACKUP, ikisi de varsa 409. İstekte `yedek` verilebilir; çakışırsa `ust-hat-siniri` kuralı 409.
+  - **PATCH yalnız `yedek` ve `srlg` (Tuğba, 2 Aralık):** birincil ↔ yedek değişimi **yer değiştirmedir**: grubun diğer hattı aynı listede ters role geçer; tek işlem, bina bir an bile tek hatlı kalmaz. Uçlar ve tür değişmez (H2-K11); uzunluk elle girilmez (K9 tek kaynak, T14).
+  - Uzunluk, uzunluk dayanağı ve SRLG cihaz taşımadaki fonksiyonlarla (`alan/cihaz_tasima.py`); kod verilmezse sıradaki `L####`; kablo türü depoda (eklemedeki kural).
+  - Yeni kurallar: `T5-ayni-kablo` (aynı iki cihaz, aynı tür, yön önemsiz → 409; H2-K5), `ust-hat-siniri` (grupta en fazla bir PRIMARY ve bir BACKUP → 409). Fırat'ta ikisi de bulgu üretmez.
+  - `GET /api/kampusler/{k}/katalog/kablolar` (H2-K13).
+- **Gerekçe:** Tür ve rol türetilince mantıksal ekranda kablo çekmek iki uç seçmekten ibarettir; tutarsız tür (çekirdekten AP'ye DIST_CORE) oluşamaz. Rolün sıraya değil eksiğe göre atanması, birincili silinmiş binaya eklenen hattın yedek kalıp binayı "yalnız yedekli" bırakmasını önler. Yer değiştirme tek işlem olduğu için arada SPOF/yedeksiz uyarısı oluşmaz.
+- **Bedeli / sınırlılık:**
+  - **En fazla iki üst hat:** bir bina (ya da dağıtım/sunucu switch'i) en fazla bir birincil ve bir yedek üst hatla modellenir. Üç yollu (ör. iki dağıtıma + doğrudan çekirdeğe) ya da aktif-aktif çoklu bağlantı (link aggregation) tasarımlar bu araçla kurulamaz. Neden kabul edildi? Analiz (`uplinks`, `capacity_ext`, K7) binayı iki hatla modelliyor; üçüncü hat hesapta sessizce kaybolurdu. Genişletmek analiz katmanını da değiştirmeyi gerektirir (gelecek çalışma).
+  - Fırat'ta doğrulandı: L0047 silinip MUH'a yeni üst hat eklenince PRIMARY (L0764); L0048 birincil yapılınca L0047 yedek olur, uyarı yok, geri alınca birebir; yeni MUH → TEK hattı K9 uzunluğunda ve tek modlu fiberde; dolu AP'ye kablo 409 (`tests/firat/test_firat_baglanti_yazma.py`).

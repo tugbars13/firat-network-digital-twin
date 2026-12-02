@@ -63,6 +63,10 @@ class BellekKampusDeposu:
     def katalog(self, kampus_kod):
         return [katalog_kaydi(k) for k in CIHAZ_KATALOGU]
 
+    def kablolar(self, kampus_kod):
+        from backend.app.depo.aktarim_eslemesi import KABLO_TURLERI, kablo_kaydi
+        return [kablo_kaydi(k) for k in KABLO_TURLERI]
+
     def kampus_ekle(self, kod, ad, aciklama=None):
         from backend.app.alan.hatalar import Cakisma
         if kod in self.liste:
