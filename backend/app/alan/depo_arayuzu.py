@@ -63,6 +63,15 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
         Hata olursa hiçbir şey yazılmaz (GecersizIstek, Cakisma ya da KayitBulunamadi)."""
         ...
 
+    def ayarlar(self) -> Any:
+        """Kampüsün KampusAyarlari nesnesi (K1–K9 katsayıları). Yazmada "sonra" modelinin hesaplanan
+        bina sütunları, K7/K2/K5 uyarıları ve K9 uzunlukları bununla hesaplanır (2 Aralık, H2 2b)."""
+        ...
+
+    def elle_degerler(self) -> dict[str, dict[str, int]]:
+        """Bina kodu → kuralın yerine geçen elle değerler (ADR-019; Fırat'ta yalnız BIDB)."""
+        ...
+
 
 @runtime_checkable
 class KampusDeposu(Protocol):

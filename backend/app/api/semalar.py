@@ -1,7 +1,7 @@
 """API şemaları (DTO): istek gövdelerinin biçimi. pydantic doğrular; yanlış türde alan 422 döner."""
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Senaryo(BaseModel):
@@ -19,6 +19,74 @@ class KampusEkle(BaseModel):
                      description="Küçük harf, rakam ve tire; 2–30 karakter")
     ad: str = Field(min_length=1, examples=["Örnek Kampüs B (kurgusal)"])
     aciklama: str | None = Field(None, examples=["Kurgusal ikinci örnek kampüs; bütün veriler sentetiktir."])
+
+
+# --- bina (UC-16, H2 2b) ---------------------------------------------------------------------
+# Bütün sınırlar burada: gövde tek başına geçersizse FastAPI 422 döner, istek servise ve veritabanına
+# hiç ulaşmaz. Neden üst sınırlar da var (kat ≤ 200, kullanıcı ≤ 1.000.000)? Sınırsız bir sayı
+# veritabanındaki INTEGER'ı taşırır; bu bir kısıt ihlali değil "sayı aralık dışında" hatasıdır ve
+# 500 dönerdi. Üst sınırlar ölçüm değil, makul tasarım varsayımıdır (en yüksek Fırat binası 6 kat).
+
+BINA_KODU = r"^[A-Z0-9]{2,10}$"
+
+
+class _BinaAlanlari(BaseModel):
+    """Bina eklemede ve düzenlemede ortak alanlar ve sınırlar.
+    str_strip_whitespace: "  " gibi yalnız boşluktan oluşan ad, kırpılınca boş kalır → 422.
+    extra='forbid': bilinmeyen alan (yazım hatası, ya da düzenlemede 'kod') sessizce yok sayılmaz → 422."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    def satir(self) -> dict[str, str]:
+        """Gövdede VERİLEN alanlar → değişiklik verisi (CSV sütun adları, metin; alan/fark.py biçimi).
+        bool → 'True'/'False', sayı → metin (topoloji.csv'deki gibi)."""
+        return {k: str(v) for k, v in self.model_dump(exclude_unset=True).items()}
+
+
+class BinaEkle(_BinaAlanlari):
+    """Yeni bina (POST /api/kampusler/{kod}/binalar).
+    kod: büyük harf ve rakam, 2–10 karakter. Neden tire ve Türkçe harf yok? Cihaz kodları binanın
+    kodu + '-' + ek biçimindedir (MUH-AS01); tire kodu ikiye bölerdi. Kod sonradan değiştirilemez."""
+    kod: str = Field(pattern=BINA_KODU, examples=["SPR"], description="Büyük harf ve rakam, 2–10 karakter")
+    ad: str = Field(min_length=1, max_length=200, examples=["Spor Salonu"])
+    tur: str = Field(min_length=1, max_length=60, examples=["Destek binası"],
+                     description="'Fakülte', 'İdari', 'Destek binası', 'Veri merkezi' (kampüste en fazla bir)")
+    kat: int = Field(ge=1, le=200, examples=[2])
+    kullanici: int = Field(ge=0, le=1_000_000, examples=[600], description="Tepe kullanıcı sayısı (K1 girdisi)")
+    enlem: float = Field(ge=-90, le=90, examples=[38.6745])
+    boylam: float = Field(ge=-180, le=180, examples=[39.1960])
+    kritik: bool = Field(False, description="Kritik hizmet (K7: kullanıcı az olsa da yedek hat gerekir)")
+    bolge: str = Field("", max_length=60, examples=["Orta"])
+    yerleske: str = Field("", max_length=120)
+    konum_kaynagi: str = Field("", max_length=200)
+
+    def satir(self) -> dict[str, str]:
+        """Eklemede bütün alanlar (verilmeyenler varsayılanıyla) yazılır."""
+        return {k: str(v) for k, v in self.model_dump().items()}
+
+
+class BinaGuncelle(_BinaAlanlari):
+    """Bina düzenleme (PATCH): yalnız gönderilen alanlar değişir; sınırlar eklemedekiyle aynı.
+    'kod' yok: kod değiştirilemez (gönderilirse 422). Boş gövde ve null değer 422'dir: "değiştirilecek
+    bir şey yok" ve "zorunlu alanı sil" isteği anlamsızdır. Metin alanını boşaltmak için "" gönderin."""
+    ad: str | None = Field(None, min_length=1, max_length=200)
+    tur: str | None = Field(None, min_length=1, max_length=60)
+    kat: int | None = Field(None, ge=1, le=200)
+    kullanici: int | None = Field(None, ge=0, le=1_000_000)
+    enlem: float | None = Field(None, ge=-90, le=90)
+    boylam: float | None = Field(None, ge=-180, le=180)
+    kritik: bool | None = None
+    bolge: str | None = Field(None, max_length=60)
+    yerleske: str | None = Field(None, max_length=120)
+    konum_kaynagi: str | None = Field(None, max_length=200)
+
+    @model_validator(mode="after")
+    def _bos_ve_null_yok(self):
+        if not self.model_fields_set:
+            raise ValueError("değiştirilecek en az bir alan gönderin")
+        bos = sorted(k for k in self.model_fields_set if getattr(self, k) is None)
+        if bos:
+            raise ValueError(f"null değer verilemez: {bos}")
+        return self
 
 
 class KampusBilgisi(BaseModel):

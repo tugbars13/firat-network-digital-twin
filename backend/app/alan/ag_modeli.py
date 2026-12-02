@@ -18,13 +18,15 @@ Saf Python: veritabanı ve dosya bilmez. Satırlar CSV sütun adlarıyla düz s�
     once değişmez (yeni nesne döner).
 """
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
 
+from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, binalari_yenile, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, VarlikDegisikligi
 from backend.app.alan.fark import farki_uygula
-from backend.app.alan.graf import Ctx, uplinks
+from backend.app.alan.graf import Ctx, uplinks, veri_merkezi_bul
+from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.alan.kapasite import capacity_ext
 from backend.app.alan.senaryolar import spof
 
@@ -38,10 +40,17 @@ class AgModeli:
 
     Neden frozen? Önbellekteki "önce" modeli bir yazmada yanlışlıkla değiştirilirse
     karşılaştırma ve uyarılar sessizce yanlış olurdu. uygula() hep yeni nesne döndürür.
+
+    ayar          : kampüsün kural katsayıları (K1–K9). Verilirse uygula() binaların hesaplanan
+                    sütunlarını yeniler (2 Aralık, H2 2b). None: yenileme yok; küçük analiz testleri
+                    (yalnız kapasite sütunları olan satırlar) için.
+    elle_degerler : bina kodu → kuralın yerine geçen elle değerler (Fırat'ta BIDB; ADR-019).
     """
     binalar: list[Satir]
     cihazlar: list[Satir]
     baglantilar: list[Satir]
+    ayar: KampusAyarlari | None = None
+    elle_degerler: dict[str, dict[str, int]] = field(default_factory=dict)
 
     @classmethod
     def depodan(cls, depo: DepoArayuzu) -> "AgModeli":
@@ -64,6 +73,11 @@ class AgModeli:
         sıra satır listelerini etkilemez; "silinen binanın cihazı kaldı mı" gibi tutarlılık
         soruları uygula'nın değil kuralların işidir.
         Uygulanamayan değişiklik (olmayan satırı güncellemek) FarkHatasi verir.
+
+        ayar varsa yeni modelin bina satırlarındaki 12 hesaplanan sütun (eszamanli, ap, yedek ...)
+        yeniden hesaplanır (bina_hesabi.binalari_yenile). Neden? Kullanıcı sayısı değişen binanın
+        20:1 hesabı ve yanıttaki bina kaydı eski değerlerle yapılmasın; sonuç, kaydettikten sonra
+        SqlDeposu'nun okuyacağı satırla aynıdır.
         """
         bilinmeyen = {v for v, _ in degisiklikler} - VARLIK_ANAHTARI.keys()
         if bilinmeyen:
@@ -72,7 +86,40 @@ class AgModeli:
         for varlik, anahtar in VARLIK_ANAHTARI.items():
             bunlar = [d for v, d in degisiklikler if v == varlik]
             yeni[varlik] = farki_uygula(self.satirlar(varlik), bunlar, anahtar) if bunlar else self.satirlar(varlik)
-        return AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"])
+        kodlar = {b["kod"] for b in yeni["bina"]}
+        elle = {k: v for k, v in self.elle_degerler.items() if k in kodlar}   # silinen binanınki düşer
+        ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle)
+        if self.ayar is None:
+            return ara
+        return AgModeli(binalari_yenile(ara.binalar, ara.bina_hesabi), ara.cihazlar, ara.baglantilar,
+                        self.ayar, elle)
+
+    @property
+    def kural_ayari(self) -> KampusAyarlari:
+        """Kuralların kullandığı ayar: modelin ayarı, yoksa varsayılan (Fırat) ayarlar."""
+        return self.ayar or KampusAyarlari()
+
+    @cached_property
+    def veri_merkezi(self) -> str | None:
+        """Veri merkezi binası: tur'u 'Veri merkezi' olan bina (veritabanındaki veri_merkezi_mi işaretiyle
+        aynı tanım); yoksa kural (graf.veri_merkezi_bul: en çok çekirdek + sunucu switch'i).
+        Neden önce tur? Yeni bir kampüste veri merkezi binası, çekirdek switch'ler eklenmeden önce de
+        bellidir; SqlDeposu.binalar() da önce işarete bakar."""
+        return (next((b["kod"] for b in self.binalar if b.get("tur") == VERI_MERKEZI_TURU), None)
+                or veri_merkezi_bul(self.cihazlar))
+
+    @cached_property
+    def bina_hesabi(self) -> dict[str, dict[str, Any]]:
+        """Bina kodu → hesaplanan sütunlar + ap_onerilen/sw_onerilen (alan/bina_hesabi.py).
+
+        Yalnız kullanıcı ve kat sayısı olan satırlar hesaplanır (gerçek kampüs satırlarında hep var;
+        küçük analiz testlerinin satırlarında yok). Kurallar (K2/K5/K7 uyarıları) ve yanıttaki
+        bina kaydı bunu kullanır."""
+        girdi = [b for b in self.binalar if b.get("kullanici", "") != "" and b.get("kat", "") != ""]
+        if not girdi:
+            return {}
+        return hesaplanan_sutunlar(girdi, self.elle_degerler, self.cihazlar, self.baglantilar,
+                                   self.veri_merkezi, self.kural_ayari)
 
     @cached_property
     def ctx(self) -> Ctx:

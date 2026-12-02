@@ -46,7 +46,8 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlmodel import Session
 
-from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, elle_degerleri_ayikla, hesaplanan_sutunlar
+from backend.app.alan.bina_hesabi import (HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, elle_degerleri_ayikla,
+                                          hesaplanan_sutunlar)
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.fark import farki_uygula, satir_farki
 from backend.app.alan.graf import veri_merkezi_bul
@@ -59,7 +60,7 @@ from backend.app.depo.aktarim_eslemesi import (BAGLANTI_ESLEMI, BINA_ESLEMI, CIH
                                                AktarimHatasi, kablo_turu_adi, katalog_modeli,
                                                satirdan_kayda)
 
-VERI_MERKEZI_TURU = "Veri merkezi"   # topoloji.csv "tur" sütunundaki değer (30 Kasım kararı)
+# VERI_MERKEZI_TURU 2 Aralık'ta alan/bina_hesabi.py'ye taşındı (yazma yolu da kullanıyor); buradan da verilir.
 
 
 class KampusZatenVar(AktarimHatasi):

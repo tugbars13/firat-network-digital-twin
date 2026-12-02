@@ -30,6 +30,7 @@ HESAPLANAN_SUTUNLAR = ("eszamanli", "cihaz", "ap", "kablolu", "port", "sw", "bir
 # Elle girilebilen (kuralın yerine geçen) değerler ve deger_turu metnindeki sıra
 ELLE_GIRILEBILIR = ("ap", "kablolu", "sw")
 _KURAL_SIRASI = ("eszamanli", "cihaz", "ap", "kablolu", "port", "sw")
+VERI_MERKEZI_TURU = "Veri merkezi"   # topoloji.csv "tur" değeri; bina.veri_merkezi_mi bundan türer (30 Kasım)
 VERI_MERKEZI_METNI = "—"            # veri merkezinin bina hattı yok (çekirdeğe doğrudan bağlı)
 KENDI_BINASI = "Kendi binası (dağıtım burada)"
 SW_TURLERI = ("ACCESS", "SERVER_SWITCH")   # T11: binanın switch sayısı = erişim + sunucu switch'i
@@ -151,3 +152,17 @@ def hesaplanan_sutunlar(binalar: list[Satir], elle_degerler: dict[str, dict[str,
             "ap_onerilen": k["ap_onerilen"], "sw_onerilen": k["sw_onerilen"],
         }
     return sonuc
+
+
+def binalari_yenile(binalar: list[Satir], hesap: dict[str, dict[str, Any]]) -> list[Satir]:
+    """Bina satırlarının 12 hesaplanan sütununu 'hesap'taki (hesaplanan_sutunlar çıktısı) değerlerle
+    YENİ satırlara yazar; hesabı olmayan satır olduğu gibi kalır. ap_onerilen/sw_onerilen satıra
+    yazılmaz (CSV'de yok).
+
+    Neden? (H2 2b) Bir yazmada "sonra" modeli bellekte kurulur; satırlardaki eszamanli/cihaz/kablolu
+    önceki durumdan kalırsa, kullanıcı sayısı değişen binanın 20:1 hesabı (alan/kapasite.py bu
+    sütunları okur) eski değerle yapılır ve yanıttaki özet yanlış olur. SqlDeposu okumada aynı
+    hesabı yaptığı için yenilenmiş satır = kaydettikten sonra veritabanından okunacak satır.
+    """
+    return [{**b, **{s: hesap[b["kod"]][s] for s in HESAPLANAN_SUTUNLAR}} if b["kod"] in hesap else b
+            for b in binalar]

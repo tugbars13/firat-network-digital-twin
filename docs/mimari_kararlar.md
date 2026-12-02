@@ -264,3 +264,27 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Bir CSV'nin hesaplanan sütunu kurala uymuyorsa (başka bir kampüsün elle doldurduğu dosya) içe aktarılamaz. O sütunu silmek ya da `deger_turu`'nda "manuel" demek gerekir.
   - Yazma isteğinde gelen hesaplanan sütunlar yok sayılır, hata verilmez. Neden: H4'te iki CSV'nin farkından gelen bir taslakta bu sütunlar bir cihaz/bağlantı değişikliğinin sonucu olarak değişmiş görünür.
   - Veritabanında `bina.deger_turu` sütunu artık kullanılmıyor (boş). Kaldırmak bir göç ister; YAGNI, şimdilik kalır.
+
+## ADR-020 · Bina yazma: yan etkiler aynı listede, "sonra" modeli tazelenir, sınırlar DTO'da
+
+- **Bağlam:** H2 2b'de bina eklenip düzenlenip silinecek (UC-16). Üç soru çıktı: (1) Bina taşınınca ona bağlı binalar arası hatların uzunluğu (K9) ve cihazı olan bina silinince cihaz/bağlantılar ne olacak? (2) Kurallar ve yanıttaki özet bellekteki "sonra" modeline bakıyor; ama hesaplanan bina sütunları (ADR-019) "önce"den kalıyordu: kullanıcı sayısı değişen binanın 20:1 hesabı eski değerle yapılırdı. (3) Hatalı gövde (kat 0, enlem 95, çok büyük sayı) nerede yakalanmalı?
+- **Seçenekler:**
+  - (1) (a) Servis, mevcut modele bakıp ek değişiklikleri (hat uzunlukları, zincirli silme) kullanıcının değişikliğiyle tek listede birleştirir. (b) Veritabanı tetikleyicisi / `ON DELETE CASCADE`. (c) Uzunluklar okumada hesaplanır.
+  - (2) (a) `AgModeli.uygula`, ayar verilmişse hesaplanan sütunları yeniler. (b) Kurallar satır yerine her seferinde kendisi hesaplar; özet bayat kalır.
+  - (3) (a) DTO (pydantic) sınırları → 422, istek servise gitmez. (b) Servis/depo denetler. (c) Veritabanı CHECK kısıtları.
+- **Karar:** Hepsinde (a).
+  - Yan etkiler `alan/bina_degisiklikleri.py`'de saf fonksiyonlar: `k9_degisiklikleri` (bir ucu taşınan binada, öbürü başka binada, uzunluğu K9 ile tutulan hatlar; T14'ün denetlediği küme), `bina_baglilari` + `silme_degisiklikleri` (sıra: bağlantı → cihaz → bina). Liste kilit içinde, o anki modelden üretilir (`TopolojiServisi._isle`).
+  - Cihazı olan binayı silmek `?zincir=true` olmadan 409'dur; `ayrinti`'da silinecek cihazlar ve bağlantılar (karar 7).
+  - `AgModeli`'ye `ayar` ve `elle_degerler` eklendi; `YazilabilirDepo`'ya `ayarlar()` ve `elle_degerler()`. `uygula` yeni modelin bina satırlarını `bina_hesabi.binalari_yenile` ile tazeler (`SqlDeposu.binalar()` ile aynı hesap). Ayarsız model (küçük analiz testleri) eskisi gibi davranır.
+  - Veri merkezi işareti `tur == 'Veri merkezi'`dan türer (içe aktarmayla aynı). İkinci veri merkezi `TekVeriMerkezi` kuralıyla 409 (CAKISMA); kısmi benzersiz indeks son savunma hattıdır.
+  - Yeni UYARI kuralları: `K7-yedek-hat-eksik` (yedek gereken binada birincil ya da yedekten biri yok), `K2-ap-eksik`, `K5-switch-eksik` (sayılan < öneri). Fırat ve Senaryo B'de hiç bulgu üretmezler (test).
+  - DTO sınırları: `kod` `^[A-Z0-9]{2,10}$`; `ad`/`tur` boş değil (boşluklar kırpılır); `kat` 1–200; `kullanici` 0–1.000.000; enlem ±90, boylam ±180; bilinmeyen alan 422; PATCH'te boş gövde, `null` ve `kod` 422.
+- **Gerekçe:**
+  - Tek liste = tek işlem (ADR-017): bina taşınıp hatları eski uzunlukta kalamaz; H4'te taslağa da aynı liste yazılır, taslak karşılaştırması uzunluk farkını görür. CASCADE (1b) karar 7'deki "önce onay" adımını atlardı ve taslağa yazılamazdı. (1c) T14/T20'nin denetlediği ve CSV'ye yazılan `fiber_length_m` sütununu kaldırmak demekti.
+  - "Sonra" modeli kaydedildikten sonra okunacak modelle aynı olmalı; yoksa yanıttaki özet ve bina kaydı yanlış olur.
+  - DTO sınırları 500'leri önler: sınırsız bir sayı INTEGER'ı taşırır (`DataError`); bu bir kısıt ihlali olmadığı için ADR-018'e göre 500 dönerdi. Kod deseninde tire yok, çünkü cihaz kodları `BINA-EK` biçimindedir (`graf.kisa_ad`).
+- **Bedeli:**
+  - Üst sınırlar (kat 200, kullanıcı 1.000.000) ölçüm değil, makul tasarım varsayımıdır; Türkçe harfli bina kodu girilemez.
+  - Her bina yazmasında bina hesabı iki kez yapılır (önce/sonra; Fırat'ta 20 bina, ölçülemeyecek kadar kısa).
+  - Zincirli silmede başka binaların hatları da gider (ör. dağıtım binası silinince Batı binalarının birincil hatları); bunu kullanıcı 409'daki listede görür, yanıtta özet ve uyarılar söyler.
+  - Fırat'ta doğrulandı: MUH taşınınca 8 hat (L0002/3 ve MUH-DS01'e bağlı 6 bina hattı) T14 ile tutarlı yenilenir; geri taşınınca veri CSV ile birebir aynı (`tests/firat/test_firat_bina_yazma.py`).

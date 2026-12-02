@@ -24,7 +24,9 @@ from enum import Enum
 from typing import Protocol
 
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, kural_yedek_metni, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import VarlikDegisikligi
+from backend.app.alan.graf import uplinks
 
 
 class Seviye(str, Enum):
@@ -90,8 +92,80 @@ class IzoleCihazYok:
                 for d in sonra.cihazlar if d["device_id"] not in bagli]
 
 
+class TekVeriMerkezi:
+    """Kampüste en fazla bir veri merkezi binası olur (tur = 'Veri merkezi'). İkincisi mevcut durumla
+    çakışır → CAKISMA (409): istek kendi başına doğru, ama kampüste zaten bir veri merkezi var.
+    Neden kural? Etki analizi tek bir veri merkezi varsayar (graf.Ctx.veri_merkezi) ve veritabanında
+    kısmi benzersiz indeks vardır (uq_bina_tek_veri_merkezi). Kural hatayı veritabanına gitmeden,
+    hangi binaların çakıştığını söyleyerek yakalar; indeks son savunma hattıdır."""
+    kod = "tek-veri-merkezi"
+    seviye = Seviye.CAKISMA
+
+    def denetle(self, once, sonra, degisiklikler):
+        vm = [b["kod"] for b in sonra.binalar if b.get("tur") == VERI_MERKEZI_TURU]
+        if len(vm) < 2:
+            return []
+        return [Bulgu(self.kod, self.seviye, f"{k}: kampüste birden çok veri merkezi olamaz ({', '.join(vm)})", k)
+                for k in vm]
+
+
+class YedekGerekenBinaYedeksiz:
+    """K7: tepe kullanıcısı eşiği (Fırat 1.500) aşan ya da kritik hizmet veren binanın İKİ bina hattı
+    (birincil + yedek BUILDING_UPLINK) olmalıdır. Biri eksikse UYARI: yeni bir binanın kablosu henüz
+    çekilmemiş olabilir; kayıt yapılır, kullanıcı hatırlatılır. Neden "yedeği yok" değil "ikisinden biri
+    yok"? Birincil hattı silinip yalnız yedeği kalan bina da tek hatlıdır (ADR-018; özetteki yedeksiz_bina
+    ile aynı tanım). Veri merkezi hariç (bina hattıyla değil, çekirdeğe doğrudan bağlı).
+    Ağ mühendisliğindeki karşılığı: tek hatlı bina, o hattın (ya da karşı ucun) arızasında tamamen kopar."""
+    kod = "K7-yedek-hat-eksik"
+    seviye = Seviye.UYARI
+
+    def denetle(self, once, sonra, degisiklikler):
+        ayar = sonra.kural_ayari
+        birincil, yedek = uplinks(sonra.ctx)
+        bulgular = []
+        for b in sonra.binalar:
+            kod = b["kod"]
+            if kod == sonra.veri_merkezi or b.get("kullanici", "") == "" or (kod in birincil and kod in yedek):
+                continue
+            kullanici, kritik = int(b["kullanici"]), str(b.get("kritik")) == "True"
+            if yedek_gerekli_mi(kullanici, kritik, ayar):
+                neden = kural_yedek_metni(kullanici, kritik, False, ayar)
+                var = "yalnız birincil" if kod in birincil else "yalnız yedek" if kod in yedek else "hiç bina hattı"
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{kod}: K7'ye göre birincil + yedek bina hattı gerekli ({neden}); {var} var", kod))
+        return bulgular
+
+
+class _OnerininAltinda:
+    """Ortak gövde: binadaki sayılan cihaz, kuralın önerdiği sayının altında → UYARI.
+    Neden UYARI? Yeni bina boş başlar; cihazlar sonra eklenir. Neden kendi bulgusu? Arayüz eksik
+    binayı işaretler ve kullanıcı katalogdan cihaz ekler (H3)."""
+    kod: str
+    seviye = Seviye.UYARI
+    sayilan: str                  # bina_hesabi'ndaki sütun: 'ap' | 'sw'
+    onerilen: str                 # 'ap_onerilen' | 'sw_onerilen'
+    ad: str
+
+    def denetle(self, once, sonra, degisiklikler):
+        return [Bulgu(self.kod, self.seviye,
+                      f"{kod}: {h[self.sayilan]} {self.ad} var, kural {h[self.onerilen]} öneriyor", kod)
+                for kod, h in sonra.bina_hesabi.items() if int(h[self.sayilan]) < h[self.onerilen]]
+
+
+class ApOnerininAltinda(_OnerininAltinda):
+    """K2: AP önerisi = max(⌈eşzamanlı cihaz / AP başına cihaz⌉, kat); her katta en az bir AP."""
+    kod, sayilan, onerilen, ad = "K2-ap-eksik", "ap", "ap_onerilen", "AP"
+
+
+class SwitchOnerininAltinda(_OnerininAltinda):
+    """K5: switch önerisi = max(kat, ⌈port / switch portu⌉); sayılan = erişim + sunucu switch'i (T11)."""
+    kod, sayilan, onerilen, ad = "K5-switch-eksik", "sw", "sw_onerilen", "switch"
+
+
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
-VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), IzoleCihazYok())
+VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), TekVeriMerkezi(), IzoleCihazYok(),
+                                          YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
+                                          SwitchOnerininAltinda())
 
 
 # --- çalıştırma --------------------------------------------------------------------------------

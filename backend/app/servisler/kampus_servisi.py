@@ -23,7 +23,7 @@ from threading import Lock
 from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
-from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir
+from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, YazilabilirDepo
 from backend.app.alan.graf import Ctx
 
 # Binalar arası omurga bağlantı türleri (haritada/3B'de çizilenler)
@@ -61,7 +61,12 @@ class KampusModeli:
     @cached_property
     def ag(self) -> AgModeli:
         """Yazma işlerinin "önce" modeli (alan/ag_modeli.py). Önbellekteki kampüs modeliyle birlikte
-        saklandığı için tasarım özeti (SPOF hesabı ~0,2 sn) her yazmada yeniden hesaplanmaz."""
+        saklandığı için tasarım özeti (SPOF hesabı ~0,2 sn) her yazmada yeniden hesaplanmaz.
+        Yazılabilir depoda kampüsün ayarı ve elle değerleri de verilir: "sonra" modeli hesaplanan bina
+        sütunlarını bunlarla yeniler (H2 2b). Salt okunur depoya zaten yazılamaz (405)."""
+        if isinstance(self.depo, YazilabilirDepo):
+            return AgModeli(self.binalar, self.cihazlar, self.baglantilar,
+                            self.depo.ayarlar(), self.depo.elle_degerler())
         return AgModeli(self.binalar, self.cihazlar, self.baglantilar)
 
     @cached_property
@@ -120,18 +125,21 @@ def ozet(m: KampusModeli) -> dict[str, Any]:
     }
 
 
+def bina_gorunumu(b: Satir) -> dict[str, Any]:
+    """Tek bina satırı → arayüz biçimi (sayılar sayı, konum float, yedek_hat bool).
+    (2 Aralık'ta binalar_gorunumu'ndan ayrıldı; yazma yanıtındaki bina kaydı da bunu kullanır.)"""
+    return {
+        "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
+        "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
+        "bolge": b["bolge"], "yerleske": b["yerleske"],
+        "yedek_hat": b["yedek"] not in ("Yok", "—"),
+        "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
+    }
+
+
 def binalar_gorunumu(m: KampusModeli) -> list[dict[str, Any]]:
-    """Binaları arayüzün beklediği biçimde verir (sayılar sayı, konum float, yedek_hat bool)."""
-    return [
-        {
-            "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
-            "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
-            "bolge": b["bolge"], "yerleske": b["yerleske"],
-            "yedek_hat": b["yedek"] not in ("Yok", "—"),
-            "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
-        }
-        for b in m.binalar
-    ]
+    """Binaları arayüzün beklediği biçimde verir (bina_gorunumu, veri sırasıyla)."""
+    return [bina_gorunumu(b) for b in m.binalar]
 
 
 def cihazlari_suz(m: KampusModeli, bina: str | None = None, tur: str | None = None) -> list[Satir]:

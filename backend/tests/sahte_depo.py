@@ -6,13 +6,25 @@ koşması gerekir. Bu sahte depo servisin gördüğü sözleşmeyi taklit eder; 
 davranışı (tek işlem, kısıtlar) ayrıca tests/depo/test_sql_deposu_yazma.py'de sınanır.
 """
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.kampus_ayarlari import KampusAyarlari
 
 
 class BellekDeposu:
-    def __init__(self, binalar, cihazlar, baglantilar):
-        self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar))
+    """ayar verilince model hesaplanan bina sütunlarını uygula'da yeniler; SqlDeposu'nun okumada
+    hesaplamasının bellekteki karşılığı (yalnız kullanıcı/kat sütunu olan satırlar için)."""
+
+    def __init__(self, binalar, cihazlar, baglantilar, ayar=None, elle=None):
+        self._ayar = ayar or KampusAyarlari()
+        self._elle = dict(elle or {})
+        self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar), self._ayar, self._elle)
         self.surum = 1
         self.uygulanan: list = []
+
+    def ayarlar(self):
+        return self._ayar
+
+    def elle_degerler(self):
+        return {k: v for k, v in self._elle.items() if self.model.bul("bina", k)}
 
     def binalar(self):
         return self.model.binalar

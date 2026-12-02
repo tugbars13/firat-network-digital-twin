@@ -25,6 +25,7 @@ from sqlalchemy.exc import OperationalError
 
 from backend.app.alan.hatalar import AlanHatasi, Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
 from backend.app.altyapi.yapilandirma import ayarlari_getir
+from backend.app.api.binalar import router as binalar_router
 from backend.app.api.kampus_okuma import eski_router, kampus_router
 from backend.app.api.kampusler import router as kampusler_router
 from backend.app.api.semalar import bulgu_dto
@@ -82,6 +83,7 @@ def uygulama_olustur() -> FastAPI:
 
     app.include_router(kampusler_router)
     app.include_router(kampus_router)
+    app.include_router(binalar_router)
     app.include_router(eski_router)
     return app
 

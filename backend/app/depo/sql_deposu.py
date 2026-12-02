@@ -31,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
-from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, hesaplanan_sutunlar
+from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
@@ -212,6 +212,17 @@ class SqlDeposu:
                 s.rollback()
                 raise
 
+    def ayarlar(self) -> KampusAyarlari:
+        """Kampüsün kural katsayıları (kampus.ayarlar JSONB → KampusAyarlari)."""
+        with Session(self.motor) as s:
+            return KampusAyarlari(**(s.get(Kampus, self.kampus_id).ayarlar or {}))
+
+    def elle_degerler(self) -> dict[str, dict[str, int]]:
+        """Bina kodu → elle değerler; yalnız elle değeri olan binalar (Fırat'ta BIDB)."""
+        with Session(self.motor) as s:
+            return {kod: elle for kod, elle in s.execute(
+                select(Bina.kod, Bina.elle_degerler).where(Bina.kampus_id == self.kampus_id)) if elle}
+
     def surum(self) -> int:
         """Kampüsün güncel sürümü (her başarılı uygula'da +1; H4'te taslak çakışma kontrolü)."""
         with Session(self.motor) as s:
@@ -251,11 +262,17 @@ class SqlDeposu:
                 kayit["katalog_id"] = self._katalog_id(s, kayit.get("tur", ""))
             if varlik == "baglanti":
                 kayit["kablo_turu_id"] = self._kablo_turu_id(s, kayit)
+            if varlik == "bina":
+                # İşaret tur'dan türer (içe aktarmadaki kuralın aynısı); ikinci veri merkezini kural
+                # (TekVeriMerkezi, 409) yakalar, kısmi benzersiz indeks son savunma hattıdır (UNIQUE → 409).
+                kayit["veri_merkezi_mi"] = kayit.get("tur") == VERI_MERKEZI_TURU
             s.add(tablo(kampus_id=self.kampus_id, **kayit))
         elif d.islem == "guncelle":
             nesne = self._bul(s, varlik, d.kod)
             for sutun, metin in (d.veri or {}).items():
                 self._alani_guncelle(s, nesne, eslem, sutun, metin)
+            if varlik == "bina" and "tur" in (d.veri or {}):
+                nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
         elif d.islem == "sil":
             s.delete(self._bul(s, varlik, d.kod))
         else:

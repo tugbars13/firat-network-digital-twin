@@ -81,3 +81,38 @@ def test_firat_artı_senaryo_b_listesi_senaryo_b_klasorunu_verir():
     assert len(liste) == 7
     sonra = once.uygula(liste)
     assert (sonra.binalar, sonra.cihazlar, sonra.baglantilar) == (hedef.binalar, hedef.cihazlar, hedef.baglantilar)
+
+
+# --- hesaplanan bina sütunlarının yenilenmesi (H2 2b) ---------------------------------------------
+
+def test_ayarli_modelde_uygula_hesaplanan_bina_sutunlarini_yeniler():
+    """Kullanıcı sayısı değişen binanın K1–K4 değerleri "sonra" modelinde yeni değerle olmalı;
+    yoksa 20:1 özeti eski kullanıcı sayısıyla hesaplanırdı."""
+    from backend.app.alan.kampus_ayarlari import KampusAyarlari
+    from backend.tests.alan.ornek_ag import tam_kampus
+    once = AgModeli(*tam_kampus(), KampusAyarlari())
+    sonra = once.uygula([("bina", Degisiklik("guncelle", "Y", {"kullanici": "4000"}))])
+    assert once.bul("bina", "Y")["eszamanli"] == "240"          # ⌈400 × 0,6⌉
+    assert sonra.bul("bina", "Y")["eszamanli"] == "2400"        # ⌈4000 × 0,6⌉
+    assert sonra.bul("bina", "Y")["kablolu"] == "600"           # ⌈4000 × 0,15⌉
+    assert sonra.bina_hesabi["Y"]["ap_onerilen"] == 116          # ⌈2880 / 25⌉
+
+
+def test_ayarsiz_modelde_satirlar_oldugu_gibi_kalir():
+    sonra = AgModeli(BINALAR, CIHAZLAR, HATLAR).uygula([("baglanti", Degisiklik("sil", "L12", None))])
+    assert sonra.binalar == BINALAR and sonra.bina_hesabi == {}
+
+
+def test_veri_merkezi_once_turden_sonra_kuraldan():
+    from backend.tests.alan.ornek_ag import tam_bina
+    assert AgModeli([tam_bina("V", "Veri merkezi")], [], []).veri_merkezi == "V"   # cihazsız yeni kampüs
+    assert AgModeli(BINALAR, CIHAZLAR, HATLAR).veri_merkezi == "DC"                  # tur yok → kural
+
+
+def test_silinen_binanin_elle_degerleri_duser():
+    from backend.app.alan.kampus_ayarlari import KampusAyarlari
+    from backend.tests.alan.ornek_ag import tam_kampus
+    b, c, l = tam_kampus()
+    m = AgModeli(b, [d for d in c if d["building_id"] != "Y"], [h for h in l if h["link_id"] not in ("L11", "L12")],
+                 KampusAyarlari(), {"Y": {"ap": 3}})
+    assert m.uygula([("bina", Degisiklik("sil", "Y", None))]).elle_degerler == {}

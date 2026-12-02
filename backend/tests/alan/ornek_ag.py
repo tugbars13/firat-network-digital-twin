@@ -58,3 +58,40 @@ BINALAR = [
 
 def ctx():
     return Ctx(BINALAR, CIHAZLAR, HATLAR)
+
+
+# --- bina işlemleri için "tam" kampüs (H2 2b) -----------------------------------------------------
+# Yukarıdaki ağın aynısı, ama bina satırları gerçek bir kampüsteki gibi TAM: kullanıcı, kat, konum,
+# kritik; binalar arası hatların uzunluğu K9 ile. Neden ayrı? Yukarıdaki BINALAR kapasite testleri için
+# elle seçilmiş sayılar içerir (K1–K4'e uymaz); bina kuralları (K2/K5/K7) ve K9 ise tam satır ister.
+#   DC: veri merkezi · B1: D1'in binası · B2: D2'nin binası
+#   X : 1.600 kullanıcı → K7 gereği iki hat; iki hattı var (L6 birincil, L7 yedek)
+#   Y : 400 kullanıcı, kritik değil → tek hat yeterli (L11)
+
+def tam_bina(kod, tur="Fakülte", kat=1, kullanici=0, enlem=38.0, boylam=39.0, kritik=False, bolge="Orta"):
+    return {"kod": kod, "ad": f"{kod} binası", "tur": tur, "kat": str(kat), "kullanici": str(kullanici),
+            "yerleske": "Örnek yerleşke", "bolge": bolge, "enlem": str(enlem), "boylam": str(boylam),
+            "konum_kaynagi": "sentetik", "kritik": str(kritik)}
+
+
+def tam_kampus():
+    """(binalar, cihazlar, hatlar): hesaplanan bina sütunları da dolu (SqlDeposu'nun okuduğu gibi)."""
+    from backend.app.alan.ag_modeli import AgModeli
+    from backend.app.alan.bina_hesabi import binalari_yenile
+    from backend.app.alan.geo import mesafe
+    from backend.app.alan.kampus_ayarlari import KampusAyarlari
+
+    binalar = [tam_bina("DC", "Veri merkezi", 2, 0, 38.000, 39.000, True, "Çekirdek"),
+               tam_bina("B1", "Destek binası", 1, 0, 38.002, 38.998),
+               tam_bina("B2", "Destek binası", 1, 0, 38.002, 39.002),
+               tam_bina("X", kat=3, kullanici=1600, enlem=38.004, boylam=38.999),
+               tam_bina("Y", kat=2, kullanici=400, enlem=38.004, boylam=39.003)]
+    yer = {b["kod"]: b for b in binalar}
+    bina_of = {d["device_id"]: d["building_id"] for d in CIHAZLAR}
+    hatlar = []
+    for h in HATLAR:
+        a, c = bina_of[h["source_device"]], bina_of[h["target_device"]]
+        hatlar.append({**h, "fiber_length_m": str(mesafe(yer[a], yer[c])) if a != c else "",
+                       "length_basis": "K9 (bina koordinatlarından)" if a != c else "bina içi – uzunluk tanımlanmadı"})
+    m = AgModeli(binalar, list(CIHAZLAR), hatlar, KampusAyarlari())
+    return binalari_yenile(binalar, m.bina_hesabi), list(CIHAZLAR), hatlar
