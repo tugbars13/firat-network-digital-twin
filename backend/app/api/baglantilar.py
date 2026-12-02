@@ -9,13 +9,14 @@ Listeleme okuma router'ındadır (GET .../baglantilar, ?hepsi=true). Router iş 
 from fastapi import APIRouter, Depends
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import BaglantiEkle, BaglantiGuncelle, HataYaniti, YazmaYaniti, yazma_yaniti
+from backend.app.api.semalar import VERITABANI_YOK, BaglantiEkle, BaglantiGuncelle, HataYaniti, YazmaYaniti, yazma_yaniti
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/baglantilar", tags=["Topoloji"])
 
 _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bağlantı yok"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
+            **VERITABANI_YOK,
             422: {"model": HataYaniti, "description": "Gövde geçersiz; uç yok; tanımsız bağlantı türü (H2-K4)"}}
 
 
@@ -24,6 +25,9 @@ _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bağlantı 
                                           "Kod var; aynı iki cihaz arasında aynı türde kablo (T5); dolu port; "
                                           "üst hat grubunda birincil ve yedek zaten var"}})
 def baglanti_ekle(kod: str, govde: BaglantiEkle, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Yalnız iki uç verilir (sıra önemsiz). Tür, yön ve hız uç türlerinden (H2-K4); uzunluk K9 ile (binalar
+    arası) ya da boş (bina içi); kablo türü bakır / çok modlu / tek modlu fiber; birincil/yedek grupta eksik
+    olana göre. Uzunluk kablo türünün azami sınırını aşarsa kaydedilir ama kablo-mesafe UYARI'sı döner (ADR-022)."""
     return yazma_yaniti(servis.baglanti_ekle(kod, govde.istek()))
 
 
@@ -36,6 +40,8 @@ def baglanti_guncelle(kod: str, baglanti_kod: str, govde: BaglantiGuncelle,
 
 
 @router.delete("/{baglanti_kod}", response_model=YazmaYaniti, summary="Kabloyu sil",
-               responses={404: _HATALAR[404], 405: _HATALAR[405]})
+               responses={404: _HATALAR[404], 405: _HATALAR[405], **VERITABANI_YOK})
 def baglanti_sil(kod: str, baglanti_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """200 + gövde (204 değil; H2-K8): kablo silmenin asıl sonucu çoğu zaman yeni bir SPOF ya da yedeksiz bina
+    uyarısıdır; yanıtta bu silmenin getirdiği uyarılar ve önce/sonra özet döner."""
     return yazma_yaniti(servis.baglanti_sil(kod, baglanti_kod))

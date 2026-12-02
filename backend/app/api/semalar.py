@@ -267,6 +267,14 @@ class HataYaniti(BaseModel):
     ayrinti: dict[str, Any] = Field(default_factory=dict)
 
 
+# OpenAPI (/docs) için ortak hata yanıtları. Neden burada? Her router aynı açıklamayı tekrar yazmasın;
+# kodların anlamı main.py: HATA_KODLARI ve ADR-018/H2-K10 ile aynıdır. Yalnız belgedir, davranışı değiştirmez.
+KAMPUS_YOK = {404: {"model": HataYaniti, "description": "Bu kodla kampüs yok"}}
+VERITABANI_YOK = {503: {"model": HataYaniti, "description": "Veritabanına ulaşılamadı (Docker kapalı); "
+                                                            "çözüm mesajı gövdede (ADR-015)"}}
+OKUMA_HATALARI = {**KAMPUS_YOK, **VERITABANI_YOK}
+
+
 def bulgu_dto(b) -> BulguDTO:
     """alan.kurallar.Bulgu → DTO (api, alan nesnesini olduğu gibi dışarı vermez)."""
     return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge)

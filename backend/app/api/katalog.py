@@ -12,20 +12,20 @@ from fastapi import APIRouter, Depends
 
 from backend.app.alan.depo_arayuzu import KampusDeposu
 from backend.app.api.bagimliliklar import kampus_deposu
-from backend.app.api.semalar import HataYaniti, KabloTuruDTO, KatalogModeli
+from backend.app.api.semalar import OKUMA_HATALARI, KabloTuruDTO, KatalogModeli
 
 router = APIRouter(prefix="/api/kampusler/{kod}/katalog", tags=["Katalog"])
 
 
 @router.get("/cihazlar", response_model=list[KatalogModeli], summary="Cihaz kataloğu (genel + kampüse özel)",
-            responses={404: {"model": HataYaniti, "description": "Kampüs yok"}})
+            responses=OKUMA_HATALARI)
 def katalog_cihazlar(kod: str, kd: KampusDeposu = Depends(kampus_deposu)):
     """Kimlik sırasıyla; bir türün ilk modeli o türün varsayılanıdır (model verilmeden eklenen cihaz bunu alır)."""
     return kd.katalog(kod)
 
 
 @router.get("/kablolar", response_model=list[KabloTuruDTO], summary="Kablo türleri (genel + kampüse özel)",
-            responses={404: {"model": HataYaniti, "description": "Kampüs yok"}})
+            responses=OKUMA_HATALARI)
 def katalog_kablolar(kod: str, kd: KampusDeposu = Depends(kampus_deposu)):
     """Kablo türü kullanıcıya seçtirilmez: bakır (AP), çok modlu fiber (bina içi), tek modlu fiber (binalar arası)
     bağlantının türünden ve uçlarının binasından seçilir. Bu liste maliyet ve arayüzdeki açıklama içindir."""

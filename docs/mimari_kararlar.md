@@ -343,7 +343,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Kural `port-dolu` (CAKISMA, 409):** yalnız bu değişiklik listesinde kablosu EKLENEN ya da modeli DEĞİŞEN cihazlara bakar. Neden "sonra modelin tamamı" değil? H2-K9'un kimlik farkı (kural, öğe) önceden aşılmış bir cihaza eklenen yeni kabloyu "eski bulgu" sayıp geçirirdi; karar 6 ise yeni kabloda HATA ister. İlgisiz yazmalar önceden aşılmış cihaz yüzünden engellenmez.
 - **Cihaz detayı:** `GET /api/kampusler/{k}/cihazlar/{kod}` = satır + model + `port {kullanilan, kapasite, bos}`; yazma yanıtındaki cihaz kaydı da aynı.
 - **Fırat:** hiçbir cihaz aşmıyor; en yoğun erişim switch'i 13/52, dağıtım 13/28, çekirdek 6/32, sunucu switch'i 5/54; 617 AP'nin hepsi 1/1 (tek portu switch'e bağlı), yani bir AP'ye ikinci kablo 409 (`tests/firat/test_firat_port.py`).
-- **Bedeli:** Hıza göre port ayrımı yok (1G kablo 10G uplink portunu da "doldurur"); port numarası yok. İçe aktarılan verideki aşım UYARI'sı /uyarilar ile parça 4'te (H2-K14).
+- **Bedeli:** Hıza göre port ayrımı yok (1G kablo 10G uplink portunu da "doldurur"); port numarası yok. İçe aktarılan verideki aşım UYARI'sı 4b'de yapıldı (`port-asimi` kuralı, `/uyarilar`; ADR-022).
 
 ## ADR-023 · Bağlantı yazma: tür uçlardan, rol eksik olana göre, birincil/yedek değişimi yer değiştirme
 

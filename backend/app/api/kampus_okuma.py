@@ -13,7 +13,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.app.api.bagimliliklar import eski_adres_modeli, kampus_modeli
-from backend.app.api.semalar import Senaryo
+from backend.app.api.semalar import OKUMA_HATALARI, HataYaniti, Senaryo
 from backend.app.servisler import kampus_servisi as servis
 from backend.app.servisler.kampus_servisi import BilinmeyenOge, KampusModeli
 
@@ -23,38 +23,55 @@ def okuma_router(model_bagimliligi: Callable[..., KampusModeli], *, onek: str = 
     """Okuma uç noktalarını verilen model bağımlılığıyla kurar.
     eski=True: OpenAPI'de 'deprecated' görünür ve etiketler 'Eski adresler' olur."""
     r = APIRouter(prefix=onek, deprecated=eski or None)
-    topo, analiz, genel = (["Eski adresler (16 Aralık'ta kalkar)"] * 3 if eski
+    # Her biri bir etiket LİSTESİ olmalı (2 Aralık düzeltmesi: eskiden düz metin veriliyordu ve /docs'ta
+    # eski adreslerin etiketi harf harf bölünüyordu).
+    topo, analiz, genel = ([["Eski adresler (16 Aralık'ta kalkar)"]] * 3 if eski
                            else (["Topoloji"], ["Analiz"], ["Genel"]))
     Model = Depends(model_bagimliligi)
 
-    @r.get("/ozet", tags=genel, summary="Envanter özeti")
+    @r.get("/ozet", tags=genel, summary="Envanter özeti", responses=OKUMA_HATALARI)
     def ozet(m: KampusModeli = Model):
+        """Bina, cihaz ve bağlantı sayıları; cihaz ve bağlantı türlerine göre dağılım (Fırat: 20 / 733 / 763)."""
         return servis.ozet(m)
 
-    @r.get("/binalar", tags=topo, summary="Binalar ve konumları")
+    @r.get("/binalar", tags=topo, summary="Binalar ve konumları", responses=OKUMA_HATALARI)
     def binalar(m: KampusModeli = Model):
+        """Her bina: kod, ad, tür, kat, kullanıcı, AP ve switch sayısı (bağlantılardan sayılır, ADR-019),
+        bölge, yerleşke, yedek hat var mı, enlem/boylam. Konumlar kamuya açık kaynaktan; diğer her şey sentetik."""
         return servis.binalar_gorunumu(m)
 
-    @r.get("/cihazlar", tags=topo, summary="Cihazlar (bina ve türe göre süzülebilir)")
+    @r.get("/cihazlar", tags=topo, summary="Cihazlar (bina ve türe göre süzülebilir)", responses=OKUMA_HATALARI)
     def cihazlar(bina: str | None = Query(None, description="Bina kodu, örn. MUH"),
                  tur: str | None = Query(None, description="CORE, DISTRIBUTION, ACCESS, SERVER_SWITCH, AP"),
                  m: KampusModeli = Model):
+        """devices.csv satırları (sentetik). Tek cihazın modeli ve port doluluğu için
+        GET /api/kampusler/{kod}/cihazlar/{cihaz_kod}."""
         return servis.cihazlari_suz(m, bina, tur)
 
-    @r.get("/baglantilar", tags=topo, summary="Bağlantılar (varsayılan: yalnızca omurga)")
+    @r.get("/baglantilar", tags=topo, summary="Bağlantılar (varsayılan: yalnızca omurga)", responses=OKUMA_HATALARI)
     def baglantilar(hepsi: bool = Query(False, description="true: bina içi bağlantılar dahil tamamı"),
                     m: KampusModeli = Model):
+        """Varsayılan olarak binalar arası omurga (bina hattı, dağıtım–çekirdek, çekirdek arası, sunucu hattı);
+        hepsi=true ile AP ve halka bağlantıları dahil. Uzunluklar ölçüm değil K9 tahminidir."""
         return servis.baglantilari_suz(m, hepsi)
 
-    @r.get("/bina-sekilleri", tags=topo, summary="Bina taban şekilleri (GeoJSON; 3B görünüm için)")
+    @r.get("/bina-sekilleri", tags=topo, summary="Bina taban şekilleri (GeoJSON; 3B görünüm için)",
+           responses={**OKUMA_HATALARI, 404: {"model": HataYaniti,
+                                              "description": "Kampüs yok ya da bu kampüs için bina şekli yok"}})
     def bina_sekilleri(m: KampusModeli = Model):
+        """3B görünümün taban şekilleri (OpenStreetMap'ten ya da temsilî)."""
         if m.bina_sekilleri is None:
             raise HTTPException(404, detail="Bu kampüs için bina şekli yok (CSV deposunda data/bina_sekilleri.geojson "
                                             "üretilmemiş ya da içe aktarılmamış; scripts/bina_sekilleri_birlestir.py)")
         return m.bina_sekilleri
 
-    @r.post("/senaryo", tags=analiz, summary="Arıza senaryosunun etkisini hesapla")
+    @r.post("/senaryo", tags=analiz, summary="Arıza senaryosunun etkisini hesapla",
+            responses={**OKUMA_HATALARI, 400: {"description": "Senaryoda kampüste olmayan cihaz ya da bağlantı kodu "
+                                                              "var (gövde: bilinmeyen_cihaz, bilinmeyen_baglanti)"}})
     def senaryo(s: Senaryo, m: KampusModeli = Model):
+        """Verilen cihazlar arızalı ve bağlantılar kopuk sayılır; çekirdeğe ulaşamayan AP'lere göre her binanın
+        durumu (ayakta / kısmi / çevrimdışı), kaybedilen AP ve uç cihaz sayısı. Hesap doğrulayıcıyla aynıdır
+        (alan/graf.py: Ctx.impact). Hiçbir şey yazmaz."""
         try:
             return servis.senaryo_etkisi(m, s.arizali_cihazlar, s.kopan_baglantilar)
         except BilinmeyenOge as h:

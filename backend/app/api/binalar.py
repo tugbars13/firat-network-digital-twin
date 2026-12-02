@@ -10,13 +10,14 @@ Listeleme (GET .../binalar) okuma router'ındadır (api/kampus_okuma.py); aynı 
 from fastapi import APIRouter, Depends, Query
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import BinaEkle, BinaGuncelle, HataYaniti, YazmaYaniti, yazma_yaniti
+from backend.app.api.semalar import VERITABANI_YOK, BinaEkle, BinaGuncelle, HataYaniti, YazmaYaniti, yazma_yaniti
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/binalar", tags=["Topoloji"])
 
 _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bina yok"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
+            **VERITABANI_YOK,
             422: {"description": "Gövde geçersiz (sınır dışı değer, boş alan, bilinmeyen alan)"}}
 
 

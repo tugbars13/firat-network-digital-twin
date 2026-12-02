@@ -45,6 +45,33 @@ HATA_KODLARI: dict[type[AlanHatasi], int] = {
 }
 
 
+# /docs sayfasının giriş metni ve etiket açıklamaları (jüriye gösterilir; yalnız belgedir).
+ACIKLAMA = """Kampüs bilgi işlem ağlarının **sentetik** dijital ikizi; örnek kampüs Fırat Üniversitesi.
+Bina konumları kamuya açık kaynaklardan, **diğer bütün veriler sentetiktir** (gerçek ağ verisi kullanılmaz).
+
+Bütün kampüs işleri `/api/kampusler/{kod}/...` altındadır (örnek: `firat`).
+
+**Yazma yanıtı** (her POST/PATCH/DELETE): `{kayit, hatalar, uyarilar, ozet}`. `uyarilar` yalnız bu değişikliğin
+getirdiği yeni bulgulardır; `ozet` önce → sonra: tek hata noktası (SPOF), yedeksiz bina, 20:1 aşan bina,
+çevrimdışı bina.
+
+**Hata kodları:** 404 adresteki kayıt yok · 405 veri salt okunur depodan (CSV) · 409 mevcut durumla çakışma
+(kod/IP var, dolu port, aynı kablo, onay gerektiren silme) · 422 istek geçersiz (sınır dışı değer, tanımsız
+bağlantı türü, başka kampüsün kaydı) · 503 veritabanına ulaşılamadı."""
+
+ETIKETLER = [
+    {"name": "Genel", "description": "Sağlık kontrolü ve envanter özeti."},
+    {"name": "Kampüsler", "description": "Kampüsleri listele ve boş kampüs ekle."},
+    {"name": "Topoloji", "description": "Bina, cihaz ve bağlantı: okuma, ekleme, düzenleme, silme. Her yazma "
+                                        "önce bellekteki modelde denetlenir; HATA varsa hiçbir şey yazılmaz."},
+    {"name": "Katalog", "description": "Cihaz modelleri ve kablo türleri (genel + kampüse özel). Fiyatlar TL, "
+                                       "'Kasım 2026 tasarım varsayımı'."},
+    {"name": "Analiz", "description": "Arıza senaryosu ve tasarım uyarıları (SPOF, 20:1, K kuralları, port, kablo)."},
+    {"name": "Eski adresler (16 Aralık'ta kalkar)", "description": "Kampüs kodsuz eski adresler; 'firat'a yönlenir "
+                                                                    "(karar 9)."},
+]
+
+
 def _hata_yaniti(durum: int):
     """Bir alan hatasını {detail, hatalar, ayrinti} gövdeli JSON yanıta çeviren işleyici üretir."""
     def isleyici(_: Request, h: AlanHatasi):
@@ -59,8 +86,9 @@ def _hata_yaniti(durum: int):
 def uygulama_olustur() -> FastAPI:
     app = FastAPI(
         title="Kampüs Ağı Dijital İkizi API",
-        version="0.2.0",
-        description="Kampüs ağlarının sentetik dijital ikizi (örnek: Fırat Üniversitesi). Bütün veriler sentetiktir.",
+        version="0.3.0",
+        description=ACIKLAMA,
+        openapi_tags=ETIKETLER,
     )
     # Geliştirme sırasında web arayüzü (Vite, 5173 portu) bu API'ye erişebilsin
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -78,6 +106,7 @@ def uygulama_olustur() -> FastAPI:
 
     @app.get("/api/saglik", tags=["Genel"], summary="API çalışıyor mu? Hangi depo kullanılıyor?")
     def saglik():
+        """depo: sql (PostgreSQL) ya da csv (data/, salt okunur); sql'de veritabanına ulaşılabiliyor mu."""
         ayar = ayarlari_getir()
         cevap = {"durum": "ok", "sentetik_veri": True, "depo": ayar.depo_turu}
         if ayar.depo_turu == "sql":

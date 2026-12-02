@@ -13,18 +13,20 @@ Not: /oneri, /{cihaz_kod}'dan önce tanımlanır; yoksa 'oneri' bir cihaz kodu s
 from fastapi import APIRouter, Depends, Query
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import CihazEkle, CihazGuncelle, CihazTuru, HataYaniti, YazmaYaniti, yazma_yaniti
+from backend.app.api.semalar import VERITABANI_YOK, CihazEkle, CihazGuncelle, CihazTuru, HataYaniti, YazmaYaniti, yazma_yaniti
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/cihazlar", tags=["Topoloji"])
 
 _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da cihaz yok"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
+            **VERITABANI_YOK,
             422: {"model": HataYaniti, "description": "Gövde geçersiz; bina/model yok; IP özel değil; kat binada yok"}}
 
 
 @router.get("/oneri", summary="Yeni cihaz için kod, ad, IP ve model önerisi",
-            responses={422: _HATALAR[422], 409: {"model": HataYaniti, "description": "Yönetim ağı dolu"}})
+            responses={404: _HATALAR[404], 422: _HATALAR[422], **VERITABANI_YOK,
+                       409: {"model": HataYaniti, "description": "Yönetim ağı dolu"}})
 def cihaz_oneri(kod: str, bina: str = Query(..., description="Bina kodu, örn. MUH"),
                 tur: CihazTuru = Query(..., description="Cihaz türü"),
                 servis: TopolojiServisi = Depends(topoloji_servisi)):
@@ -33,7 +35,7 @@ def cihaz_oneri(kod: str, bina: str = Query(..., description="Bina kodu, örn. M
 
 
 @router.get("/{cihaz_kod}", summary="Cihaz detayı (model ve port doluluğu dahil)",
-            responses={404: _HATALAR[404]})
+            responses={404: _HATALAR[404], **VERITABANI_YOK})
 def cihaz_detayi(kod: str, cihaz_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
     """devices.csv satırı + katalog modeli + port: {kullanilan, kapasite, bos} (H2-K6: kapasite = port +
     uplink sayısı, her kablo 1 port). Arayüzdeki "12/52" doluluk çubuğu bununla çizilir."""
@@ -43,6 +45,9 @@ def cihaz_detayi(kod: str, cihaz_kod: str, servis: TopolojiServisi = Depends(top
 @router.post("", status_code=201, response_model=YazmaYaniti, summary="Cihaz ekle",
              responses={**_HATALAR, 409: {"model": HataYaniti, "description": "Kod ya da yönetim IP'si zaten var"}})
 def cihaz_ekle(kod: str, govde: CihazEkle, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Yalnız bina ve tür zorunlu. Kod, ad, yönetim IP'si ve rol verilmezse önerilir (/oneri ile aynı);
+    "yonetim_ip": null → IP'siz cihaz (H2-K12). Model verilmezse türün varsayılanı. Yanıtta cihaz kaydı
+    (port doluluğu dahil) ve bu eklemenin getirdiği uyarılar (ör. kablosu yok: T6)."""
     return yazma_yaniti(servis.cihaz_ekle(kod, govde.satir()))
 
 
@@ -50,6 +55,8 @@ def cihaz_ekle(kod: str, govde: CihazEkle, servis: TopolojiServisi = Depends(top
               responses={**_HATALAR, 409: {"model": HataYaniti, "description": "Yönetim IP'si başka cihazda"}})
 def cihaz_guncelle(kod: str, cihaz_kod: str, govde: CihazGuncelle,
                    servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Ad, kat, yönetim IP'si (null = kaldır), rol, model. bina verilirse cihaz TAŞINIR: hatlarının uzunluğu (K9),
+    dayanağı, SRLG'si ve kablo türü aynı işlemde yenilenir; kod değişmez (Senaryo B: BIDB-CS02 → KUT)."""
     return yazma_yaniti(servis.cihaz_guncelle(kod, cihaz_kod, govde.satir()))
 
 
@@ -59,4 +66,6 @@ def cihaz_guncelle(kod: str, cihaz_kod: str, govde: CihazGuncelle,
 def cihaz_sil(kod: str, cihaz_kod: str,
               zincir: bool = Query(False, description="true: cihazı bağlantılarıyla birlikte sil"),
               servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Bağlantısı olan cihaz için önce 409 + silinecek bağlantıların listesi (H2-K15); ?zincir=true ile cihaz ve
+    bağlantıları tek işlemde silinir. 200 + gövde: silmenin getirdiği uyarılar (ör. yeni SPOF) ve özet."""
     return yazma_yaniti(servis.cihaz_sil(kod, cihaz_kod, zincir))
