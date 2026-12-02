@@ -35,14 +35,16 @@ def test_birincil_silinip_yeni_ust_hat_primary_olur(firat):
     r = c.delete(f"{ADRES}/L0047")
     assert r.status_code == 200
     assert ("K7-yedek-hat-eksik", "MUH") in {(u["kural"], u["oge"]) for u in r.json()["uyarilar"]}  # yalnız yedek kaldı
+    # 4c: yalnız yedeği kalan MUH kapasite hesabından düşmez (yedek birincil sayılır); özet "iyileşme" göstermez
+    oz = r.json()["ozet"]
+    assert oz["sonra"]["asiri_abonelik_20_1"] == oz["once"]["asiri_abonelik_20_1"]
+    assert ("20:1-asimi", "MUH") in {(u["kural"], u["oge"]) for u in c.get("/api/kampusler/firat/uyarilar").json()["uyarilar"]}
     r = c.post(ADRES, json={"uclar": ["MUH-AS01", "MUH-DS01"]})
     assert r.status_code == 201
     k = r.json()["kayit"]
     assert (k["link_id"], k["primary_or_backup"], k["link_type"], k["fiber_length_m"]) == ("L0764", "PRIMARY", "BUILDING_UPLINK", "")
     assert r.json()["ozet"]["sonra"]["yedeksiz_bina"] == r.json()["ozet"]["once"]["yedeksiz_bina"] - 1
-    # MUH baştan beri 20:1'i aşar; birincil hattı yokken kapasite hesabı binayı atladığı için (capacity_ext,
-    # 1a kararı) ara durumda görünmüyordu, birincil geri gelince "yeni" uyarı olarak döner. Bilinen sınırlılık (ADR-022).
-    assert [(u["kural"], u["oge"]) for u in r.json()["uyarilar"]] == [("20:1-asimi", "MUH")]
+    assert r.json()["uyarilar"] == []          # 4c öncesi burada yapay bir "yeni" 20:1 (MUH) uyarısı dönüyordu
 
 
 def test_yedek_birincil_yer_degistirme_ve_geri_birebir(firat):

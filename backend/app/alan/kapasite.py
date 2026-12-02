@@ -28,6 +28,18 @@ DIST_CORE_GBPS = AYAR.dagitim_cekirdek_gbps            # K8: dağıtım -> çeki
 STUDENT_SHARE = AYAR.ogrenci_payi                      # tasarım varsayımı: eşzamanlı kablosuz cihazların öğrenci payı
 
 
+def etkin_hatlar(birincil, yedek):
+    """Kapasite hesabında binanın hatları: (birincil, yedek) sözlükleri, bina kodu → hat satırı.
+
+    Birincili olmayan ama yedeği olan binada yedek hat BİRİNCİL sayılır ve binanın yedeği yok kabul edilir
+    (bina fiilen tek hatlıdır; trafik o hatta biner). Hiç hattı olmayan bina iki sözlükte de yoktur.
+    Örnek: ({"X": L6}, {"X": L7, "Y": L12}) → ({"X": L6, "Y": L12}, {"X": L7})
+    """
+    etkin_birincil = {b: birincil.get(b) or yedek[b] for b in birincil.keys() | yedek.keys()}
+    etkin_yedek = {b: l for b, l in yedek.items() if b in birincil}
+    return etkin_birincil, etkin_yedek
+
+
 def capacity_ext(ctx):
     """Bina ve dağıtım switch'i kapasite tablosu (20:1, aktif-pasif / aktif-aktif, dağıtım arızası).
 
@@ -35,18 +47,22 @@ def capacity_ext(ctx):
     - Dağıtım tablosu, yalnız yedek hattı bağlı dağıtım switch'lerini de içerir. Neden? Aktif-aktif
       bölüşümde yedek hatta da yük (hat 2) düşer; tabloda görünmezse o yük raporlanmaz.
       Fırat'ta her dağıtımın birincil binası olduğu için rapor değişmez (golden master).
-    - Birincil hattı olmayan bina atlanır. Neden? Düzenlemede yeni eklenen bina, kablo çekilene kadar
+    - HİÇ bina hattı olmayan bina atlanır. Neden? Düzenlemede yeni eklenen bina, kablo çekilene kadar
       hatsızdır; hesaplanacak hat yoktur ve eski kod KeyError ile çökerdi. "Bina omurgaya bağlı değil"
-      durumu hesap değil uyarıdır (alan/kurallar.py, H2).
+      durumu hesap değil uyarıdır (alan/kurallar.py; çevrimdışı bina özette ayrıca sayılır).
+    - (2 Aralık, H2 4c) Yalnız YEDEK hattı kalan bina atlanmaz: kalan hat birincil sayılır, bina tek hatlı
+      kabul edilir (etkin_hatlar). Neden? Trafik gerçekte o hatta biner. Önceden birincili silinen bina 20:1
+      listesinden düşüyor, özet bunu "iyileşme" gibi gösteriyordu (L0047 silinince MUH). Fırat'ta her
+      binanın birincili olduğu için rapor değişmez (golden master).
     """
-    prim, back = uplinks(ctx)
+    prim, back = etkin_hatlar(*uplinks(ctx))
     rows = []
     ds_ap, ds_aa = Counter(), Counter()
     for r in ctx.bld:
         b = r["kod"]
         if b == ctx.veri_merkezi:   # veri merkezi bina hattıyla değil, çekirdeğe doğrudan bağlıdır
             continue
-        if b not in prim:           # birincil hattı olmayan bina (yeni, henüz kablosuz): hesaplanacak hat yok
+        if b not in prim:           # hiç bina hattı yok (yeni, henüz kablosuz): hesaplanacak hat yok
             continue
         ap, kab, cihaz = int(r["ap"]), int(r["kablolu"]), int(r["cihaz"])
         edge = (ap + kab) * EDGE_PORT_GBPS

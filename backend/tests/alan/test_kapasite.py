@@ -55,12 +55,34 @@ def test_dagitim_yuku_ve_kampus_toplami():
     assert d["D1"]["aa_gbps"] + d["D2"]["aa_gbps"] == pytest.approx(k["kampus_toplam_gbps"])
 
 
-def test_birincil_hatti_olmayan_bina_atlanir():
-    """Yeni eklenmiş, henüz kablosu çekilmemiş bina kapasite hesabını çökertmez; tabloya da girmez."""
+def test_hic_hatti_olmayan_bina_atlanir():
+    """Yeni eklenmiş, henüz kablosu çekilmemiş (hiç bina hattı yok) bina kapasite hesabını çökertmez; tabloya
+    da girmez. (4c'den beri yalnız yedeği olan bina atlanmaz: yukarıdaki test.)"""
     yeni_bina = {"kod": "Z", "ap": "0", "kablolu": "15", "cihaz": "72"}
     yeni_switch = {"device_id": "Z-AS01", "device_type": "ACCESS", "building_id": "Z", "role": "access"}
     k = capacity_ext(Ctx(BINALAR + [yeni_bina], CIHAZLAR + [yeni_switch], HATLAR))
     assert [x["bina"] for x in k["binalar"]] == ["X", "Y"]
+    assert k["kampus_toplam_gbps"] == capacity_ext(ctx())["kampus_toplam_gbps"]
+
+
+def test_etkin_hatlar_yalniz_yedegi_kalan_bina_tek_hatli():
+    from backend.app.alan.kapasite import etkin_hatlar
+    p, b = etkin_hatlar({"X": "L6"}, {"X": "L7", "Y": "L12"})
+    assert p == {"X": "L6", "Y": "L12"} and b == {"X": "L7"}
+    assert etkin_hatlar({}, {}) == ({}, {})
+
+
+def test_yalniz_yedek_hatti_kalan_bina_tabloda_kalir_hat_birincil_sayilir():
+    """4c (2 Aralık): X'in birincili (L6) silinince X tablodan düşmez; L7 (yedek) birincil sayılır, X tek hatlı.
+    Oran değişmez (aynı uç port / aynı hat hızı); aktif-aktif alanları boşalır; yükün tamamı D2'ye biner."""
+    hatlar = [h for h in HATLAR if h["link_id"] != "L6"]
+    k = capacity_ext(Ctx(BINALAR, CIHAZLAR, hatlar))
+    x = next(r for r in k["binalar"] if r["bina"] == "X")
+    once = next(r for r in capacity_ext(ctx())["binalar"] if r["bina"] == "X")
+    assert x["yedek_hat"] is False and x["aa_hat1_gbps"] is None
+    assert x["oran_aktif_pasif"] == once["oran_aktif_pasif"]
+    d = {r["dagitim"]: r for r in k["dagitim"]}
+    assert d["D2"]["ap_gbps"] == x["beklenen_gbps"]
     assert k["kampus_toplam_gbps"] == capacity_ext(ctx())["kampus_toplam_gbps"]
 
 
