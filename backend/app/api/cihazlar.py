@@ -7,8 +7,8 @@
 
 Router iş kuralı içermez (ADR-003): DTO denetler (422), Türkçe alan adlarını devices.csv sütunlarına
 çevirir (semalar.CIHAZ_SUTUNU), servisi çağırır. Listeleme okuma router'ındadır (api/kampus_okuma.py).
-Not: /oneri, /{cihaz_kod}'dan önce tanımlanır; ileride GET /{cihaz_kod} (3b, port doluluğu) eklenince
-'oneri' bir cihaz kodu sanılmasın.
+    GET    /api/kampusler/{kod}/cihazlar/{cihaz_kod}        detay: model + port doluluğu (3b, H2-K6)
+Not: /oneri, /{cihaz_kod}'dan önce tanımlanır; yoksa 'oneri' bir cihaz kodu sanılırdı.
 """
 from fastapi import APIRouter, Depends, Query
 
@@ -30,6 +30,14 @@ def cihaz_oneri(kod: str, bina: str = Query(..., description="Bina kodu, örn. M
                 servis: TopolojiServisi = Depends(topoloji_servisi)):
     """Hiçbir şey yazmaz. Arayüz formu bununla doldurur; kullanıcı değiştirmezse POST aynı değerleri üretir."""
     return servis.cihaz_oneri(kod, bina, tur.value)
+
+
+@router.get("/{cihaz_kod}", summary="Cihaz detayı (model ve port doluluğu dahil)",
+            responses={404: _HATALAR[404]})
+def cihaz_detayi(kod: str, cihaz_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """devices.csv satırı + katalog modeli + port: {kullanilan, kapasite, bos} (H2-K6: kapasite = port +
+    uplink sayısı, her kablo 1 port). Arayüzdeki "12/52" doluluk çubuğu bununla çizilir."""
+    return servis.cihaz_detayi(kod, cihaz_kod)
 
 
 @router.post("", status_code=201, response_model=YazmaYaniti, summary="Cihaz ekle",

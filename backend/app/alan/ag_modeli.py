@@ -28,6 +28,7 @@ from backend.app.alan.fark import Degisiklik, farki_uygula
 from backend.app.alan.graf import Ctx, uplinks, veri_merkezi_bul
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.alan.kapasite import capacity_ext
+from backend.app.alan.port_dolulugu import PortDurumu, port_kapasitesi, port_kullanimi
 from backend.app.alan.senaryolar import spof
 
 # Varlık → satırlardaki anahtar sütun (kod). Değişiklik listesi bu anahtarla satır bulur.
@@ -104,6 +105,21 @@ class AgModeli:
     def katalog_modeli(self, model: str) -> dict[str, Any] | None:
         """Adı verilen katalog kaydı; yoksa None."""
         return next((k for k in self.katalog if k["model"] == model), None)
+
+    def cihaz_modeli(self, kod: str) -> str | None:
+        """Cihazın katalog modeli: kayıtlı model; yoksa türünün varsayılanı (katalog boşsa None)."""
+        cihaz = self.bul("cihaz", kod)
+        if cihaz is None:
+            return None
+        return self.cihaz_modelleri.get(kod) or self.varsayilan_model(cihaz["device_type"])
+
+    @cached_property
+    def port_durumu(self) -> dict[str, PortDurumu]:
+        """Cihaz kodu → port doluluğu (H2-K6; alan/port_dolulugu.py). Kapasite cihazın modelinden."""
+        kullanim = port_kullanimi(self.baglantilar)
+        return {d["device_id"]: PortDurumu(kullanim[d["device_id"]],
+                                           port_kapasitesi(self.katalog_modeli(self.cihaz_modeli(d["device_id"]) or "")))
+                for d in self.cihazlar}
 
     def varsayilan_model(self, tur: str) -> str | None:
         """Türün varsayılan modeli: katalogda o türün İLK kaydı (genel tohum önce gelir). Yoksa None."""

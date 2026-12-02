@@ -160,3 +160,46 @@ def test_t8_ip_siz_cihaz_bulgu_uretmez():
     liste = yeni_cihaz(kod="X-AS03", ip="") + yeni_cihaz(kod="X-AS04", ip="")
     for k in (YonetimIpGecerli(), YonetimIpBenzersiz()):
         assert bulgular(k, liste) == []
+
+
+# --- port dolu (karar 6, H2-K6) ----------------------------------------------------------------
+
+from backend.app.alan.kurallar import PortDolu  # noqa: E402
+from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, katalog_kaydi  # noqa: E402
+
+KATALOGLU = AgModeli(*tam_kampus(), KampusAyarlari(), {}, tuple(katalog_kaydi(k) for k in CIHAZ_KATALOGU))
+
+
+def kablo_ekle(kod, a, b):
+    return [("baglanti", Degisiklik("ekle", kod, {"link_id": kod, "source_device": a, "target_device": b,
+                                                   "link_type": "AP_ACCESS", "primary_or_backup": "PRIMARY"}))]
+
+
+def port_bulgulari(model, liste):
+    return [(b.oge, b.seviye) for b in yeni_bulgular([PortDolu()], model, model.uygula(liste), liste)]
+
+
+def test_port_dolu_saglam_bos_portlu_cihazlar():
+    assert PortDolu().denetle(KATALOGLU, KATALOGLU, []) == []
+    assert port_bulgulari(KATALOGLU, kablo_ekle("L99", "X-AS01", "Y-AS01")) == []
+
+
+def test_tek_portlu_ap_ye_ikinci_kablo_cakisma():
+    b = port_bulgulari(KATALOGLU, kablo_ekle("L99", "X-AP1", "X-AS02"))
+    assert b == [("X-AP1", Seviye.CAKISMA)]
+    sonra = KATALOGLU.uygula(kablo_ekle("L99", "X-AP1", "X-AS02"))
+    assert "2 kablo, 1 port" in PortDolu().denetle(KATALOGLU, sonra, kablo_ekle("L99", "X-AP1", "X-AS02"))[0].mesaj
+
+
+def test_onceden_asilmis_cihaz_ilgisiz_yazmayi_engellemez_yeni_kabloyu_engeller():
+    """Karar 6: içe aktarılan aşım yazmayı durdurmaz; ama o cihaza YENİ kablo HATA'dır (aynı kimlik olsa da)."""
+    asilmis = KATALOGLU.uygula(kablo_ekle("L98", "X-AP1", "X-AS02"))        # X-AP1: 2/1 (içe aktarılmış gibi)
+    assert port_bulgulari(asilmis, kablo_ekle("L99", "X-AS01", "Y-AS01")) == []
+    assert port_bulgulari(asilmis, kablo_ekle("L99", "X-AP1", "Y-AS01")) == [("X-AP1", Seviye.CAKISMA)]
+
+
+def test_kucuk_modele_gecis_kapasiteyi_asarsa_cakisma():
+    kucuk = {**katalog_kaydi(CIHAZ_KATALOGU[2]), "model": "Erişim 2 port", "port_sayisi": 2, "uplink_sayisi": 0}
+    m = AgModeli(*tam_kampus(), KampusAyarlari(), {}, KATALOGLU.katalog + (kucuk,))
+    liste = [("cihaz", Degisiklik("guncelle", "X-AS01", {"model": "Erişim 2 port"}))]   # X-AS01'de 3 kablo
+    assert port_bulgulari(m, liste) == [("X-AS01", Seviye.CAKISMA)]

@@ -171,6 +171,13 @@ class TopolojiServisi:
         ag = self.onbellek.getir(kampus_kod).ag
         return _oneri(ag, bina, tur)
 
+    def cihaz_detayi(self, kampus_kod: str, kod: str) -> dict[str, Any]:
+        """Tek cihaz: satır + model + port doluluğu (okuma; yazmaz). Cihaz yoksa 404.
+        CSV deposunda katalog yok: model ve kapasite None, kullanılan port sayısı yine verilir."""
+        ag = self.onbellek.getir(kampus_kod).ag
+        _cihaz_var_mi(ag, kod)
+        return cihaz_kaydi(ag, kod)
+
     def cihaz_ekle(self, kampus_kod: str, istek: dict[str, Any]) -> YazmaSonucu:
         """Yeni cihaz. istek: devices.csv sütun adlarıyla; zorunlu building_id ve device_type.
         Verilmeyen device_id / device_name / management_ip / role önerilir (alan/cihaz_onerisi.py);
@@ -274,8 +281,9 @@ def _cihaz_var_mi(ag: AgModeli, kod: str) -> Satir:
 
 
 def cihaz_kaydi(ag: AgModeli, kod: str) -> dict[str, Any]:
-    """Yanıttaki cihaz kaydı: devices.csv satırı (GET /cihazlar ile aynı alanlar) + katalog modeli."""
-    return {**ag.bul("cihaz", kod), "model": ag.cihaz_modelleri.get(kod)}
+    """Cihaz kaydı (yazma yanıtı ve GET detay): devices.csv satırı (GET /cihazlar ile aynı alanlar)
+    + katalog modeli + port doluluğu {kullanilan, kapasite, bos} (H2-K6)."""
+    return {**ag.bul("cihaz", kod), "model": ag.cihaz_modeli(kod), "port": ag.port_durumu[kod].sozluk()}
 
 
 def _bina_var_mi(ag: AgModeli, kod: str) -> Satir:

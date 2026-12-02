@@ -257,3 +257,23 @@ def test_cihaz_tasima_hatalari_ve_ayni_bina_yazmaz(tam_servis, tam_depo):
         tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "Y", "floor": "3"})
     s = tam_servis.cihaz_guncelle("ornek", "X-AS02", {"building_id": "X"})
     assert tam_depo.uygulanan == [] and tam_depo.surum == 1 and s.kayit["building_id"] == "X"
+
+
+# --- port dolu (3b) ------------------------------------------------------------------------
+
+def test_dolu_cihaza_kablo_409_hicbir_sey_yazilmaz(tam_servis, tam_depo):
+    kablo = {"link_id": "L99", "source_device": "X-AP1", "target_device": "Y-AS01", "link_type": "AP_ACCESS",
+             "primary_or_backup": "PRIMARY", "srlg": ""}
+    with pytest.raises(Cakisma) as h:
+        tam_servis.degisiklikleri_isle("ornek", [("baglanti", Degisiklik("ekle", "L99", kablo))])
+    assert [(b.kural, b.oge) for b in h.value.hatalar] == [("port-dolu", "X-AP1")]
+    assert tam_depo.uygulanan == []
+
+
+def test_cihaz_detayi_ve_kayitta_port(tam_servis):
+    d = tam_servis.cihaz_detayi("ornek", "X-AS01")
+    assert d["port"] == {"kullanilan": 3, "kapasite": 52, "bos": 49} and d["model"] == "Erişim switch 48×1G + 4×10G"
+    with pytest.raises(KayitBulunamadi):
+        tam_servis.cihaz_detayi("ornek", "YOK")
+    s = tam_servis.cihaz_ekle("ornek", {"building_id": "X", "device_type": "AP"})
+    assert s.kayit["port"] == {"kullanilan": 0, "kapasite": 1, "bos": 1}

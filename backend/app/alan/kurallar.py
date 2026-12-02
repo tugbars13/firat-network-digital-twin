@@ -234,9 +234,41 @@ class CihazBinadaVeKatta:
         return bulgular
 
 
+class PortDolu:
+    """Karar 6 + H2-K6: boş portu olmayan cihaza yeni kablo eklenemez → CAKISMA (409); arayüz başka
+    bir cihaz/port seçtirir. Kapasite = katalog port + uplink sayısı, her kablo 1 port.
+
+    Neden yalnız bu değişikliğin DOKUNDUĞU cihazlar? Karar 6 iki durumu ayırır: yeni kabloda HATA,
+    içe aktarılan veride port aşımı UYARI. Önceden aşılmış bir cihaz ilgisiz bir yazmayı engellemez;
+    ama o cihaza YENİ kablo eklenirse (aynı cihaz, aynı kural kimliği olsa da) reddedilir. Bu yüzden kural
+    "sonra" modelin tamamına değil, değişiklik listesinde kablosu eklenen ya da modeli değişen cihazlara
+    bakar. Değişikliksiz denetimde ("önce") hiç bulgu üretmez, yani bulguları her zaman yenidir.
+    İçe aktarılan verideki aşım UYARI'sı /uyarilar ile gelecek (parça 4, H2-K14)."""
+    kod = "port-dolu"
+    seviye = Seviye.CAKISMA
+
+    def denetle(self, once, sonra, degisiklikler):
+        etkilenen: list[str] = []
+        for varlik, d in degisiklikler:
+            veri = d.veri or {}
+            if varlik == "baglanti" and d.islem == "ekle":
+                etkilenen += [veri.get("source_device"), veri.get("target_device")]
+            elif varlik == "cihaz" and d.islem in ("ekle", "guncelle") and "model" in veri:
+                etkilenen.append(d.kod)
+        bulgular, gorulen = [], set()
+        for kod in etkilenen:
+            durum = sonra.port_durumu.get(kod)
+            if kod in gorulen or durum is None or not durum.asildi_mi:
+                continue
+            gorulen.add(kod)
+            bulgular.append(Bulgu(self.kod, self.seviye,
+                                  f"{kod}: {durum.kullanilan} kablo, {durum.kapasite} port var; boş port yok", kod))
+        return bulgular
+
+
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
 VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli(), CihazBinadaVeKatta(),
-                                          TekVeriMerkezi(), YonetimIpBenzersiz(), IzoleCihazYok(),
+                                          TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
                                           SwitchOnerininAltinda())
 
