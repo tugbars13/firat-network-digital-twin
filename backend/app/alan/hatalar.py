@@ -4,7 +4,7 @@ Neden alan/'da ve neden HTTP kodu yok? Servis ve depo bu istisnaları fırlatır
 onları HTTP yanıtına çevirmektir (main.py). Böylece aynı servis komut satırından ya da testten
 çağrıldığında da anlamlı hata verir, FastAPI'yi bilmez (ADR-003, ADR-018).
 
-Eşleme (karar K10, 1 Aralık 2026):
+Eşleme (karar H2-K10, 1 Aralık 2026):
     KayitBulunamadi → 404  adresteki kayıt yok (kampüs, bina, cihaz, bağlantı)
     GecersizIstek   → 422  istek gövdesi tek başına geçersiz (tür, aralık, boş alan, başka kampüsün ucu)
     Cakisma         → 409  mevcut durumla çakışma (kod/IP zaten var, dolu port, yinelenen kablo,

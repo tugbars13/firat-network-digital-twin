@@ -115,7 +115,7 @@ def cihaz_onerisi(binalar: list[Satir], cihazlar: list[Satir], bina_kod: str, tu
         → CihazOnerisi(kod="MUH-AS11", ad="Mühendislik Fakültesi erişim switch'i 11",
                        yonetim_ip="10.1.3.11", katman="Erişim", rol="access")
     Bina yoksa KeyError değil ValueError (servis bunu 422'ye çevirir).
-    ip_oner=False: kullanıcı IP'yi kendisi verdi ya da açıkça boş bıraktı (K12); adres aranmaz, yonetim_ip ""
+    ip_oner=False: kullanıcı IP'yi kendisi verdi ya da açıkça boş bıraktı (H2-K12); adres aranmaz, yonetim_ip ""
     (ağ dolu olsa bile 409 verilmez).
     """
     bina = next((b for b in binalar if b["kod"] == bina_kod), None)

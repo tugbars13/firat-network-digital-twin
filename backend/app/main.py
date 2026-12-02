@@ -64,7 +64,7 @@ def uygulama_olustur() -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["*"], allow_headers=["*"])
 
-    # Alan hataları → HTTP (karar K10, ADR-018). Servis ve depo HTTP bilmez; çeviri yalnız burada.
+    # Alan hataları → HTTP (karar H2-K10, ADR-018). Servis ve depo HTTP bilmez; çeviri yalnız burada.
     # KampusBulunamadi, KayitBulunamadi'nın alt sınıfıdır (404).
     for hata_turu, kod in HATA_KODLARI.items():
         app.add_exception_handler(hata_turu, _hata_yaniti(kod))

@@ -105,7 +105,7 @@ def _veri_merkezi_dogrula(bina_kayitlari: list[dict[str, Any]], cihaz_satirlari:
 
 def _hesaplanan_sutunlari_ayikla(bina_satirlari: list[Satir], bina_kayitlari: list[dict[str, Any]],
                                  cihaz_satirlari: list[Satir], baglanti_satirlari: list[Satir], vm: str) -> None:
-    """Hesaplanan bina sütunları SAKLANMAZ ama DENETLENİR (K3, ADR-019; 1 Aralık).
+    """Hesaplanan bina sütunları SAKLANMAZ ama DENETLENİR (H2-K3, ADR-019; 1 Aralık).
 
     1. deger_turu "manuel: ap, kablolu, sw" ise o değerler elle_degerler'e yazılır (BIDB).
     2. 12 hesaplanan sütun alan/bina_hesabi.py ile yeniden hesaplanır; CSV'deki her değer hesapla

@@ -5,13 +5,13 @@ denetle(). Servis kuralların ne yaptığını bilmez, listeyi sırayla çalış
 = yeni sınıf + listeye bir satır; mevcut kurallara ve servise dokunulmaz (açık/kapalı ilkesi,
 SOLID "O"). Her kural tek başına, küçük bir ağla test edilir (tests/alan/test_kurallar.py).
 
-Seviyeler (karar K10, ADR-018):
+Seviyeler (karar H2-K10, ADR-018):
     GECERSIZ  istek kendi başına geçersiz            → kayıt reddedilir, 422
     CAKISMA   istek mevcut durumla çakışıyor         → kayıt reddedilir, 409
     UYARI     kayıt yapılır, kullanıcı uyarılır      → 200/201, yanıttaki "uyarilar"
 GECERSIZ ve CAKISMA ikisi de HATA'dır (plan bölüm 5: "HATA varsa kayıt yazılmaz").
 
-"Yalnız yeni bulgular" (karar K9): kurallar "sonra" modelin tamamına bakar; servis aynı kuralları
+"Yalnız yeni bulgular" (karar H2-K9): kurallar "sonra" modelin tamamına bakar; servis aynı kuralları
 "önce" modelde de çalıştırıp farkı alır. Böylece Fırat'taki mevcut 25 SPOF her yanıtta tekrar
 edilmez ve önceden var olan bir sorun, ilgisiz bir yazmayı engellemez.
 
@@ -167,7 +167,7 @@ class SwitchOnerininAltinda(_OnerininAltinda):
 class YonetimIpGecerli:
     """T8 (a): yönetim IP'si geçerli ve ÖZEL (RFC 1918 / IPv6 ULA) bir adres olmalı. Yönetim ağı
     internete açık olmamalıdır; genel bir adres yazım hatası ya da güvenlik sorunudur. İstek kendi
-    başına geçersiz → GECERSIZ (422). IP'siz cihaz (boş adres; K12) bu kuralın konusu değildir."""
+    başına geçersiz → GECERSIZ (422). IP'siz cihaz (boş adres; H2-K12) bu kuralın konusu değildir."""
     kod = "T8-ip-gecersiz"
     seviye = Seviye.GECERSIZ
 
@@ -175,7 +175,7 @@ class YonetimIpGecerli:
         bulgular = []
         for d in sonra.cihazlar:
             if not d.get("management_ip"):
-                continue                     # IP'siz cihaz (K12)
+                continue                     # IP'siz cihaz (H2-K12)
             try:
                 ozel = ip_address(d["management_ip"]).is_private
             except ValueError:
@@ -195,7 +195,7 @@ class YonetimIpBenzersiz:
     """T8 (b): iki cihaz aynı yönetim IP'sini kullanamaz (adres çakışması: cihaza uzaktan erişilemez).
     Mevcut bir cihazla çakışma → CAKISMA (409); arayüz önerilen başka bir adresi seçtirir.
     Karşılaştırma IP değeriyle yapılır (metinle değil): '10.0.0.01' gibi yazımlar da yakalanır.
-    IP'siz cihazlar (K12) birbiriyle çakışmaz (veritabanında da UNIQUE'te NULL'lar eşit değildir)."""
+    IP'siz cihazlar (H2-K12) birbiriyle çakışmaz (veritabanında da UNIQUE'te NULL'lar eşit değildir)."""
     kod = "T8-ip-cakisma"
     seviye = Seviye.CAKISMA
 
@@ -203,7 +203,7 @@ class YonetimIpBenzersiz:
         gruplar: dict[object, list[str]] = defaultdict(list)
         for d in sonra.cihazlar:
             if not d.get("management_ip"):
-                continue                     # IP'siz cihaz (K12)
+                continue                     # IP'siz cihaz (H2-K12)
             try:
                 gruplar[ip_address(d["management_ip"])].append(d["device_id"])
             except ValueError:

@@ -59,7 +59,7 @@ def _ip(m: str) -> IPv4Address | IPv6Address:
 
 
 def _ip_bos(m: str) -> IPv4Address | IPv6Address | None:
-    """Boş metin = IP'siz cihaz (K12, 2 Aralık); doluysa _ip gibi denetlenir. Dışa aktarmada None → ''."""
+    """Boş metin = IP'siz cihaz (H2-K12, 2 Aralık); doluysa _ip gibi denetlenir. Dışa aktarmada None → ''."""
     return None if m == "" else _ip(m)
 
 

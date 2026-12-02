@@ -157,7 +157,7 @@ def test_ayni_ip_cakisma_gecersiz_ip_gecersiz(kampusler, motor):
         assert s.exec(select(Kampus).where(Kampus.kod == "deneme")).one().surum == 2
 
 
-# --- veritabanı hata eşlemesi (yalnız bilinen kısıtlar; K10) ---------------------------------------
+# --- veritabanı hata eşlemesi (yalnız bilinen kısıtlar; H2-K10) ---------------------------------------
 
 def _hata(psycopg_turu):
     from sqlalchemy.exc import IntegrityError

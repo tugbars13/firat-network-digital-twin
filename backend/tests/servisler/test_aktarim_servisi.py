@@ -153,7 +153,7 @@ def test_disa_aktarma_olmayan_taslakta_hicbir_dosya_yazmaz(oturum, motor, tmp_pa
     assert not (tmp_path / "disa").exists()
 
 
-# --- hesaplanan bina sütunları: saklanmaz ama denetlenir (K3, ADR-019) ---------------------------
+# --- hesaplanan bina sütunları: saklanmaz ama denetlenir (H2-K3, ADR-019) ---------------------------
 
 def _ap_sutunlu(fak_ap: str) -> list[str]:
     return [TOPOLOJI[0] + ",ap", TOPOLOJI[1] + ",0", TOPOLOJI[2] + f",{fak_ap}"]

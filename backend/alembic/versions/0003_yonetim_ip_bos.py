@@ -1,4 +1,4 @@
-"""cihaz.yonetim_ip boş bırakılabilir (K12, 2 Aralık 2026).
+"""cihaz.yonetim_ip boş bırakılabilir (H2-K12, 2 Aralık 2026).
 
 Neden? Kullanıcı bir cihazı yönetim IP'si OLMADAN ekleyebilmeli (ör. adres planı henüz belli değil,
 yönetilmeyen basit bir AP). IP önerisi varsayılandır; gövdede "yonetim_ip": null açıkça "IP'siz" demektir.

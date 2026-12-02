@@ -125,7 +125,7 @@ def test_bagli_cihaz_silme_409_sonra_zincir(c, motor):
 
 
 def test_katalog_kampusun_altinda_genel_ve_kampuse_ozel(c, motor):
-    """K13: /api/kampusler/{k}/katalog/cihazlar = genel modeller + o kampüse özel modeller."""
+    """H2-K13: /api/kampusler/{k}/katalog/cihazlar = genel modeller + o kampüse özel modeller."""
     genel = c.get("/api/kampusler/ornek-b/katalog/cihazlar").json()
     assert [m["tur"] for m in genel] == ["CORE", "DISTRIBUTION", "ACCESS", "SERVER_SWITCH", "AP"]
     assert all(m["para_birimi"] == "TRY" and m["fiyat_kaynagi"] == "Kasım 2026 tasarım varsayımı" for m in genel)
@@ -140,7 +140,7 @@ def test_katalog_kampusun_altinda_genel_ve_kampuse_ozel(c, motor):
     assert [m["model"] for m in b] == [m["model"] for m in genel] + ["Erişim switch 24×1G + 4×10G"]
     assert c.get("/api/kampusler/ornek-c/katalog/cihazlar").json() == genel
     assert c.get("/api/kampusler/yok/katalog/cihazlar").status_code == 404
-    assert c.get("/api/katalog/cihazlar").status_code == 404           # eski adres kaldırıldı (K13)
+    assert c.get("/api/katalog/cihazlar").status_code == 404           # eski adres kaldırıldı (H2-K13)
     # Varsayılan model türün İLK kaydı kalır; kampüse özel model istekte seçilebilir
     r = c.post(ADRES, json={"bina": "SPR", "tur": "ACCESS", "model": "Erişim switch 24×1G + 4×10G"})
     assert r.status_code == 201 and r.json()["kayit"]["model"] == "Erişim switch 24×1G + 4×10G"
@@ -152,7 +152,7 @@ def test_katalog_kampusun_altinda_genel_ve_kampuse_ozel(c, motor):
                                                            "model": "Erişim switch 24×1G + 4×10G"}).status_code == 422
 
 
-# --- K12: IP'siz cihaz -------------------------------------------------------------------------
+# --- H2-K12: IP'siz cihaz -------------------------------------------------------------------------
 
 def test_yonetim_ip_null_ip_siz_cihaz_gonderilmezse_oneri(c, motor):
     r = c.post(ADRES, json={"bina": "SPR", "tur": "AP", "yonetim_ip": None})

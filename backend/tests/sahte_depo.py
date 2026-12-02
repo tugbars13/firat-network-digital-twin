@@ -1,6 +1,6 @@
 """Testler için bellek içi yazılabilir depo (YazilabilirDepo'ya uyar). UYGULAMADA KULLANILMAZ.
 
-Neden yalnız tests/ altında? Karar K2: uygulamada CSV salt okunur, yazma yalnız veritabanında.
+Neden yalnız tests/ altında? Karar H2-K2: uygulamada CSV salt okunur, yazma yalnız veritabanında.
 Ama servis testlerinin (kurallar, önbellek temizliği, hata sıraları) Docker kapalıyken de
 koşması gerekir. Bu sahte depo servisin gördüğü sözleşmeyi taklit eder; veritabanının asıl
 davranışı (tek işlem, kısıtlar) ayrıca tests/depo/test_sql_deposu_yazma.py'de sınanır.

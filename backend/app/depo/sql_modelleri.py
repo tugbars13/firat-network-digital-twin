@@ -148,7 +148,7 @@ class KabloTuru(SQLModel, table=True):
 
 class Cihaz(SQLModel, table=True):
     """Ağ cihazı (switch, AP). Kod ve yönetim IP'si kampüs içinde benzersizdir (T8).
-    yonetim_ip INET türündedir: geçersiz IP veritabanına hiç giremez. Boş bırakılabilir (K12, göç 0003):
+    yonetim_ip INET türündedir: geçersiz IP veritabanına hiç giremez. Boş bırakılabilir (H2-K12, göç 0003):
     IP'siz cihaz; birden çok IP'siz cihaz olabilir (UNIQUE'te NULL'lar eşit sayılmaz)."""
     __tablename__ = "cihaz"
     __table_args__ = (

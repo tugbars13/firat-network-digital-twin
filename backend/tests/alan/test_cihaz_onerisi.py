@@ -64,7 +64,7 @@ def test_ag_dolu_ise_cakisma():
 
 
 def test_ip_istenmezse_dolu_agda_da_oneri_verilir():
-    """K12: IP'yi kullanıcı verdi ya da boş bıraktı → adres aranmaz, ağ dolu olsa da 409 yok."""
+    """H2-K12: IP'yi kullanıcı verdi ya da boş bıraktı → adres aranmaz, ağ dolu olsa da 409 yok."""
     b = [tam_bina("X")]
     c = [{"device_id": f"X-AP{i:03d}", "building_id": "X", "management_ip": f"10.2.1.{i}"} for i in range(1, 255)]
     o = cihaz_onerisi(b, c, "X", "AP", AYAR, ip_oner=False)

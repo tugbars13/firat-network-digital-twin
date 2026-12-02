@@ -478,7 +478,7 @@ Bütün kampüse bağlı adresler `/api/kampusler/{kod}/...` altındadır.
 | DELETE | `/api/kampusler/{k}/taslaklar/{id}/degisiklikler/{sira}` | Son değişikliği geri al | UC-20 |
 | GET | `/api/kampusler/{k}/taslaklar/{id}/karsilastir` | Önce/sonra: uyarılar, SPOF, 20:1, maliyet farkı, değişen öğeler | UC-20 |
 | POST | `/api/kampusler/{k}/taslaklar/{id}/onayla` | Taslağı uygula (tek işlemde; `surum` kontrolü) | UC-20 |
-| GET / POST / PATCH | `/api/kampusler/{k}/katalog/cihazlar`, `/api/kampusler/{k}/katalog/kablolar` | Katalog ve kablo türleri: genel + o kampüse özel (K13, 2 Aralık; ilk taslakta `/api/katalog/...`). Şimdilik yalnız GET | — |
+| GET / POST / PATCH | `/api/kampusler/{k}/katalog/cihazlar`, `/api/kampusler/{k}/katalog/kablolar` | Katalog ve kablo türleri: genel + o kampüse özel (H2-K13, 2 Aralık; ilk taslakta `/api/katalog/...`). Şimdilik yalnız GET | — |
 
 - **Eski adresler** (`/api/binalar` vb., karar 9) H1'de `firat` kampüsüne yönlenen takma ad olarak kalır ve **16 Aralık'ta (H3 sonu)** kaldırılır. Böylece geçiş sırasında arayüz hiçbir an bozulmaz, teslimde de tek adres sistemi kalır.
 - **Performans:** her değişiklikte tam analiz Fırat'ta kabaca 1 saniyenin altında olmalı (ölçülecek). Gerekirse:
@@ -628,7 +628,7 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 |---|---|---|
 | 4 Ara ✅ *(1 Aralık'ta öne çekildi; 1b)* **Yapılan:** `alan/ag_modeli.py` (`AgModeli.uygula`, `ozet`), `alan/kurallar.py` (Strategy: GECERSIZ/CAKISMA/UYARI, yalnız yeni bulgular; T4, T6), `alan/hatalar.py`, `YazilabilirDepo`/`KampusDeposu` (`SqlDeposu.uygula` tek işlem + `surum`, `SqlKampusDeposu`, `CsvKampusDeposu` 405), `servisler/topoloji_servisi.py`, `GET/POST /api/kampusler`, hata → HTTP `main.py`; `spof` arızasız çevrimdışı binayı saymaz (Fırat'ta fark yok); veritabanı hatalarından yalnız bilinen kısıtlar çevrilir (UNIQUE 409, FK ekle/güncelle 422, FK sil 409, CHECK 422; diğerleri 500 + log); bulgu kimliği (kural, öğe); ADR-017, ADR-018. pytest 218 (Docker kapalı: 135 + 83 atlandı), 22/22, 13/13, golden master aynı | `api/` router'lara bölünür + `servisler/` açılır; `AgModeli` (bellekte model, `uygula(degisiklik)`), HATA/UYARI ayrımı, genel kuralların uyarı üretmesi | Birim testleri: her genel kural için bir "bozuk" ve bir "sağlam" örnek; Fırat + Senaryo B taslağı = `data/senaryo_b/` (kanıt 4) |
 | 5 Ara *(2a ✅ 1 Aralık'ta öne çekildi: hesaplanan bina sütunları saklanmaz, okumada hesaplanır — `alan/bina_hesabi.py`, `SqlDeposu.binalar`, içe aktarma denetimi, `KampusAyarlari.yedek_hat_esigi`; Fırat yeniden içe aktarıldı, dışa aktarılan 5 CSV bayt bayt aynı; ADR-019. pytest 234 (Docker kapalı: 148 + 86 atlandı), 22/22, 13/13, golden master aynı)* *(2b ✅ 2 Aralık'ta öne çekildi: `POST/PATCH/DELETE /api/kampusler/{k}/binalar` (`api/binalar.py`); `alan/bina_degisiklikleri.py` (K9 uzunlukları, zincirli silme 409 + `?zincir=true`); kurallar `tek-veri-merkezi` (409), `K7-yedek-hat-eksik`, `K2-ap-eksik`, `K5-switch-eksik` (UYARI); `AgModeli` "sonra" modelinde hesaplanan bina sütunlarını yeniler; yanıtta `ap_onerilen`/`sw_onerilen`; DTO sınırları 422; ADR-020. Kampüs PATCH/DELETE ve `GET .../binalar/{kod}` yapılmadı. pytest 312 (Docker kapalı: 178 + 134 atlandı), 22/22, 13/13, golden master aynı)* | Kampüs ve bina CRUD (bina taşınınca K9 uzunlukları yeniden hesaplanır; içi dolu binada 409 + liste, onayla `?zincir=true`) | Uç nokta testleri; Fırat REG bozulmuyor |
-| 6 Ara *(3a ✅ 2 Aralık'ta öne çekildi: `POST/PATCH/DELETE /api/kampusler/{k}/cihazlar` + `GET .../cihazlar/oneri` (`api/cihazlar.py`); `alan/cihaz_onerisi.py` (kod, ad, IP; şablonlar `KampusAyarlari.yonetim_*`); kurallar `T8-ip-gecersiz` (422), `T8-ip-cakisma` (409), `cihaz-bina-kat` (422); model istekte ya da türün varsayılanı (`cihaz.katalog_id`, `AgModeli.cihaz_modelleri`); bağlı cihaz silme 409 + `?zincir=true`; `GET /api/kampusler/{k}/katalog/cihazlar` (K13); IP önerisi + IP boş bırakılabilir (K12, Alembic 0003); ADR-021. pytest 388 (Docker kapalı: 216 + 172 atlandı), 22/22, 13/13, golden master aynı. Kalan: cihaz taşıma (ayrı commit), 3b port doluluğu)* | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
+| 6 Ara *(3a ✅ 2 Aralık'ta öne çekildi: `POST/PATCH/DELETE /api/kampusler/{k}/cihazlar` + `GET .../cihazlar/oneri` (`api/cihazlar.py`); `alan/cihaz_onerisi.py` (kod, ad, IP; şablonlar `KampusAyarlari.yonetim_*`); kurallar `T8-ip-gecersiz` (422), `T8-ip-cakisma` (409), `cihaz-bina-kat` (422); model istekte ya da türün varsayılanı (`cihaz.katalog_id`, `AgModeli.cihaz_modelleri`); bağlı cihaz silme 409 + `?zincir=true`; `GET /api/kampusler/{k}/katalog/cihazlar` (H2-K13); IP önerisi + IP boş bırakılabilir (H2-K12, Alembic 0003); ADR-021. pytest 388 (Docker kapalı: 216 + 172 atlandı), 22/22, 13/13, golden master aynı. Kalan: cihaz taşıma (ayrı commit), 3b port doluluğu)* | Cihaz CRUD + katalog + port kontrolü + kod/IP önerisi | Dolu switch'e bağlantı reddediliyor (test) |
 | 7 Ara | Bağlantı CRUD + kablo türü + otomatik uzunluk | Yeni binalar arası hat K9 ile doğru uzunlukta (test) |
 | 8 Ara | `/uyarilar`, `/dogrulama`, `/yedeklilik`, `/kapasite`; performans ölçümü; CSV içe/dışa aktarma uç noktaları + satır numaralı hata raporu | Fırat'ta tam analiz < 1 sn (ölçüm kaydedilir); bozuk CSV'de hiçbir satır yazılmıyor (test) |
 | 8 Ara (ek) ✅ *(1 Aralık'ta öne çekildi; ayrıca birincil hattı olmayan bina atlanır, yeni binada KeyError yok. Golden master farkı: yok)* | `capacity_ext`: yalnız yedek hattı bağlı dağıtım switch'lerini de dağıtım tablosuna ekle (aktif-aktif yükü görünsün); golden master bilinçli olarak güncellenir, farkı açıklanır | `test_kapasite.py`'de D2 tabloda ve aktif-aktif yükü 0,08 Gbps (şimdiki `"D2" not in d` beklentisi tersine çevrilir); golden master farkı gösterilip açıklanır (Fırat'ta her dağıtımın birincil binası olduğu için fark çıkmaması beklenir; çıkarsa nedeni yazılır) |
@@ -714,4 +714,47 @@ Bütün sorular 24 Kasım 2026'da cevaplandı:
 | 9 | Eski API adresleri | 16 Aralık'ta (H3 sonu) kaldırılır |
 | 10 | Adreslerde kampüs | Kampüs kodu: `/api/kampusler/firat/...` |
 
-**Danışmana sorulacak (projeyi beklemeye almaz):** Yedek hat başka bir binanın switch'ine bağlanabilir mi (erişim katmanı transit)? Cevap "evet" olursa yalnızca yedek hat önerisinin aday listesi genişler (bölüm 8.1). Bu soru `CLAUDE.md`'deki "Açık kararlar" bölümünde de var.
+**Danışmana sorulacak (projeyi beklemeye almaz):** Yedek hat başka bir binanın switch'ine bağlanabilir mi (erişim katmanı transit)? *(H2'de bu bağlantı şimdilik 422; cevap "evet" olursa UYARI olur: bölüm 12, H2-K4.)* Cevap "evet" olursa yalnızca yedek hat önerisinin aday listesi genişler (bölüm 8.1). Bu soru `CLAUDE.md`'deki "Açık kararlar" bölümünde de var.
+
+---
+
+## 12. H2 kararları (1–2 Aralık 2026)
+
+> **Adlandırma (2 Aralık):** Bu kararlar **H2-K1 … H2-K15** diye yazılır. Neden? **K1–K9** adları projede zaten topoloji kurallarına aittir (`docs/topoloji.md`: K2 AP sayısı, K7 yedek hat, K9 fiber uzunluğu …). Kod yorumlarında "karar K10", "(K12)" gibi geçen karar referansları aynı gün H2-K… olarak düzeltildi. "K9" düz yazılmışsa topoloji kuralıdır (fiber uzunluğu), "H2-K9" yazılmışsa bu bölümdeki karardır (yalnız yeni bulgular).
+
+Her satır: karar · kısa gerekçe · ilgili ADR · durum (2 Aralık).
+
+| # | Karar | Gerekçe | ADR | Durum |
+|---|---|---|---|---|
+| H2-K1 | Yazma = değişiklik listesi; depoda tek `uygula(liste)` (Command). | H4'te taslak onayı aynı yoldan geçer; ikinci yazma yolu yazılmaz. | ADR-017 | ✅ 1b |
+| H2-K2 | CSV deposu salt okunur, yazmada 405; bellek içi sahte depo yalnız `tests/`. | `data/` (golden master) bozulmasın; yeniden başlatınca kaybolan "yazılmış gibi" değişiklik (sessiz kayıp) olmasın. | ADR-017 | ✅ 1b |
+| H2-K3 | Bina sütunları saklanan / hesaplanan diye ayrılır; hesaplananlar okumada üretilir. | Cihaz/bağlantı değişince bayatlayan ikinci kopya olmasın (tek doğruluk kaynağı). | ADR-019 | ✅ 2a |
+| ↳ ek | **K1–K4 ara değerleri:** `eszamanli`, `cihaz`, `kablolu`, `port` saklanmaz; `kullanici` + `KampusAyarlari`'ndan hesaplanır; BIDB'de `elle_degerler`. | Kural girdisi saklanır, sonucu değil. | ADR-019 | ✅ 2a |
+| ↳ ek | **ap/sw:** ikisi de verilir: `ap`/`sw` = sayılan, `ap_onerilen`/`sw_onerilen` = K2/K5 hedefi; sayılan < öneri → UYARI. | Envanter (ne var) ile tasarım hedefi (ne olmalı) ayrı görünür. | ADR-019, ADR-020 | ✅ 2a/2b |
+| ↳ ek | **Kayıpsızlık:** dışa aktarma hesaplanan sütunları cihaz/bağlantılardan yeniden üretir; içe aktarma bunları saklamaz ama denetler. | Kanıt 1 "dosya aynı" iken "hesap doğru" kanıtına dönüşür (Fırat'ta 5 CSV bayt bayt aynı). | ADR-019 | ✅ 2a |
+| ↳ ek | **kural_yedek:** saklanmaz, K7 kuralından üretilir. | Metin de kuralın sonucudur. | ADR-019 | ✅ 2a |
+| H2-K4 | Bağlantı türü ve yönü uç türlerinden çıkarılır (kullanıcı seçmez). Tabloda tanımsız eşleşme 422 ("tanımsız bağlantı türü"): ACCESS↔ACCESS farklı binada, DISTRIBUTION↔DISTRIBUTION vb. **Erişim katmanı transit** danışmana soruldu; onaylanırsa 422 yerine UYARI ("erişim katmanı transit"); bunun için `uplinks()` ve `capacity_ext` uyarlanmalı. | HATA = fiziken imkânsız/tutarsız; UYARI = mümkün ama kötü tasarım. | ADR-011 eki (parça 4) | ⏳ parça 4 |
+| H2-K5 | Aynı iki cihaz arasında aynı türde ikinci kablo 409. | Doğrulayıcının T5 kuralıyla aynı. | ADR-018 | ⏳ parça 4 |
+| H2-K6 | Port sayımı: kapasite = katalog port + uplink sayısı; her kablo 1 port. Hıza göre port ayrımı zaman kalırsa; port numaraları (Gi0/1) kapsam dışı. | Basit, açıklanabilir; Fırat katalog içinde kalıyor (en çok erişimde 11×1G + 3×10G, dağıtımda 11×10G + 2×40G). | — | ⏳ 3b |
+| H2-K7 | Kablo–mesafe sınırı `kablo_turu.azami_uzunluk_m`'de (göçle). Değerler tasarım varsayımı: Cat6 100 m, OM4 10G 400 m, OM4 40G 150 m, OS2 10.000 m; `docs/kaynaklar.md`'de bekleyenlere eklenir, kaynak uydurulmaz. | Sınır koda değil veriye; kaynak bulunursa yalnız değer değişir. | ADR-022 | ⏳ parça 4 |
+| H2-K8 | DELETE yanıtı 200 + `{uyarilar, ozet}` (204 değil). | Kablo silmenin asıl sonucu "bina artık SPOF" uyarısıdır; 204 bunu taşıyamaz. | ADR-018 | ✅ 2b/3a |
+| H2-K9 | Yanıtta yalnız bu değişikliğin getirdiği yeni bulgular + önce→sonra özet; bulgu kimliği (kural, öğe). | Fırat'taki 25 SPOF her yanıtta tekrar edilmez; eski sorun ilgisiz yazmayı engellemez. | ADR-018 | ✅ 1b |
+| H2-K10 | 404 adresteki kayıt yok; 422 gövde tek başına geçersiz (başka kampüsün ucu dahil); 409 mevcut durumla çakışma (kod/IP var, dolu port, yinelenen kablo, onay gerektiren silme); 405 CSV deposu. | Arayüze ne yapılacağını söyler: 422'de form düzeltilir, 409'da durum değişmeli. | ADR-018 | ✅ 1b |
+| H2-K11 | Kod, tür ve bağlantı uçları değiştirilemez; sil + ekle. | Taslakta (H4) kod anahtardır. | ADR-020, ADR-021 | ✅ bina/cihaz (422); bağlantı uçları parça 4 |
+| H2-K12 | Cihaz kodu verilmezse üretilir; IP boş bırakılabilir. | Mantıksal ekranda sürükle-bırak ile hızlı ekleme. | ADR-021 | ✅ 3a — **değişti** (aşağıda) |
+| H2-K13 | Katalog adresi `/api/kampusler/{k}/katalog/{cihazlar,kablolar}` (genel + o kampüse özel). | Katalog hep bir kampüs açıkken istenir; kampüse özel model o kampüste görünür. | ADR-021 | ✅ cihazlar (3a); kablolar parça 4 |
+| H2-K14 | `/uyarilar` parça 4'te; `/dogrulama`, `/yedeklilik`, `/kapasite`, CSV uç noktaları ve `maliyet.py` H3 tamponuna / H4'e. | H2'nin 6 günü CRUD ve kurallara yetsin. | — | ⏳ |
+| H2-K15 | Bağlantısı olan cihaz silinirken 409 + liste; `?zincir=true` ile tek işlemde (bina silmeyle aynı). | Dağıtım switch'inin kazara silinmesini önler; arayüz tek onay penceresi kullanır. | ADR-021 | ✅ 3a |
+
+**2 Aralık cihaz soruları:**
+- **Silme:** H2-K15.
+- **Cihaz taşıma:** evet; 3a'nın sonunda ayrı commit. K9 uzunlukları, bina içi/arası durumu ve kablo türü (çok modlu ↔ tek modlu) tek işlemde güncellenir. Kabul testi: CS02 → KUT = `data/senaryo_b/`; kablo türü farkı (Senaryo B'deki bilinen eksiklik) ayrıca raporlanır. ⏳
+- **Katalog modeli:** istekte seçilir, yoksa türün varsayılanı (katalogda o türün ilk kaydı); türü uymayan model 422. ✅ 3a (ADR-021)
+
+**Uygulanırken değişenler:**
+- **H2-K12 (2 Aralık):** IP önerisi eklendi; IP yine de boş bırakılabilir. Gerekçe: yeni cihazlar Fırat düzenini sürdürür (`MUH-AP065` → `10.2.3.65`); şablonlar `KampusAyarlari`'nda; öneri yazma kilidi içinde üretilir. Gövdede `"yonetim_ip": null` = IP'siz cihaz, alan gönderilmezse öneri. Alembic 0003 `cihaz.yonetim_ip`'yi boş bırakılabilir yaptı; IP'siz cihazda T8 bulgu üretmez (ADR-021).
+- **H2-K13 (2 Aralık):** ilk uygulamadaki `/api/katalog/cihazlar` kaldırıldı, adres kampüsün altına taşındı.
+- **ADR numaraları kaydı:** planda kablo–mesafe sınırı ADR-020 olacaktı; 2b (bina yazma) ADR-020, 3a (cihaz yazma) ADR-021 oldu. Kablo–mesafe sınırı **ADR-022** olacak.
+
+**H2 kırpma sırası** (ilk kırpılacak en üstte): (1) kablo–mesafe uyarısı (H2-K7), (2) bağlantı PATCH, (3) taşımada K9 yeniden hesabı, (4) kod üretimi.
+**Kırpılmaz:** dolu port, kampüsler arası denetim (ADR-014), zincirli silme, değişiklik listesi, önbellek temizliği, saklanan/hesaplanan ayrımı.

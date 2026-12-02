@@ -15,7 +15,7 @@ class Senaryo(BaseModel):
 
 class KampusEkle(BaseModel):
     """Yeni kampüs (UC-15). kod URL'de kullanılır ve sonradan değiştirilemez (karar 10).
-    Biçim burada denetlenir: gövde tek başına geçersizse FastAPI 422 döner (K10)."""
+    Biçim burada denetlenir: gövde tek başına geçersizse FastAPI 422 döner (H2-K10)."""
     kod: str = Field(pattern=r"^[a-z0-9-]{2,30}$", examples=["ornek-b"],
                      description="Küçük harf, rakam ve tire; 2–30 karakter")
     ad: str = Field(min_length=1, examples=["Örnek Kampüs B (kurgusal)"])
@@ -112,7 +112,7 @@ class _CihazAlanlari(BaseModel):
 
     def satir(self) -> dict[str, str]:
         """Gövdede verilen alanlar → devices.csv sütun adları ve metin (IP normalleştirilmiş: str(ip)).
-        "yonetim_ip": null → management_ip "" (IP'siz cihaz, K12); diğer null'lar yazılmaz.
+        "yonetim_ip": null → management_ip "" (IP'siz cihaz, H2-K12); diğer null'lar yazılmaz.
         Fark önemli: hiç gönderilmeyen yonetim_ip sözlükte YOK → servis IP önerir."""
         sonuc = {}
         for k, v in self.model_dump(exclude_unset=True).items():
@@ -128,7 +128,7 @@ class CihazEkle(_CihazAlanlari):
     """Yeni cihaz (POST /api/kampusler/{kod}/cihazlar). Yalnız bina ve tür zorunlu; kod, ad, yönetim IP'si
     ve rol verilmezse önerilir (GET .../cihazlar/oneri ile aynı), model verilmezse türün varsayılanı.
     yonetim_ip pydantic ile denetlenir: '10.0.0.999' gibi geçersiz adres 422 (özel olup olmadığı T8 kuralında).
-    yonetim_ip (K12): gönderilmezse önerilir; açıkça null gönderilirse cihaz IP'siz eklenir."""
+    yonetim_ip (H2-K12): gönderilmezse önerilir; açıkça null gönderilirse cihaz IP'siz eklenir."""
     bina: str = Field(min_length=1, max_length=10, examples=["MUH"])
     tur: CihazTuru = Field(examples=["ACCESS"])
     kat: int | None = Field(None, ge=1, le=200, examples=[2], description="Binanın kat sayısını aşamaz")
@@ -136,18 +136,18 @@ class CihazEkle(_CihazAlanlari):
                            description="Verilmezse önerilir; binanın koduyla başlamalı")
     ad: str | None = Field(None, min_length=1, max_length=200)
     yonetim_ip: IPvAnyAddress | None = Field(None, examples=["10.1.3.11"],
-                                             description="Gönderilmezse önerilir; null = IP'siz cihaz (K12)")
+                                             description="Gönderilmezse önerilir; null = IP'siz cihaz (H2-K12)")
     rol: str | None = Field(None, min_length=1, max_length=40, examples=["access"])
     model: str | None = Field(None, min_length=1, max_length=120, examples=["Erişim switch 48×1G + 4×10G"])
 
 
 class CihazGuncelle(_CihazAlanlari):
     """Cihaz düzenleme (PATCH). Kod, tür ve bina değişmez (gönderilirse 422): tür değişirse kod öneki ve
-    IP ağı da değişmeli → sil + ekle. Boş gövde 422; null yalnız yonetim_ip'de geçerli (IP'yi kaldırır, K12),
+    IP ağı da değişmeli → sil + ekle. Boş gövde 422; null yalnız yonetim_ip'de geçerli (IP'yi kaldırır, H2-K12),
     diğer alanlarda 422."""
     ad: str | None = Field(None, min_length=1, max_length=200)
     kat: int | None = Field(None, ge=1, le=200)
-    yonetim_ip: IPvAnyAddress | None = Field(None, description="null = IP'yi kaldır (K12)")
+    yonetim_ip: IPvAnyAddress | None = Field(None, description="null = IP'yi kaldır (H2-K12)")
     rol: str | None = Field(None, min_length=1, max_length=40)
     model: str | None = Field(None, min_length=1, max_length=120)
 
@@ -192,7 +192,7 @@ class BulguDTO(BaseModel):
 
 class YazmaYaniti(BaseModel):
     """Her yazma isteğinin yanıtı (plan bölüm 5). Başarılı yanıtta hatalar boştur;
-    uyarilar yalnız bu değişikliğin GETİRDİĞİ uyarılardır (K9); ozet önce/sonra sayıları
+    uyarilar yalnız bu değişikliğin GETİRDİĞİ uyarılardır (H2-K9); ozet önce/sonra sayıları
     (spof, yedeksiz_bina, asiri_abonelik_20_1)."""
     kayit: dict[str, Any] | None = None
     hatalar: list[BulguDTO] = Field(default_factory=list)

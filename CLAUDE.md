@@ -166,6 +166,8 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 
 Verilen kararlar: `docs/genellestirme_plani.md` (başlıktaki 10 karar) ve `docs/mimari_kararlar.md` (ADR'ler). Danışmana sorulacak tek konu: yedek hat başka binanın erişim switch'ine bağlanabilir mi (erişim katmanı transit).
 
+H2 kararları (1–2 Aralık 2026): `docs/genellestirme_plani.md` bölüm 12, **H2-K1 … H2-K15** (karar, gerekçe, ADR, durum; uygulanırken değişenler dahil). Düz "K1–K9" topoloji kurallarıdır (`docs/topoloji.md`); "H2-K…" bu kararlardır, kodda da böyle yazılır.
+
 ## Bekleyen
 
 - K3, K4, K5, K9 için kaynak taraması (Tuğba kendisi bakacak).

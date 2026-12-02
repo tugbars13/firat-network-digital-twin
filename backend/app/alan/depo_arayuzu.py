@@ -95,5 +95,5 @@ class KampusDeposu(Protocol):
         ...
 
     def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
-        """Kampüste kullanılabilen cihaz modelleri: genel + o kampüse özel (K13). Kampüs yoksa KampusBulunamadi."""
+        """Kampüste kullanılabilen cihaz modelleri: genel + o kampüse özel (H2-K13). Kampüs yoksa KampusBulunamadi."""
         ...

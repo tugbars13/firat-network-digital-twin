@@ -116,7 +116,7 @@ def _yonetim_ip_bos_olabilir_mi(motor) -> bool:
 
 
 def test_0003_yonetim_ip_bos_birakilabilir_geri_alinabilir(motor, test_url):
-    """Göç 0003 (K12): upgrade → IP'siz cihaz yazılabilir; IP'siz cihaz varken downgrade REDDEDİLİR
+    """Göç 0003 (H2-K12): upgrade → IP'siz cihaz yazılabilir; IP'siz cihaz varken downgrade REDDEDİLİR
     (veri sessizce değişmesin); cihaz kaldırılınca downgrade NOT NULL'ı geri koyar; upgrade yeniden açar."""
     ayar = alembic_ayari(test_url)
     assert _yonetim_ip_bos_olabilir_mi(motor)

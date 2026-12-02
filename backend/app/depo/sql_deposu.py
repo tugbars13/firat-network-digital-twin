@@ -71,7 +71,7 @@ def tohum_ekle(oturum: Session) -> tuple[int, int]:
 
 
 def _veritabani_hatasi(h: IntegrityError, islem: str) -> Exception | None:
-    """YALNIZ bilinen kısıt ihlallerini alan hatasına çevirir (K10); tanımadığı her şey için None
+    """YALNIZ bilinen kısıt ihlallerini alan hatasına çevirir (H2-K10); tanımadığı her şey için None
     döner ve çağıran asıl hatayı yükseltir (500, loglanır). Neden dar? Her veritabanı hatasını
     409/422'ye çevirmek, kod hatalarını (ör. eksik zorunlu alan = NOT NULL) "kullanıcı hatası" gibi
     gösterip gizlerdi. Bağlantı hataları (OperationalError) buraya hiç gelmez: main.py'de 503'tür.
@@ -118,7 +118,7 @@ class SqlDeposu:
 
     def binalar(self) -> list[Satir]:
         """topoloji.csv satırları. Saklanan sütunlar tablodan; hesaplanan 12 sütun (eszamanli … deger_turu)
-        SAKLANMAZ, burada alan/bina_hesabi.py ile cihaz ve bağlantılardan hesaplanır (K3, ADR-019).
+        SAKLANMAZ, burada alan/bina_hesabi.py ile cihaz ve bağlantılardan hesaplanır (H2-K3, ADR-019).
         Böylece bir AP ya da yedek hat eklenince 'ap', 'yedek' sütunları kendiliğinden güncel olur.
         Fırat'ta hesap = asıl CSV (Kanıt 1: dışa aktarılan dosya bayt bayt aynı)."""
         basliklar = self._basliklar.get("topoloji", [])
@@ -251,7 +251,7 @@ class SqlDeposu:
 
     def _referans_id(self, s: Session, varlik: str, kod: str) -> int:
         """İstek gövdesindeki bir referans (bina/cihaz kodu) → kimlik. Yoksa 422: adresteki kayıt
-        değil gövdedeki referans bulunamadı; istek kendi başına geçersiz (K10)."""
+        değil gövdedeki referans bulunamadı; istek kendi başına geçersiz (H2-K10)."""
         tablo, _ = _VARLIKLAR[varlik]
         id_ = s.scalar(select(tablo.id).where(tablo.kampus_id == self.kampus_id, tablo.kod == kod))
         if id_ is None:
@@ -263,7 +263,7 @@ class SqlDeposu:
             raise GecersizIstek(f"bilinmeyen varlık: '{varlik}'")
         tablo, eslem = _VARLIKLAR[varlik]
         if varlik == "bina" and d.veri:
-            # Hesaplanan sütunlar saklanmaz (K3): okumada cihaz/bağlantılardan yeniden hesaplanır.
+            # Hesaplanan sütunlar saklanmaz (H2-K3): okumada cihaz/bağlantılardan yeniden hesaplanır.
             # Hata değil yok sayma, çünkü iki CSV arasındaki farktan gelen taslakta (H4) bu sütunlar
             # bir cihaz/bağlantı değişikliğinin SONUCU olarak değişmiş görünür; asıl değişiklik oradadır.
             d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k not in HESAPLANAN_SUTUNLAR})
@@ -391,7 +391,7 @@ class SqlKampusDeposu:
             return [_kampus_bilgisi(k) for k in s.scalars(select(Kampus).order_by(Kampus.kod))]
 
     def katalog(self, kampus_kod: str) -> list[dict[str, Any]]:
-        """Genel + o kampüse özel modeller, kimlik sırasıyla (K13). Kampüs yoksa KampusBulunamadi (404)."""
+        """Genel + o kampüse özel modeller, kimlik sırasıyla (H2-K13). Kampüs yoksa KampusBulunamadi (404)."""
         return SqlDeposu(self.motor, kampus_kod).katalog()
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> dict[str, Any]:

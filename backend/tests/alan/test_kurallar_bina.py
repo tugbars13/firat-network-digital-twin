@@ -156,7 +156,7 @@ def test_bina_kati_cihazlarin_altina_indirilemez():
 
 
 def test_t8_ip_siz_cihaz_bulgu_uretmez():
-    """K12: IP'siz cihaz (boş adres) ne 'geçersiz' ne 'çakışma'dır; iki IP'siz cihaz da çakışmaz."""
+    """H2-K12: IP'siz cihaz (boş adres) ne 'geçersiz' ne 'çakışma'dır; iki IP'siz cihaz da çakışmaz."""
     liste = yeni_cihaz(kod="X-AS03", ip="") + yeni_cihaz(kod="X-AS04", ip="")
     for k in (YonetimIpGecerli(), YonetimIpBenzersiz()):
         assert bulgular(k, liste) == []

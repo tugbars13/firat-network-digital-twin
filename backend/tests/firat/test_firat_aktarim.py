@@ -96,7 +96,7 @@ def test_veritabanindan_geri_okunan_satirlar_csv_ile_birebir_ayni(oturum, motor)
 
 
 def test_hesaplanan_bina_sutunlari_saklanmaz_bidb_elle_degerleri(oturum):
-    """K3 (ADR-019): 12 hesaplanan sütun veritabanına yazılmaz (ek ve deger_turu boş); yalnız BIDB'nin
+    """H2-K3 (ADR-019): 12 hesaplanan sütun veritabanına yazılmaz (ek ve deger_turu boş); yalnız BIDB'nin
     elle belirlenen değerleri (deger_turu 'manuel: ap, kablolu, sw') elle_degerler'de saklanır.
     Okumada hesaplanıp CSV ile bayt bayt aynı çıktığı test_firat_kanitlar.py'de (Kanıt 1) sınanır."""
     aktar(oturum)

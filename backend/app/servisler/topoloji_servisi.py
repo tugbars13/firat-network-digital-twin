@@ -8,7 +8,7 @@ Boru hattı (degisiklikleri_isle):
     1. önbellekten kampüs modeli ("önce")         5. HATA varsa → GecersizIstek (422) / Cakisma (409);
     2. depo yazılabilir mi? değilse 405              hiçbir şey yazılmaz
     3. sonra = önce.uygula(liste)  (bellekte)     6. depo.uygula(liste)  (tek işlem, surum + 1)
-    4. kurallar: yalnız YENİ bulgular (K9)        7. önbelleği temizle; yanıt: uyarılar + önce/sonra özeti
+    4. kurallar: yalnız YENİ bulgular (H2-K9)        7. önbelleği temizle; yanıt: uyarılar + önce/sonra özeti
 
 H4 (taslak) köprüsü: 6. adım "taslak_degisiklik'e yaz" ile değişir, gerisi aynı kalır (ADR-017).
 
@@ -169,7 +169,7 @@ class TopolojiServisi:
     def cihaz_ekle(self, kampus_kod: str, istek: dict[str, Any]) -> YazmaSonucu:
         """Yeni cihaz. istek: devices.csv sütun adlarıyla; zorunlu building_id ve device_type.
         Verilmeyen device_id / device_name / management_ip / role önerilir (alan/cihaz_onerisi.py);
-        management_ip "" ise cihaz IP'siz eklenir (K12: öneri varsayılandır, zorunlu değildir);
+        management_ip "" ise cihaz IP'siz eklenir (H2-K12: öneri varsayılandır, zorunlu değildir);
         model verilmezse türün varsayılan katalog modeli. region (binanın bölgesi), layer, status,
         synthetic_data kendiliğinden yazılır. Öneri kilit içinde, o anki modelden yapılır: iki eşzamanlı
         istek aynı kodu/IP'yi alamaz.
@@ -188,7 +188,7 @@ class TopolojiServisi:
                 raise GecersizIstek(f"Yeni cihazın kodu binanın koduyla başlamalı ('{bina}-...'), '{kod}' geldi")
             satir = {"device_id": kod, "device_name": istek.get("device_name") or o["device_name"],
                      "device_type": tur, "building_id": bina, "region": o["region"], "layer": o["layer"],
-                     # K12: anahtar yoksa öneri; "" açıkça IP'siz cihaz
+                     # H2-K12: anahtar yoksa öneri; "" açıkça IP'siz cihaz
                      "management_ip": istek["management_ip"] if "management_ip" in istek else o["management_ip"],
                      "status": "up",
                      "synthetic_data": "True", "role": istek.get("role") or o["role"],

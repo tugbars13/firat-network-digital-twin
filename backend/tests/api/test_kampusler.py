@@ -1,4 +1,4 @@
-"""api/kampusler.py: GET/POST /api/kampusler ve hata kodları (K10).
+"""api/kampusler.py: GET/POST /api/kampusler ve hata kodları (H2-K10).
 
 SQL sürümü test veritabanına karşı koşar (Docker kapalıysa atlanır); CSV sürümü Docker'sız.
 """

@@ -55,7 +55,7 @@ def test_t6_kablosu_silinen_ap_izole_kalir():
     assert [x.oge for x in IzoleCihazYok().denetle(SAGLAM, SAGLAM.uygula(liste), liste)] == ["Y-AP1"]
 
 
-# --- çalıştırma: yalnız yeni bulgular (K9) -----------------------------------------------------
+# --- çalıştırma: yalnız yeni bulgular (H2-K9) -----------------------------------------------------
 
 def test_once_var_olan_uyari_tekrar_edilmez():
     """Önce Z1 izole; Z2 eklenince yalnız Z2 bildirilir (Fırat'taki eski SPOF'lar gibi).

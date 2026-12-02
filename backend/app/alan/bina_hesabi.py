@@ -1,6 +1,6 @@
 """Binanın hesaplanan sütunları: K1–K5 (+ K7 nedeni) ve cihaz/bağlantılardan sayılan değerler.
 
-Neden var? (karar K3, ADR-019) topoloji.csv'nin 23 sütunundan 12'si kullanıcının girdiği değil,
+Neden var? (karar H2-K3, ADR-019) topoloji.csv'nin 23 sütunundan 12'si kullanıcının girdiği değil,
 başka değerlerden TÜRETİLEN sütunlardır. Bunlar veritabanında saklanırsa bayatlar: bir AP eklenince
 'ap', bir yedek hat çekilince 'yedek' sütunu kendiliğinden değişmez. Bu yüzden saklanmaz; her okumada
 (SqlDeposu, dışa aktarma) buradan hesaplanır. Tek doğruluk kaynağı: kullanıcı girdisi + cihazlar + bağlantılar.

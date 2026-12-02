@@ -1,6 +1,6 @@
-"""Cihaz kataloğu okuma: GET /api/kampusler/{kod}/katalog/cihazlar (K13, 2 Aralık 2026).
+"""Cihaz kataloğu okuma: GET /api/kampusler/{kod}/katalog/cihazlar (H2-K13, 2 Aralık 2026).
 
-Neden kampüsün altında? (K13) Bir kampüste kullanılabilen modeller = genel modeller (kampus_id boş) +
+Neden kampüsün altında? (H2-K13) Bir kampüste kullanılabilen modeller = genel modeller (kampus_id boş) +
 o kampüse özel modeller. Arayüz her zaman bir kampüs açıkken katalog ister (mantıksal ekranın katalog
 paneli); adres de bütün kampüs işleri gibi /api/kampusler/{kod}/... altında olur (karar 10).
 Parça 4'te kablo türleri aynı yerde: /api/kampusler/{kod}/katalog/kablolar.

@@ -128,7 +128,7 @@ def test_konum_degismeyen_duzenlemede_hat_degismez(tam_servis, tam_depo):
     s = tam_servis.bina_guncelle("ornek", "Y", {"ad": "Yeni ad", "kullanici": "600"})
     assert [(v, d.kod) for v, d in tam_depo.uygulanan[-1]] == [("bina", "Y")]
     assert s.kayit["ad"] == "Yeni ad" and s.kayit["ap_onerilen"] == 18     # ⌈⌈360 × 1,2⌉ / 25⌉
-    # Y'de 1 AP vardı, öneri 12'ydi: K2 uyarısı ÖNCE de vardı → yeni bulgu değil, tekrar edilmez (K9)
+    # Y'de 1 AP vardı, öneri 12'ydi: K2 uyarısı ÖNCE de vardı → yeni bulgu değil, tekrar edilmez (H2-K9)
     assert s.uyarilar == []
 
 
