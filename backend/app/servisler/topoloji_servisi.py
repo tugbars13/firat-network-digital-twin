@@ -31,7 +31,7 @@ from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Kural, Seviye, yeni_bulgular
-from backend.app.servisler.kampus_servisi import KampusOnbellegi, bina_gorunumu
+from backend.app.servisler.kampus_servisi import KampusOnbellegi, baglanti_gorunumu, bina_gorunumu
 
 # Bir isteği, o anki "önce" modeline bakarak değişiklik listesine çeviren fonksiyon (kilit içinde çağrılır)
 ListeUretici = Callable[[AgModeli], list[VarlikDegisikligi]]
@@ -285,7 +285,7 @@ class TopolojiServisi:
                      "synthetic_data": "True", "srlg": istek.get("srlg", beklenen_srlg(kb, hb))}
             kod_kutusu.append(satir["link_id"])
             return [("baglanti", Degisiklik("ekle", satir["link_id"], satir))]
-        return self._isle(kampus_kod, uret, lambda sonra: dict(sonra.bul("baglanti", kod_kutusu[0])))
+        return self._isle(kampus_kod, uret, lambda sonra: baglanti_kaydi(sonra, kod_kutusu[0]))
 
     def baglanti_guncelle(self, kampus_kod: str, kod: str, alanlar: dict[str, Any]) -> YazmaSonucu:
         """Yalnız yedek (birincil ↔ yedek) ve SRLG değişir (2 Aralık; uçlar ve tür değişmez, H2-K11;
@@ -317,7 +317,7 @@ class TopolojiServisi:
             if veri:
                 liste.insert(0, ("baglanti", Degisiklik("guncelle", kod, veri)))
             return liste
-        return self._isle(kampus_kod, uret, lambda sonra: dict(sonra.bul("baglanti", kod)))
+        return self._isle(kampus_kod, uret, lambda sonra: baglanti_kaydi(sonra, kod))
 
     def baglanti_sil(self, kampus_kod: str, kod: str) -> YazmaSonucu:
         """Kabloyu siler; 200 + uyarılar ve özet (H2-K8: asıl sonuç çoğu zaman "bina artık SPOF")."""
@@ -387,6 +387,11 @@ def cihaz_kaydi(ag: AgModeli, kod: str) -> dict[str, Any]:
     """Cihaz kaydı (yazma yanıtı ve GET detay): devices.csv satırı (GET /cihazlar ile aynı alanlar)
     + katalog modeli + port doluluğu {kullanilan, kapasite, bos} (H2-K6)."""
     return {**ag.bul("cihaz", kod), "model": ag.cihaz_modeli(kod), "port": ag.port_durumu[kod].sozluk()}
+
+
+def baglanti_kaydi(ag: AgModeli, kod: str) -> dict[str, Any]:
+    """Bağlantı kaydı (yazma yanıtı): GET /baglantilar ile aynı alanlar, kablo_turu dahil (kampus_servisi)."""
+    return baglanti_gorunumu(ag, ag.bul("baglanti", kod))
 
 
 def _bina_var_mi(ag: AgModeli, kod: str) -> Satir:

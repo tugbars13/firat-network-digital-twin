@@ -94,6 +94,18 @@ def test_iki_veri_merkezi_turlu_bina_reddedilir(oturum, tmp_path):
     assert set(say(oturum).values()) == {0}
 
 
+def test_bina_turu_yazim_farki_duzeltilir_bilinmeyen_tur_reddedilir(oturum, tmp_path):
+    """API ile aynı kural (3 Aralık, /docs bulgu 1): "Veri Merkezi" → "Veri merkezi" (veri merkezi tanınır);
+    listede olmayan tür aktarımı durdurur, hiçbir şey yazılmaz."""
+    farkli = [TOPOLOJI[0], TOPOLOJI[1].replace(",Veri merkezi,", ",Veri Merkezi,"), TOPOLOJI[2].replace("Fakülte", "FAKULTE")]
+    ice_aktar(oturum, yaz(tmp_path / "a", topoloji=farkli), "ornek")
+    turler = {b.kod: (b.tur, b.veri_merkezi_mi) for b in oturum.scalars(select(Bina))}
+    assert turler == {"VM": ("Veri merkezi", True), "FAK": ("Fakülte", False)}
+    bozuk = [TOPOLOJI[0], TOPOLOJI[1], TOPOLOJI[2].replace("Fakülte", "Otopark")]
+    with pytest.raises(AktarimHatasi, match=r"satır 3 \(FAK\): bilinmeyen bina türü 'Otopark'"):
+        ice_aktar(oturum, yaz(tmp_path / "b", topoloji=bozuk), "ornek-2")
+
+
 def test_veri_merkezi_isareti_kurala_aykiriysa_reddedilir(oturum, tmp_path):
     """'Veri merkezi' türlü bina ile çekirdeklerin bulunduğu bina farklıysa aktarım durur."""
     cihazlar = [CIHAZLAR[0], "FAK-CS01,Çekirdek 1,CORE,FAK,10.9.0.1,up,core,", CIHAZLAR[2]]

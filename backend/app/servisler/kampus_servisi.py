@@ -72,8 +72,11 @@ class KampusModeli:
                             tuple(self.depo.kablolar()))
         # Salt okunur depo (CSV): elle değerler satırın deger_turu sütunundan okunur (CSV asıl kaynaktır; içe
         # aktarma da böyle yapar). Yoksa /uyarilar BIDB için yanlış K5 uyarısı verirdi (CSV ≠ SQL). 4b, 2 Aralık.
+        # Kablo türleri: CSV'de tablo yok, içe aktarmanın tohum listesi (CsvDeposu.kablolar). Neden gerekli? Bağlantı
+        # okumasındaki kablo_turu alanı (3 Aralık) ve kablo–mesafe kuralı CSV'de de veritabanındakiyle aynı olsun.
         elle = {b["kod"]: e for b in self.binalar if (e := elle_degerleri_ayikla(b))}
-        return AgModeli(self.binalar, self.cihazlar, self.baglantilar, elle_degerler=elle)
+        return AgModeli(self.binalar, self.cihazlar, self.baglantilar, elle_degerler=elle,
+                        kablolar=tuple(self.depo.kablolar()))
 
     @cached_property
     def bina_sekilleri(self) -> dict[str, Any] | None:
@@ -158,9 +161,21 @@ def cihazlari_suz(m: KampusModeli, bina: str | None = None, tur: str | None = No
     return out
 
 
-def baglantilari_suz(m: KampusModeli, hepsi: bool = False) -> list[Satir]:
-    """Varsayılan: yalnız omurga (binalar arası) bağlantılar; hepsi=True: tamamı."""
-    return m.baglantilar if hepsi else [l for l in m.baglantilar if l["link_type"] in BACKBONE]
+def baglanti_gorunumu(ag: AgModeli, l: Satir) -> dict[str, Any]:
+    """Yanıttaki bağlantı kaydı: links.csv satırı + kablo_turu (kablo türünün adı; bilinmiyorsa None).
+
+    Neden? Mantıksal ekran (H3) kabloyu türüyle gösterir, maliyet (H4) türün metre fiyatını kullanır; fiyat ve
+    sınır GET .../katalog/kablolar'dan ada göre bulunur. Neden satıra yazılmıyor? Satır links.csv biçimidir;
+    satıra eklemek dışa aktarılan CSV'yi değiştirirdi. Tür, veritabanına yazılanla aynı kuralla seçilir
+    (alan/kablo_turu.py; 763 hatta model = veritabanı, tests/firat/test_firat_uyarilar.py)."""
+    k = ag.kablo_turu(l)
+    return {**l, "kablo_turu": k["ad"] if k else None}
+
+
+def baglantilari_suz(m: KampusModeli, hepsi: bool = False) -> list[dict[str, Any]]:
+    """Varsayılan: yalnız omurga (binalar arası) bağlantılar; hepsi=True: tamamı. Her kayıtta kablo_turu var."""
+    secilen = m.baglantilar if hepsi else [l for l in m.baglantilar if l["link_type"] in BACKBONE]
+    return [baglanti_gorunumu(m.ag, l) for l in secilen]
 
 
 def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantilar: list[str]) -> dict[str, Any]:
@@ -196,7 +211,7 @@ def uyarilar(m: KampusModeli) -> dict[str, Any]:
     (içe aktarılan veri, karar 6) ve veri tutarlılığı (IP, kat, veri merkezi, üst hat). Yazma yanıtı "bu
     değişikliğin getirdiklerini" gösterir; bu uç "şu an ne var"ı. Sıra: GECERSIZ, CAKISMA, UYARI; her biri
     kural sırasıyla. Fırat'ta 25 SPOF + 9 bina 20:1 (doğrulama raporuyla aynı).
-    CSV deposunda katalog/kablo listesi yok: port ve kablo–mesafe kuralları bulgu üretemez.
+    CSV deposunda katalog yok: port kuralları bulgu üretemez (kablo türleri tohum listesinden gelir, 3 Aralık).
     """
     ag = m.ag
     sira = {Seviye.GECERSIZ: 0, Seviye.CAKISMA: 1, Seviye.UYARI: 2}

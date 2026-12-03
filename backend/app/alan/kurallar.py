@@ -133,9 +133,10 @@ class YedekGerekenBinaYedeksiz:
             kullanici, kritik = int(b["kullanici"]), str(b.get("kritik")) == "True"
             if yedek_gerekli_mi(kullanici, kritik, ayar):
                 neden = kural_yedek_metni(kullanici, kritik, False, ayar)
-                var = "yalnız birincil" if kod in birincil else "yalnız yedek" if kod in yedek else "hiç bina hattı"
+                durum = ("yalnız birincil hat var" if kod in birincil else "yalnız yedek hat var" if kod in yedek
+                         else "hiç bina hattı yok")
                 bulgular.append(Bulgu(self.kod, self.seviye,
-                                      f"{kod}: K7'ye göre birincil + yedek bina hattı gerekli ({neden}); {var} var", kod))
+                                      f"{kod}: K7'ye göre birincil + yedek bina hattı gerekli ({neden}); {durum}", kod))
         return bulgular
 
 
@@ -148,21 +149,23 @@ class _OnerininAltinda:
     sayilan: str                  # bina_hesabi'ndaki sütun: 'ap' | 'sw'
     onerilen: str                 # 'ap_onerilen' | 'sw_onerilen'
     ad: str
+    kural: str                    # mesajdaki kural adı: 'K2' | 'K5'
 
     def denetle(self, once, sonra, degisiklikler):
         return [Bulgu(self.kod, self.seviye,
-                      f"{kod}: {h[self.sayilan]} {self.ad} var, kural {h[self.onerilen]} öneriyor", kod)
+                      f"{kod}: {h[self.sayilan]} {self.ad} var, {self.kural} kuralı {h[self.onerilen]} {self.ad} öneriyor",
+                      kod)
                 for kod, h in sonra.bina_hesabi.items() if int(h[self.sayilan]) < h[self.onerilen]]
 
 
 class ApOnerininAltinda(_OnerininAltinda):
     """K2: AP önerisi = max(⌈eşzamanlı cihaz / AP başına cihaz⌉, kat); her katta en az bir AP."""
-    kod, sayilan, onerilen, ad = "K2-ap-eksik", "ap", "ap_onerilen", "AP"
+    kod, sayilan, onerilen, ad, kural = "K2-ap-eksik", "ap", "ap_onerilen", "AP", "K2"
 
 
 class SwitchOnerininAltinda(_OnerininAltinda):
     """K5: switch önerisi = max(kat, ⌈port / switch portu⌉); sayılan = erişim + sunucu switch'i (T11)."""
-    kod, sayilan, onerilen, ad = "K5-switch-eksik", "sw", "sw_onerilen", "switch"
+    kod, sayilan, onerilen, ad, kural = "K5-switch-eksik", "sw", "sw_onerilen", "switch", "K5"
 
 
 class YonetimIpGecerli:
@@ -359,8 +362,10 @@ class TekHataNoktasi:
         bulgular = []
         for x in sonra.spof_listesi:
             oge = x["eleman"].split(" ", 1)[0]          # bağlantıda "L0047 MUH-AS01–MUH-DS01 (...)"
+            binalar = x["cevrimdisi_bina"]
+            ek = "binasını" if len(binalar) == 1 else "binalarını"     # "MUH binasını" / "ILH, ECZ binalarını"
             bulgular.append(Bulgu(self.kod, self.seviye,
-                                  f"{x['eleman']}: tek başına arızası {', '.join(x['cevrimdisi_bina'])} binasını "
+                                  f"{x['eleman']}: tek başına arızası {', '.join(binalar)} {ek} "
                                   f"çevrimdışı bırakır ({x['kaybedilen_ap']} AP)", oge))
         return bulgular
 

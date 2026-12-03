@@ -30,6 +30,7 @@ from backend.app.api.binalar import router as binalar_router
 from backend.app.api.cihazlar import router as cihazlar_router
 from backend.app.api.kampus_okuma import eski_router, kampus_router
 from backend.app.api.kampusler import router as kampusler_router
+from backend.app.api.katalog import genel_router as katalog_genel_router
 from backend.app.api.katalog import router as katalog_router
 from backend.app.api.uyarilar import router as uyarilar_router
 from backend.app.api.semalar import bulgu_dto
@@ -120,6 +121,7 @@ def uygulama_olustur() -> FastAPI:
     app.include_router(cihazlar_router)
     app.include_router(baglantilar_router)
     app.include_router(katalog_router)
+    app.include_router(katalog_genel_router)
     app.include_router(uyarilar_router)
     app.include_router(eski_router)
     return app

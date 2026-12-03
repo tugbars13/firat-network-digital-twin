@@ -40,10 +40,15 @@ def test_collapsed_core_kampus_api_ile_kurulur(c, motor):
     assert c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS01", "FAK-AS02"]}).json()["kayit"]["link_type"] == "ACCESS_RING"
     r = c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AP001", "FAK-AS01"]})
     assert r.status_code == 201
+    # /docs bulgu 5 (3 Aralık): yazma yanıtında ve okumada kablo türü var, veritabanına yazılanla aynı
+    assert r.json()["kayit"]["kablo_turu"] == "Bakır Cat6 1G"
+    assert (r1.json()["kayit"]["kablo_turu"], r2.json()["kayit"]["kablo_turu"]) == (
+        "Tek modlu fiber OS2 10G (binalar arası)",) * 2
+    okunan = {l["link_id"]: l["kablo_turu"] for l in c.get(f"{K}/baglantilar?hepsi=true").json()}
     assert SqlDeposu(motor, "ornek-b").baglanti_kablo_turleri() == {
         "L0001": "Çok modlu fiber OM4 40G (bina içi)", "L0002": "Tek modlu fiber OS2 10G (binalar arası)",
         "L0003": "Tek modlu fiber OS2 10G (binalar arası)", "L0004": "Çok modlu fiber OM4 10G (bina içi)",
-        "L0005": "Bakır Cat6 1G"}
+        "L0005": "Bakır Cat6 1G"} == okunan
     # FAK artık iki hatlı: yedek uyarısı yok; binalar listesinde yedek_hat True
     fak = next(b for b in c.get(f"{K}/binalar").json() if b["kod"] == "FAK")
     assert fak["yedek_hat"] is True and fak["ap"] == 1
@@ -92,7 +97,8 @@ def test_patch_ve_delete(c):
     assert r.status_code == 200 and r.json()["kayit"]["primary_or_backup"] == "PRIMARY"
     hepsi = {l["link_id"]: l["primary_or_backup"] for l in c.get(f"{K}/baglantilar", params={"hepsi": "true"}).json()}
     assert hepsi == {"L0001": "BACKUP", "L0002": "PRIMARY"}
-    assert c.patch(f"{K}/baglantilar/L0001", json={"srlg": "KANAL-1"}).json()["kayit"]["srlg"] == "KANAL-1"
+    k = c.patch(f"{K}/baglantilar/L0001", json={"srlg": "KANAL-1"}).json()["kayit"]
+    assert k["srlg"] == "KANAL-1" and k["kablo_turu"] == "Tek modlu fiber OS2 10G (binalar arası)"   # PATCH yanıtı da
     for govde in ({}, {"yedek": None}, {"uclar": ["A", "B"]}, {"fiber_length_m": "5"}):
         assert c.patch(f"{K}/baglantilar/L0001", json=govde).status_code == 422
     assert c.patch(f"{K}/baglantilar/YOK", json={"srlg": "x"}).status_code == 404
@@ -118,6 +124,9 @@ def test_csv_deposunda_405_ve_kablo_katalogu():
     assert c.patch(f"{a}/L0047", json={"srlg": "x"}).status_code == 405
     assert c.delete(f"{a}/L0047").status_code == 405
     assert len(c.get("/api/kampusler/firat/katalog/kablolar").json()) == 5
+    # Okumada kablo türü CSV'de de dolu (tohum listesi; veritabanıyla aynı olduğu golden master'da): 617 AP = 617 bakır
+    turler = [l["kablo_turu"] for l in c.get(f"{a}?hepsi=true").json()]
+    assert len(turler) == 763 and None not in turler and turler.count("Bakır Cat6 1G") == 617
 
 
 def test_uzun_hat_kaydedilir_kablo_mesafe_uyarisi(c):

@@ -28,6 +28,9 @@ class BellekDeposu:
     def bina_sekilleri(self):
         return None
 
+    def kablolar(self):
+        return []
+
 
 @pytest.fixture
 def m():

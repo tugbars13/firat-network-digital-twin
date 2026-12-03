@@ -59,14 +59,14 @@ def test_k7_yedek_hatti_silinen_bina_uyari():
     sonra = SAGLAM.uygula(liste)
     b = yeni_bulgular([YedekGerekenBinaYedeksiz()], SAGLAM, sonra, liste)
     assert [(x.oge, x.seviye) for x in b] == [("X", Seviye.UYARI)]
-    assert "yalnız birincil" in b[0].mesaj and "1.500" in b[0].mesaj
+    assert b[0].mesaj == "X: K7'ye göre birincil + yedek bina hattı gerekli (kullanıcı ≥ 1.500); yalnız birincil hat var"
 
 
 def test_k7_yalniz_yedegi_kalan_bina_da_tek_hatlidir():
     liste = [("baglanti", Degisiklik("sil", "L6", None))]
     sonra = SAGLAM.uygula(liste)
     b = yeni_bulgular([YedekGerekenBinaYedeksiz()], SAGLAM, sonra, liste)
-    assert [x.oge for x in b] == ["X"] and "yalnız yedek" in b[0].mesaj
+    assert [x.oge for x in b] == ["X"] and b[0].mesaj.endswith("; yalnız yedek hat var")
 
 
 def test_k7_kritik_yapilan_tek_hatli_bina_uyari():
@@ -78,6 +78,10 @@ def test_k7_kritik_yapilan_tek_hatli_bina_uyari():
 def test_k7_yeni_buyuk_bina_hatsiz_uyari():
     b = bulgular(YedekGerekenBinaYedeksiz(), ekle_bina(kod="Z", kullanici=2000))
     assert b == [("Z", Seviye.UYARI)]
+    # /docs bulgu 2 (3 Aralık): mesaj "hiç bina hattı var" diyordu
+    liste = ekle_bina(kod="Z", kullanici=2000)
+    m = yeni_bulgular([YedekGerekenBinaYedeksiz()], SAGLAM, SAGLAM.uygula(liste), liste)[0].mesaj
+    assert m.endswith("; hiç bina hattı yok") and " var" not in m.split(";")[1]
     assert bulgular(YedekGerekenBinaYedeksiz(), ekle_bina(kod="Z", kullanici=100)) == []
 
 
@@ -89,8 +93,8 @@ def test_k2_k5_yeni_bos_bina_uyari_mesajda_sayilar():
     sonra = SAGLAM.uygula(liste)
     ap = yeni_bulgular([ApOnerininAltinda()], SAGLAM, sonra, liste)
     sw = yeni_bulgular([SwitchOnerininAltinda()], SAGLAM, sonra, liste)
-    assert [(b.oge, b.kural, b.mesaj) for b in ap] == [("Z", "K2-ap-eksik", "Z: 0 AP var, kural 3 öneriyor")]
-    assert [(b.oge, b.kural, b.mesaj) for b in sw] == [("Z", "K5-switch-eksik", "Z: 0 switch var, kural 3 öneriyor")]
+    assert [(b.oge, b.kural, b.mesaj) for b in ap] == [("Z", "K2-ap-eksik", "Z: 0 AP var, K2 kuralı 3 AP öneriyor")]
+    assert [(b.oge, b.kural, b.mesaj) for b in sw] == [("Z", "K5-switch-eksik", "Z: 0 switch var, K5 kuralı 3 switch öneriyor")]
 
 
 def test_k2_k5_oneri_kadar_cihazi_olan_bina_saglam():
@@ -276,6 +280,15 @@ def test_spof_kurali_ozetle_ayni_ve_yeni_spof_uyari():
     liste = [("baglanti", Degisiklik("sil", "L7", None))]           # X'in yedek hattı: X-AS01, L6, D1 tek nokta olur
     yeni = yeni_bulgular([TekHataNoktasi()], SAGLAM, SAGLAM.uygula(liste), liste)
     assert {x.oge for x in yeni} == {"X-AS01", "L6"} and all(x.seviye is Seviye.UYARI for x in yeni)
+
+
+def test_spof_mesaji_tek_binada_binasini_cok_binada_binalarini():
+    """/docs bulgu 2 taraması (3 Aralık): "ILH, ECZ, MIM binasını" → "binalarını"."""
+    def mesaj(eleman, binalar):
+        sahte = type("M", (), {"spof_listesi": [{"eleman": eleman, "cevrimdisi_bina": binalar, "kaybedilen_ap": 5}]})
+        return TekHataNoktasi().denetle(None, sahte, [])[0].mesaj
+    assert mesaj("Y-AS01", ["Y"]) == "Y-AS01: tek başına arızası Y binasını çevrimdışı bırakır (5 AP)"
+    assert mesaj("D1", ["X", "Y"]) == "D1: tek başına arızası X, Y binalarını çevrimdışı bırakır (5 AP)"
 
 
 def test_20_1_yeni_asim_uyari():

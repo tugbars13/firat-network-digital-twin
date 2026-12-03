@@ -53,6 +53,11 @@ class CsvDeposu:
             return None
         return json.loads(yol.read_text(encoding="utf-8"))
 
+    def kablolar(self) -> list[dict[str, Any]]:
+        """CSV'de kablo tablosu yok: içe aktarmanın kullandığı sentetik tohum kablo türleri (CsvKampusDeposu ile aynı)."""
+        from backend.app.depo.aktarim_eslemesi import KABLO_TURLERI, kablo_kaydi
+        return [kablo_kaydi(k) for k in KABLO_TURLERI]
+
 
 class CsvKampusDeposu:
     """CSV deposunun kampüs listesi: yalnız tek kampüs vardır (data/ klasörü) ve yeni kampüs

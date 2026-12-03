@@ -41,6 +41,55 @@ def test_ekle_201_kayit_oneri_uyari_ve_listede(c):
     assert [(b["kod"], b["ap"], b["switch"], b["yedek_hat"]) for b in liste] == [("SPR", 0, 0, False)]
 
 
+# --- bina türü (3 Aralık, /docs bulgu 1) -------------------------------------------------------
+
+def test_veri_merkezi_yazim_farki_taninir_k7_uyarisi_yok(c, motor):
+    """Bulgu: "Veri Merkezi" yazılınca veri_merkezi false geliyor, K7 "yedek hat gerekli" diyordu."""
+    r = c.post(ADRES, json={**SPR, "kod": "VM", "tur": "Veri Merkezi", "kullanici": 2000})
+    assert r.status_code == 201, r.text
+    k, kurallar = r.json()["kayit"], [u["kural"] for u in r.json()["uyarilar"]]
+    assert (k["tur"], k["veri_merkezi"]) == ("Veri merkezi", True) and "K7-yedek-hat-eksik" not in kurallar
+    with Session(motor) as s:                                   # veritabanına listedeki yazımla, işaretli
+        b = s.scalars(select(Bina).where(Bina.kod == "VM")).one()
+        assert (b.tur, b.veri_merkezi_mi) == ("Veri merkezi", True)
+    assert c.post(ADRES, json={**SPR, "kod": "VM2", "tur": "VERİ MERKEZİ"}).status_code == 409   # ikincisi
+
+
+def test_tur_patch_ile_de_normallesir(c):
+    c.post(ADRES, json=SPR)
+    r = c.patch(f"{ADRES}/SPR", json={"tur": "fakulte"})
+    assert r.status_code == 200 and r.json()["kayit"]["tur"] == "Fakülte"
+
+
+@pytest.mark.parametrize("tur", ["Otopark", "Veri", "", 5])
+def test_listede_olmayan_tur_422_ve_gecerli_turler_mesajda(c, tur):
+    for r in (c.post(ADRES, json={**SPR, "tur": tur}), c.patch(f"{ADRES}/SPR", json={"tur": tur})):
+        assert r.status_code == 422, r.text
+    if isinstance(tur, str) and tur:
+        assert "'Veri merkezi'" in r.text and "/api/bina-turleri" in r.text
+
+
+def test_kritiklik_turden_turetilmez(c):
+    """Kritik ayrı alandır: "Hastane" kritik işaretlenmezse kritik değildir (K7 yok); kritik işaretlenen "Yurt"
+    kritiktir (K7 var). Tür yalnız sınıflandırma (3 Aralık)."""
+    r = c.post(ADRES, json={**SPR, "kod": "HST", "tur": "hastane"})
+    assert r.status_code == 201 and (r.json()["kayit"]["tur"], r.json()["kayit"]["kritik"]) == ("Hastane", False)
+    assert "K7-yedek-hat-eksik" not in [u["kural"] for u in r.json()["uyarilar"]]
+    r = c.post(ADRES, json={**SPR, "kod": "YRT", "tur": "Yurt", "kritik": True})
+    assert (r.json()["kayit"]["tur"], r.json()["kayit"]["kritik"]) == ("Yurt", True)
+    assert "K7-yedek-hat-eksik" in [u["kural"] for u in r.json()["uyarilar"]]
+
+
+def test_bina_turleri_ucu_veritabanisiz_calisir():
+    c = api_istemcisi(lambda kod: CsvDeposu(KOK / "data"), CsvKampusDeposu("firat", "Fırat"))
+    r = c.get("/api/bina-turleri")
+    assert r.status_code == 200
+    assert [t["ad"] for t in r.json()] == ["Fakülte", "İdari", "Destek binası", "Veri merkezi", "Rektörlük",
+                                           "Kütüphane", "Yurt", "Hastane", "Laboratuvar", "Spor tesisi",
+                                           "Yemekhane", "Diğer"]
+    assert all(t["aciklama"] for t in r.json())
+
+
 def test_kritik_bina_k7_uyarisi(c):
     g = c.post(ADRES, json={**SPR, "kritik": True}).json()
     assert "K7-yedek-hat-eksik" in [u["kural"] for u in g["uyarilar"]]

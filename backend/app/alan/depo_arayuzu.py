@@ -44,6 +44,13 @@ class DepoArayuzu(Protocol):
         """3B taban şekilleri (GeoJSON); hiç üretilmediyse None."""
         ...
 
+    def kablolar(self) -> list[dict[str, Any]]:
+        """Bu kampüsün kablo türleri (genel + kampüse özel), kimlik sırasıyla: [{ad, ortam, hiz_gbps,
+        azami_uzunluk_m, ...}]. Kablo türü seçimi (alan/kablo_turu.py), kablo–mesafe kuralı ve bağlantı
+        okumasındaki kablo_turu alanı bunu kullanır. Neden okuma arayüzünde (3 Aralık; önceden yalnız
+        YazilabilirDepo'daydı)? Bağlantı okuması CSV deposunda da kablo türünü vermeli (CSV = SQL)."""
+        ...
+
 
 @runtime_checkable
 class YazilabilirDepo(DepoArayuzu, Protocol):
@@ -79,11 +86,6 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
 
     def cihaz_modelleri(self) -> dict[str, str]:
         """Cihaz kodu → katalog modeli (modeli olmayan cihaz listede yok)."""
-        ...
-
-    def kablolar(self) -> list[dict[str, Any]]:
-        """Bu kampüsün kablo türleri (genel + kampüse özel), kimlik sırasıyla: [{ad, ortam, hiz_gbps,
-        azami_uzunluk_m, ...}]. Kablo türü seçimi (alan/kablo_turu.py) ve kablo–mesafe kuralı bunu kullanır."""
         ...
 
 

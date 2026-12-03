@@ -47,12 +47,15 @@ def test_sql_uyarilari_csv_ile_ayni_ve_yazmadan_sonra_guncel(firat):
 
 
 def test_kablo_turu_tek_kaynak_model_ile_veritabani_ayni(firat):
-    motor, _ = firat
+    motor, c = firat
     d = SqlDeposu(motor, "firat")
     m = KampusModeli.yukle("firat", d).ag
     yazilan = d.baglanti_kablo_turleri()
     assert len(yazilan) == 763
     assert all(m.kablo_turu(l)["ad"] == yazilan[l["link_id"]] for l in m.baglantilar)
+    # /docs bulgu 5 (3 Aralık): GET .../baglantilar'daki kablo_turu = veritabanına yazılan, 763 hattın hepsinde
+    okunan = {l["link_id"]: l["kablo_turu"] for l in c.get("/api/kampusler/firat/baglantilar?hepsi=true").json()}
+    assert okunan == yazilan
 
 
 def test_kablo_katalogunda_azami_uzunluk(firat):

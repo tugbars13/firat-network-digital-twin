@@ -48,6 +48,7 @@ from sqlmodel import Session
 
 from backend.app.alan.bina_hesabi import (HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, elle_degerleri_ayikla,
                                           hesaplanan_sutunlar)
+from backend.app.alan.bina_turu import bina_turu_bul, gecerli_turler_metni
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.fark import farki_uygula, satir_farki
 from backend.app.alan.graf import veri_merkezi_bul
@@ -86,6 +87,19 @@ class AktarimOzeti:
 
 
 # --- yardımcılar -------------------------------------------------------------------------------
+
+def _bina_turlerini_duzelt(bina_kayitlari: list[dict[str, Any]]) -> None:
+    """Bina türü sabit listeden olmalı (alan/bina_turu.py; API'deki kuralın aynısı, 3 Aralık). Yazım farkı
+    ("Veri Merkezi") listedeki yazıma çevrilir; tanınmayan tür aktarımı durdurur (satır ve geçerli türler söylenir).
+    Neden durur? Veri merkezi tür'den tanınır; tanınmayan tür sessizce kabul edilse veri merkezi kaybolabilirdi.
+    Kayıtları yerinde değiştirir."""
+    for i, b in enumerate(bina_kayitlari, 2):
+        tur = bina_turu_bul(b["tur"] or "")
+        if tur is None:
+            raise AktarimHatasi(f"topoloji.csv satır {i} ({b['kod']}): bilinmeyen bina türü '{b['tur']}'; "
+                                f"geçerli türler: {gecerli_turler_metni()}")
+        b["tur"] = tur.value
+
 
 def _veri_merkezi_dogrula(bina_kayitlari: list[dict[str, Any]], cihaz_satirlari: list[dict[str, str]]) -> str:
     """Veri merkezi işareti 'tur' sütunundan türetilir: tam bir bina 'Veri merkezi' olmalı ve
@@ -188,6 +202,7 @@ def _yaz(oturum: Session, klasor: Path, kod: str, ad: str, taslak_klasoru: Path 
     baglantilar = [satirdan_kayda(s, BAGLANTI_ESLEMI, "links.csv", i) for i, s in enumerate(baglanti_satirlari, 2)]
 
     # 3) Doğrula ---------------------------------------------------------------------------
+    _bina_turlerini_duzelt(binalar)
     vm = _veri_merkezi_dogrula(binalar, cihaz_satirlari)
     sekiller = _sekiller(depo.bina_sekilleri(), {b["kod"] for b in binalar})
     bina_kodlari = {b["kod"] for b in binalar}

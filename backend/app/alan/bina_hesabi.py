@@ -22,6 +22,7 @@ from typing import Any
 
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.graf import Ctx, uplinks
+from backend.app.alan.bina_turu import VERI_MERKEZI_TURU  # noqa: F401  (tek kaynak bina_turu.py; eski importlar için)
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 
 # Saklanmayan, okumada hesaplanan topoloji.csv sütunları
@@ -30,7 +31,6 @@ HESAPLANAN_SUTUNLAR = ("eszamanli", "cihaz", "ap", "kablolu", "port", "sw", "bir
 # Elle girilebilen (kuralın yerine geçen) değerler ve deger_turu metnindeki sıra
 ELLE_GIRILEBILIR = ("ap", "kablolu", "sw")
 _KURAL_SIRASI = ("eszamanli", "cihaz", "ap", "kablolu", "port", "sw")
-VERI_MERKEZI_TURU = "Veri merkezi"   # topoloji.csv "tur" değeri; bina.veri_merkezi_mi bundan türer (30 Kasım)
 VERI_MERKEZI_METNI = "—"            # veri merkezinin bina hattı yok (çekirdeğe doğrudan bağlı)
 KENDI_BINASI = "Kendi binası (dağıtım burada)"
 SW_TURLERI = ("ACCESS", "SERVER_SWITCH")   # T11: binanın switch sayısı = erişim + sunucu switch'i

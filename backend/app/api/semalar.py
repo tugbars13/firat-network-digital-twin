@@ -2,7 +2,9 @@
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, model_validator
+from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, field_validator, model_validator
+
+from backend.app.alan.bina_turu import BinaTuru, bina_turu_bul, gecerli_turler_metni
 
 
 class Senaryo(BaseModel):
@@ -37,9 +39,26 @@ class _BinaAlanlari(BaseModel):
     extra='forbid': bilinmeyen alan (yazım hatası, ya da düzenlemede 'kod') sessizce yok sayılmaz → 422."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    @field_validator("tur", mode="before", check_fields=False)
+    @classmethod
+    def _tur_sabit_listeden(cls, v):
+        """Bina türü sabit listeden (alan/bina_turu.py; 3 Aralık, /docs bulgu 1). Yazım farkı tolere edilir:
+        "Veri Merkezi", "VERI MERKEZI", "Fakulte" → listedeki yazım ("Veri merkezi", "Fakülte") kaydedilir.
+        Tür kritikliği belirlemez (kritik ayrı alan; "Hastane" de kritik=False olabilir).
+        Tanınmayan tür → 422 ve geçerli değerlerin listesi. Neden normalleştirme + liste (yalnız Enum değil)?
+        Yalın Enum "Veri Merkezi"yi reddederdi; kullanıcıyı büyük/küçük harf yüzünden uğraştırmaya gerek yok,
+        ama "Otopark" gibi gerçekten bilinmeyen bir tür sessizce kabul edilmemeli (veri merkezi tanınmazdı)."""
+        if isinstance(v, str):
+            tur = bina_turu_bul(v)
+            if tur is None:
+                raise ValueError(f"bilinmeyen bina türü '{v}'; geçerli türler: {gecerli_turler_metni()} "
+                                 "(liste: GET /api/bina-turleri)")
+            return tur
+        return v
+
     def satir(self) -> dict[str, str]:
         """Gövdede VERİLEN alanlar → değişiklik verisi (CSV sütun adları, metin; alan/fark.py biçimi).
-        bool → 'True'/'False', sayı → metin (topoloji.csv'deki gibi)."""
+        bool → 'True'/'False', sayı → metin (topoloji.csv'deki gibi); bina türü (StrEnum) → listedeki yazım."""
         return {k: str(v) for k, v in self.model_dump(exclude_unset=True).items()}
 
 
@@ -49,8 +68,9 @@ class BinaEkle(_BinaAlanlari):
     kodu + '-' + ek biçimindedir (MUH-AS01); tire kodu ikiye bölerdi. Kod sonradan değiştirilemez."""
     kod: str = Field(pattern=BINA_KODU, examples=["SPR"], description="Büyük harf ve rakam, 2–10 karakter")
     ad: str = Field(min_length=1, max_length=200, examples=["Spor Salonu"])
-    tur: str = Field(min_length=1, max_length=60, examples=["Destek binası"],
-                     description="'Fakülte', 'İdari', 'Destek binası', 'Veri merkezi' (kampüste en fazla bir)")
+    tur: BinaTuru = Field(examples=["Destek binası"],
+                          description="Sabit listeden (GET /api/bina-turleri); büyük/küçük harf ve Türkçe karakter "
+                                      "farkı tolere edilir. 'Veri merkezi' kampüste en fazla bir")
     kat: int = Field(ge=1, le=200, examples=[2])
     kullanici: int = Field(ge=0, le=1_000_000, examples=[600], description="Tepe kullanıcı sayısı (K1 girdisi)")
     enlem: float = Field(ge=-90, le=90, examples=[38.6745])
@@ -70,7 +90,7 @@ class BinaGuncelle(_BinaAlanlari):
     'kod' yok: kod değiştirilemez (gönderilirse 422). Boş gövde ve null değer 422'dir: "değiştirilecek
     bir şey yok" ve "zorunlu alanı sil" isteği anlamsızdır. Metin alanını boşaltmak için "" gönderin."""
     ad: str | None = Field(None, min_length=1, max_length=200)
-    tur: str | None = Field(None, min_length=1, max_length=60)
+    tur: BinaTuru | None = Field(None, description="Sabit listeden (GET /api/bina-turleri)")
     kat: int | None = Field(None, ge=1, le=200)
     kullanici: int | None = Field(None, ge=0, le=1_000_000)
     enlem: float | None = Field(None, ge=-90, le=90)
@@ -187,6 +207,12 @@ class KabloTuruDTO(BaseModel):
     azami_uzunluk_m: int | None = Field(None, description="H2-K7 tasarım varsayımı; boş = sınır bilinmiyor")
     para_birimi: str
     fiyat_kaynagi: str
+
+
+class BinaTuruDTO(BaseModel):
+    """Bina türü (GET /api/bina-turleri): ad = kaydedilen yazım; aciklama arayüzde ipucu olarak gösterilir."""
+    ad: str = Field(examples=["Veri merkezi"])
+    aciklama: str
 
 
 # --- bağlantı (UC-18, parça 4a) -----------------------------------------------------------------

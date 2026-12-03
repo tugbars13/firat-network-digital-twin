@@ -88,3 +88,14 @@ def test_cihazli_bina_once_409_liste_sonra_zincirle_silinir(firat):
     # Batı dağıtım switch'i (MUH-DS01) gitti: birincil hattı ona bağlı binalar koptu
     assert g["ozet"]["sonra"]["cevrimdisi_bina"] > 0 and g["ozet"]["once"]["cevrimdisi_bina"] == 0
     assert g["kayit"]["silinen"]["bina"] == "MUH"
+
+
+def test_firatta_ikinci_veri_merkezi_yazim_farkiyla_da_409(firat):
+    """/docs bulgu 1'in Fırat'taki hâli (3 Aralık): "Veri Merkezi" önceden sıradan bina olarak eklenip K7 uyarısı
+    veriyordu. Artık veri merkezi olarak tanınır; Fırat'ta BIDB zaten veri merkezi olduğu için 409 döner."""
+    _, c = firat
+    govde = {"kod": "VM2", "ad": "Yedek veri merkezi", "tur": "Veri Merkezi", "kat": 2, "kullanici": 100,
+             "enlem": 38.676, "boylam": 39.201}
+    r = c.post(ADRES, json=govde)
+    assert r.status_code == 409 and [h["kural"] for h in r.json()["hatalar"]] == ["tek-veri-merkezi"] * 2
+    assert c.post(ADRES, json={**govde, "tur": "Destek Binası"}).json()["kayit"]["tur"] == "Destek binası"
