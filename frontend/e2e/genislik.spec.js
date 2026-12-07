@@ -35,6 +35,12 @@ for (const g of GENISLIKLER) {
     await tasmaYok(page)
     await page.screenshot({ path: `test-sonuclari/${g.w}-harita.png` })
 
+    await page.goto('/firat/mantiksal')
+    await expect(page.locator('.react-flow__node[data-id="grup:MUH"]')).toBeVisible()
+    await page.waitForTimeout(400)
+    await tasmaYok(page)
+    await page.screenshot({ path: `test-sonuclari/${g.w}-mantiksal.png` })
+
     await page.goto('/firat/3b')
     await expect(page.getByLabel('SPOF: 25')).toBeVisible()
     await expect(page.locator('canvas')).toBeVisible()

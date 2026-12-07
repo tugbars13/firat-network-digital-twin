@@ -2,8 +2,9 @@
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
 import { useEffect, useMemo, useState } from 'react'
-import { useBaglantilar, useBinalar, useBinaSekilleri, useCihazlar } from '../api/sorgular.js'
+import { useBaglantilar, useBinalar, useBinaSekilleri, useCihazlar, useTumBaglantilar } from '../api/sorgular.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
+import { seciliBinasi } from '../alan/secim.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
 import { useBildirim } from '../durum/Bildirimler.jsx'
 import { useKampus, useSecili } from '../durum/kampus.js'
@@ -15,7 +16,7 @@ import s from './GorunumDuzeni.module.css'
 
 export default function GorunumDuzeni({ gorunum }) {
   const kampus = useKampus()
-  const [secili, setSecili] = useSecili()
+  const [seciliKod, setSecili] = useSecili()
   const sim = useSimulasyon()
   const { bildir } = useBildirim()
   // Dar ekranda görünüme yer açmak için yan panel kapatılabilir (7 Aralık, genişlik bulgusu)
@@ -25,6 +26,7 @@ export default function GorunumDuzeni({ gorunum }) {
   const qCihazlar = useCihazlar(kampus)
   const qBaglantilar = useBaglantilar(kampus)
   const qSekiller = useBinaSekilleri(kampus)
+  const qTumBaglantilar = useTumBaglantilar(kampus, { yalnizOnbellek: true })
   const sorgular = [qBinalar, qCihazlar, qBaglantilar, ...(gorunum === '3B' ? [qSekiller] : [])]
   const hata = sorgular.find((q) => q.error)?.error
   const yukleniyor = sorgular.some((q) => q.isPending)
@@ -32,6 +34,10 @@ export default function GorunumDuzeni({ gorunum }) {
   const binalar = qBinalar.data ?? []
   const cihazlar = qCihazlar.data ?? []
   const baglantilar = qBaglantilar.data ?? []
+
+  // Seçim üç görünümde ortaktır. Mantıksal'da bir cihaz ya da kablo seçiliyse Harita ve 3B onun binasını gösterir.
+  const secili = useMemo(() => seciliBinasi(seciliKod, binalar, cihazlar, qTumBaglantilar.data),
+    [seciliKod, binalar, cihazlar, qTumBaglantilar.data])
 
   const turetilmis = useMemo(() => ({
     veriMerkezi: veriMerkeziBinasi(binalar),
@@ -69,7 +75,7 @@ export default function GorunumDuzeni({ gorunum }) {
           {panelAcik ? '›' : '‹'}
         </button>
       </div>
-      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} />}
+      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili} />}
     </div>
   )
 }

@@ -41,7 +41,7 @@ describe('ortak iskelet', () => {
       '/api/kampusler': [200, [FIRAT]],
       '/api/kampusler/firat/senaryo': [200, { cevrimdisi_binalar: [], kismi_binalar: [], kaybedilen_ap: 0, bina_durumu: {} }],
     })
-    ac('/firat/mantiksal')
+    ac('/firat/uyarilar')
     expect(await screen.findByRole('option', { name: /Fırat.*· sentetik/ })).toBeInTheDocument()
     const sekmeler = within(screen.getByRole('navigation', { name: 'Ekranlar' })).getAllByRole('link')
     expect(sekmeler.map((a) => a.textContent)).toEqual(['Mantıksal', 'Harita', '3B', 'Uyarılar', 'Analiz', 'Katalog', 'Taslaklar'])
@@ -49,7 +49,7 @@ describe('ortak iskelet', () => {
     expect(screen.getByLabelText('Yedeksiz bina: 11')).toBeInTheDocument()
     expect(screen.getByLabelText('20:1 aşımı: 9')).toBeInTheDocument()
     expect(screen.getByLabelText('Çevrimdışı bina: 0')).toBeInTheDocument()
-    expect(screen.getByText(/P2 \(9 Aralık\)/)).toBeInTheDocument()
+    expect(screen.getByText(/P6 \(12 Aralık\)/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()                 // her şey yolunda: şerit yok
   })
 

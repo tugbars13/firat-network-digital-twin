@@ -14,6 +14,7 @@ import SaglikSeridi from './bilesenler/SaglikSeridi.jsx'
 import UstCubuk from './bilesenler/UstCubuk.jsx'
 import Yakinda from './bilesenler/Yakinda.jsx'
 import GorunumDuzeni from './ekranlar/GorunumDuzeni.jsx'
+import Mantiksal from './ekranlar/Mantiksal/Mantiksal.jsx'
 import s from './App.module.css'
 
 function IlkKampuseGit() {
@@ -31,6 +32,7 @@ function Ekran() {
   const { sekme } = useParams()
   if (sekme === 'harita') return <GorunumDuzeni key="2B" gorunum="2B" />
   if (sekme === '3b') return <GorunumDuzeni key="3B" gorunum="3B" />
+  if (sekme === 'mantiksal') return <Mantiksal />
   const t = SEKMELER.find((x) => x.yol === sekme)
   if (!t) return <Navigate to={`../${VARSAYILAN_SEKME}`} replace />
   return <Yakinda sekme={t} />

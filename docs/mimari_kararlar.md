@@ -461,6 +461,27 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Hedef: grup açma/kapama < 200 ms (P2'de ölçülür).
 - **Gerekçe:** Ağ zaten katmanlı (çekirdek–dağıtım–erişim). Elle yerleşim bu yapıyı doğrudan gösterir, her açılışta aynı resmi verir, saf fonksiyon olduğu için birim test edilir ve jüriye anlatılması kolaydır. dagre iç içe grupları iyi desteklemez; elkjs büyük ve asenkrondur.
 - **Bedeli:** Elle yerleşim kablo çakışmalarını en aza indirmez. Grup içi görüntü kötü olursa yalnız grup içi için elkjs denenir.
+- **Uygulama (P2, 7 Aralık):**
+  - `@xyflow/react` 12. Yerleşim saf fonksiyon: `alan/yerlesim.js: mantiksalGorunum(binalar, cihazlar, baglantilar, {acikGruplar, acikAp, spof, asim})` → `{nodes, edges, ozet, temsil}`; ekran (`ekranlar/Mantiksal/`) yalnız çizer.
+  - Satırlar: çekirdek (ortada), dağıtım (kendi bölgesinin sütununun üstünde), bina grupları. Her bölge bir sütun; sütunlar ortalama boylama göre batıdan doğuya (haritayla aynı yön). Çekirdek ve dağıtım switch'leri bina grubuna girmez, kendi satırında durur; sunucu switch'leri veri merkezi grubundadır.
+  - Kapalı grup tek düğüm: bina içi hatlar gizli, dışarı giden hatlar aynı tür, yön ve hızdakilerle birleşir ("×2"). Cihazı olmayan bina boş grup olarak görünür (P5'te haritadan eklenen bina için).
+  - Açık grupta switch'ler **kod sırasıyla** (kat sırası denendi: Fırat'ta katlar halkada sıralı değil, halkanın hemen her hattı dolanıyordu). Halkayı kapatan hat soldan basamaklı çizilir.
+  - AP'ler switch'in yanında "n AP" sayacında, tıklayınca tek tek.
+  - Kablo dili `kabloStili()`: anlamı alan katmanı verir (cins, kalınlık, kesikli, SPOF), rengi tasarım katmanı (`tasarim/renkler.js: KABLO_RENK`). Çok modlu için `#C084FC`: tasarımdaki taslak morundan (`#A78BFA`) ayrılsın diye.
+  - Seçim adreste ve üç görünümde ortak: Mantıksal'da cihaz ya da kablo seçiliyse Harita ve 3B onun binasını gösterir (`alan/secim.js`). Adresteki cihaz kapalı bir gruptaysa grup (ve AP sayacı) kendiliğinden açılır ve kamera oraya gider; P6'daki "Göster" bunu kullanır.
+  - **Ölçüm** (Playwright, Chromium, 1440 × 900, `e2e/mantiksal.spec.js`; tıklamadan düğümün DOM'a girmesine kadar):
+
+    | İşlem | Süre |
+    |---|---|
+    | Açılış (sayfa → ilk düğüm) | 309–565 ms |
+    | Bina açma (MUH: 10 switch, 64 AP) | 22 ms |
+    | AP sayacı açma | 22 ms |
+    | Hepsini aç (733 cihaz, 763 bağlantı) | 116–126 ms |
+    | Hepsini kapat | 162–174 ms |
+    | Yerleşim hesabı, hepsi açık (Vitest) | < 200 ms (test sınırı) |
+
+    K7 hedefi (aç/kapa < 200 ms) tutuyor. Hepsi açıkken ekrana sığdırılınca 753 düğüm birden çiziliyor; `onlyRenderVisibleElements` yakınlaştırınca devreye girer.
+  - Bulunan hata (test sırasında): seçili cihazın grubu kapatılınca "seçili cihazın grubunu aç" etkisi grubu hemen yeniden açıyordu (adres güncellemesi bir adım geç geliyor). Etki artık yalnız seçim değişince çalışır.
 
 ## ADR-028 · Bağlanabilir aday ucu (H3, 7 Aralık)
 

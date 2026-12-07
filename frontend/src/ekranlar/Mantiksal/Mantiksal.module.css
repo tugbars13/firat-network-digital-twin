@@ -1,0 +1,55 @@
+/* Mantıksal topoloji ekranı (React Flow). Renkler tasarım değişkenlerinden (tasarim/degiskenler.css). */
+.tuval { position: absolute; inset: 0; background: var(--zemin); }
+
+.uc { opacity: 0; pointer-events: none; width: 6px; height: 6px; min-width: 0; min-height: 0; border: none; }
+
+.cihaz { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+  padding: 0 10px; border-radius: var(--kose-kucuk); background: var(--panel); border: 1px solid var(--kenar);
+  border-left: 4px solid var(--metin-2); cursor: pointer; }
+.cihaz:hover { border-color: var(--vurgu); }
+.tur_CORE { border-left-color: #4A3FBF; }
+.tur_DISTRIBUTION { border-left-color: var(--vurgu-dagitim); }
+.tur_ACCESS { border-left-color: var(--durum-iyi); }
+.tur_SERVER_SWITCH { border-left-color: var(--durum-taslak); }
+.apCihaz { padding: 0 8px; border-left-width: 3px; border-left-color: #64748B; }
+.kod { font-family: var(--yazi-kod); font-size: 12.5px; color: var(--metin); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alt { font-size: 11px; color: var(--metin-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spof { box-shadow: 0 0 0 2px var(--durum-hata), 0 0 12px rgba(248, 113, 113, 0.45); }
+.secili { outline: 2px solid var(--vurgu); outline-offset: 3px; }
+
+.grup { width: 100%; height: 100%; box-sizing: border-box; border-radius: var(--kose); border: 1px solid var(--kenar);
+  background: var(--panel); display: flex; flex-direction: column; cursor: pointer; }
+.grup:hover { border-color: var(--vurgu); }
+/* açık grup opak: başka binaların üst hatları arkasından geçer, grubun içi karışmaz */
+.grupAcik { background: var(--panel-2); border-style: dashed; cursor: default; }
+.grupBaslik { display: flex; align-items: center; gap: 8px; padding: 8px 10px 0; min-width: 0; }
+.ac { flex-shrink: 0; width: 28px; height: 28px; border-radius: var(--kose-kucuk); border: 1px solid var(--kenar);
+  background: var(--panel-2); color: var(--metin); cursor: pointer; font-size: 13px; }
+.ac:hover { border-color: var(--vurgu); color: var(--vurgu); }
+.grupKod { font-family: var(--yazi-kod); font-weight: 600; font-size: 14px; }
+.grupGovde { display: flex; flex-direction: column; gap: 3px; padding: 4px 12px 8px; min-width: 0; }
+.grupAd { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rozetler { display: flex; gap: 4px; }
+.rozet { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; line-height: 16px; }
+.rozetHata { color: var(--durum-hata); }
+.rozetUyari { color: var(--durum-uyari); }
+
+.apSayac { width: 100%; height: 100%; box-sizing: border-box; border-radius: 999px; border: 1px dashed #64748B;
+  background: var(--panel-2); color: var(--metin-2); font-size: 12px; cursor: pointer; font-family: var(--yazi-kod); }
+.apSayac:hover { color: var(--metin); border-color: var(--vurgu); }
+
+.arac { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border-radius: var(--kose);
+  background: var(--panel); border: 1px solid var(--kenar); box-shadow: var(--golge); max-width: calc(100vw - 520px); }
+.arac button { min-height: 32px; padding: 0 10px; border-radius: var(--kose-kucuk); border: 1px solid var(--kenar);
+  background: var(--panel-2); color: var(--metin); font-size: 12.5px; cursor: pointer; }
+.arac button:hover { border-color: var(--vurgu); }
+.sayim { font-size: 12px; color: var(--metin-2); padding: 0 4px; }
+.sayim b { color: var(--metin); font-family: var(--yazi-kod); font-weight: 500; }
+
+.lejantKutu { border-radius: var(--kose); background: var(--panel); border: 1px solid var(--kenar); box-shadow: var(--golge); }
+.lejantKutu summary { cursor: pointer; padding: 8px 12px; font-size: 12px; color: var(--metin-2); min-height: 32px; box-sizing: border-box; }
+.lejant { padding: 0 12px 10px; font-size: 11.5px; color: var(--metin-2); display: grid; grid-template-columns: 34px auto; gap: 4px 8px; align-items: center; }
+.lejant svg { display: block; }
+.halka { width: 14px; height: 14px; border-radius: 4px; margin-left: 10px; box-shadow: 0 0 0 2px var(--durum-hata); background: var(--panel); }
+
+.kenarEtiket { font-family: var(--yazi-kod); font-size: 10.5px; fill: var(--metin); }

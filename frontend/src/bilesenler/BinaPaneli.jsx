@@ -4,12 +4,10 @@
 import { useMemo } from 'react'
 import { hazirSenaryolar } from '../alan/kampus_turetme.js'
 import { DURUM_AD, TUR_AD } from '../alan/etiketler.js'
-import { useSecili } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import s from './BinaPaneli.module.css'
 
-export default function BinaPaneli({ binalar, cihazlar, gorunum }) {
-  const [secili] = useSecili()
+export default function BinaPaneli({ binalar, cihazlar, gorunum, secili }) {
   const sim = useSimulasyon()
   const { sonuc, arizali, kopan } = sim
   const hazirlar = useMemo(() => hazirSenaryolar(cihazlar), [cihazlar])

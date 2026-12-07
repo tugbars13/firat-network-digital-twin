@@ -31,6 +31,17 @@ const kampusSorgusu = (kampus, ad, fn) => ({ queryKey: [...kampusAnahtari(kampus
 export const useBinalar = (kampus) => useQuery(kampusSorgusu(kampus, 'binalar', () => uclar.binalar(kampus)))
 export const useCihazlar = (kampus) => useQuery(kampusSorgusu(kampus, 'cihazlar', () => uclar.cihazlar(kampus)))
 export const useBaglantilar = (kampus) => useQuery(kampusSorgusu(kampus, 'baglantilar', () => uclar.baglantilar(kampus)))
+// Mantıksal ekran: bina içi hatlar dahil bütün bağlantılar (ayrı anahtar; harita/3B'nin omurga listesi değişmez)
+// yalnizOnbellek: Harita/3B bu listeyi kendisi indirmez; Mantıksal açıldıysa önbellekte olanı kullanır (seçili kablonun binası)
+export const useTumBaglantilar = (kampus, { yalnizOnbellek = false } = {}) => useQuery({
+  ...kampusSorgusu(kampus, 'baglantilar-hepsi', () => uclar.baglantilar(kampus, true)),
+  ...(yalnizOnbellek ? { enabled: false } : {}),
+})
+// Seçili cihazın detayı (model, port doluluğu). kod bir cihaz değilse (bina ya da bağlantı) istek atılmaz.
+export const useCihazDetay = (kampus, kod) => useQuery({
+  ...kampusSorgusu(kampus, 'cihaz', () => uclar.cihazDetay(kampus, kod)),
+  queryKey: [...kampusAnahtari(kampus), 'cihaz', kod], enabled: !!kampus && !!kod,
+})
 export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))
 
 // Bina şekli olmayan kampüste 404 normaldir (3B şekilsiz binaları ayrıca çizer, ADR-029): null döner

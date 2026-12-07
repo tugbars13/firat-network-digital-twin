@@ -28,8 +28,9 @@ export const binalar = satirlar('topoloji.csv').map((b) => ({
   kod: b.kod, ad: b.ad, tur: b.tur, bolge: b.bolge, enlem: Number(b.enlem), boylam: Number(b.boylam),
 }))
 export const cihazlar = satirlar('devices.csv').map((d) => ({
-  kod: d.device_id, tur: d.device_type, bina: d.building_id, bolge: d.region,
+  kod: d.device_id, tur: d.device_type, bina: d.building_id, bolge: d.region, kat: d.floor === '' ? null : Number(d.floor),
 }))
 export const baglantilar = satirlar('links.csv').map((l) => ({
   kod: l.link_id, kaynak: l.source_device, hedef: l.target_device, tur: l.link_type,
+  hiz_gbps: Number(l.bandwidth_gbps), yedek: l.primary_or_backup === 'BACKUP',   // API yanıtındaki gibi tipli (ADR-025)
 }))

@@ -1,0 +1,18 @@
+.panel { gap: var(--bosluk-4); }
+.panel h2 { font-family: var(--yazi-kod); font-size: 17px; margin: 0; }
+.ad { margin: 4px 0 0; color: var(--metin-2); font-size: 13px; }
+.kodDugme { border: none; background: none; padding: 2px 0; color: var(--vurgu); cursor: pointer; font-size: 12.5px; }
+.kodDugme:hover { text-decoration: underline; }
+.hatlar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.hatlar li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--kenar); }
+.etiket { color: var(--metin-2); font-size: 11.5px; width: 100%; }
+.kodlar { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.uyarilar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.uyarilar li { padding: 6px 8px; border-radius: var(--kose-kucuk); border-left: 3px solid; background: var(--panel-2); }
+.uyarilar b { font-family: var(--yazi-kod); font-size: 11px; margin-right: 4px; }
+.hata { border-left-color: var(--durum-hata) !important; }
+.hata b { color: var(--durum-hata); }
+.uyari { border-left-color: var(--durum-uyari) !important; }
+.uyari b { color: var(--durum-uyari); }
+.kucuk { font-size: 12px; color: var(--metin-2); }
+.not { margin-top: auto; font-size: 11.5px; color: var(--metin-2); }

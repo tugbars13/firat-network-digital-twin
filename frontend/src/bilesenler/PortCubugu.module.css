@@ -1,0 +1,8 @@
+.kutu { display: flex; flex-direction: column; gap: 6px; }
+.cubuk { height: 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--kenar); overflow: hidden; }
+.dolu { display: block; height: 100%; border-radius: 999px; }
+.iyi { background: var(--durum-iyi); }
+.uyari { background: var(--durum-uyari); }
+.hata { background: var(--durum-hata); }
+.not { margin: 0; font-size: 12.5px; color: var(--metin-2); }
+.not b { color: var(--metin); font-family: var(--yazi-kod); }

@@ -1,7 +1,7 @@
 // Üst çubuktaki sekmeler (docs/arayuz_tasarimi.md bölüm 2) ve henüz yapılmamış olanların geleceği parça.
 // yol: adresteki ad (/:kampus/:yol). parca: hangi H3/H4 parçasında geldiği (arayuz_tasarimi.md bölüm 9).
 export const SEKMELER = [
-  { yol: 'mantiksal', ad: 'Mantıksal', parca: 'P2 (9 Aralık)' },
+  { yol: 'mantiksal', ad: 'Mantıksal', hazir: true },
   { yol: 'harita', ad: 'Harita', hazir: true },
   { yol: '3b', ad: '3B', hazir: true },
   { yol: 'uyarilar', ad: 'Uyarılar', parca: 'P6 (12 Aralık)' },

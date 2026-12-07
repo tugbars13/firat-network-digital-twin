@@ -13,3 +13,9 @@ export const CEPHE_STILLERI = [
   { ad: 'açık gri beton', duvar: '#C9CBC6', pencereGunduz: '#4A5258' },
   { ad: 'koyu camlı', duvar: '#4F5B66', pencereGunduz: '#1B2228' },
 ]
+
+// Kablo renkleri (arayuz_tasarimi.md bölüm 1 "Kablo çizimi"): tek modlu mavi, çok modlu mor, bakır gri.
+// Çok modlu için tasarımdaki "taslakta değişen" morundan (#A78BFA) ayrı bir ton seçildi: H4'te taslak vurgusuyla karışmasın.
+export const KABLO_RENK = {
+  'tek-modlu': '#38BDF8', 'cok-modlu': '#C084FC', bakir: '#64748B', bilinmiyor: '#8B9BB8', spof: '#F87171',
+}

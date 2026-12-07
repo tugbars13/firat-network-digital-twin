@@ -22,3 +22,10 @@ export function kampusKisaAd(ad) {
   const kisa = (ad ?? '').split(' (')[0].trim()
   return kisa || ad || ''
 }
+
+export const BAGLANTI_TUR_AD = {
+  CORE_INTERCONNECT: 'Çekirdekler arası', DIST_CORE: 'Dağıtım–çekirdek', BUILDING_UPLINK: 'Bina üst hattı',
+  SERVER_UPLINK: 'Sunucu üst hattı', ACCESS_RING: 'Bina içi halka', AP_ACCESS: 'AP bağlantısı',
+}
+
+export const KABLO_CINS_AD = { 'tek-modlu': 'Tek modlu fiber', 'cok-modlu': 'Çok modlu fiber', bakir: 'Bakır', bilinmiyor: 'Bilinmiyor' }
