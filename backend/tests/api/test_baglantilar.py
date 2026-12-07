@@ -29,22 +29,22 @@ def c(motor):
 def test_collapsed_core_kampus_api_ile_kurulur(c, motor):
     """İkinci örnek kampüs biçimi (plan bölüm 9): dağıtım yok, erişim doğrudan iki çekirdeğe."""
     r = c.post(f"{K}/baglantilar", json={"uclar": ["VM-CS01", "VM-CS02"]})
-    assert r.status_code == 201 and r.json()["kayit"]["link_type"] == "CORE_INTERCONNECT"
+    assert r.status_code == 201 and r.json()["kayit"]["tur"] == "CORE_INTERCONNECT"
     r1 = c.post(f"{K}/baglantilar", json={"uclar": ["VM-CS01", "FAK-AS01"]})
     r2 = c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS02", "VM-CS02"]})
-    assert [r.json()["kayit"]["primary_or_backup"] for r in (r1, r2)] == ["PRIMARY", "BACKUP"]
+    assert [r.json()["kayit"]["yedek"] for r in (r1, r2)] == [False, True]
     k = r1.json()["kayit"]
-    assert (k["source_device"], k["target_device"], k["link_type"], k["srlg"]) == \
+    assert (k["kaynak"], k["hedef"], k["tur"], k["srlg"]) == \
            ("FAK-AS01", "VM-CS01", "BUILDING_UPLINK", "SRLG-FAK-VM")
-    assert int(k["fiber_length_m"]) > 0 and k["length_basis"] == "K9 (bina koordinatlarından)"
-    assert c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS01", "FAK-AS02"]}).json()["kayit"]["link_type"] == "ACCESS_RING"
+    assert k["uzunluk_m"] > 0 and k["uzunluk_dayanagi"] == "K9 (bina koordinatlarından)"
+    assert c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS01", "FAK-AS02"]}).json()["kayit"]["tur"] == "ACCESS_RING"
     r = c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AP001", "FAK-AS01"]})
     assert r.status_code == 201
     # /docs bulgu 5 (3 Aralık): yazma yanıtında ve okumada kablo türü var, veritabanına yazılanla aynı
     assert r.json()["kayit"]["kablo_turu"] == "Bakır Cat6 1G"
     assert (r1.json()["kayit"]["kablo_turu"], r2.json()["kayit"]["kablo_turu"]) == (
         "Tek modlu fiber OS2 10G (binalar arası)",) * 2
-    okunan = {l["link_id"]: l["kablo_turu"] for l in c.get(f"{K}/baglantilar?hepsi=true").json()}
+    okunan = {l["kod"]: l["kablo_turu"] for l in c.get(f"{K}/baglantilar?hepsi=true").json()}
     assert SqlDeposu(motor, "ornek-b").baglanti_kablo_turleri() == {
         "L0001": "Çok modlu fiber OM4 40G (bina içi)", "L0002": "Tek modlu fiber OS2 10G (binalar arası)",
         "L0003": "Tek modlu fiber OS2 10G (binalar arası)", "L0004": "Çok modlu fiber OM4 10G (bina içi)",
@@ -94,9 +94,9 @@ def test_patch_ve_delete(c):
     c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS01", "VM-CS01"]})
     c.post(f"{K}/baglantilar", json={"uclar": ["FAK-AS02", "VM-CS02"]})
     r = c.patch(f"{K}/baglantilar/L0002", json={"yedek": False})
-    assert r.status_code == 200 and r.json()["kayit"]["primary_or_backup"] == "PRIMARY"
-    hepsi = {l["link_id"]: l["primary_or_backup"] for l in c.get(f"{K}/baglantilar", params={"hepsi": "true"}).json()}
-    assert hepsi == {"L0001": "BACKUP", "L0002": "PRIMARY"}
+    assert r.status_code == 200 and r.json()["kayit"]["yedek"] is False
+    hepsi = {l["kod"]: l["yedek"] for l in c.get(f"{K}/baglantilar", params={"hepsi": "true"}).json()}
+    assert hepsi == {"L0001": True, "L0002": False}
     k = c.patch(f"{K}/baglantilar/L0001", json={"srlg": "KANAL-1"}).json()["kayit"]
     assert k["srlg"] == "KANAL-1" and k["kablo_turu"] == "Tek modlu fiber OS2 10G (binalar arası)"   # PATCH yanıtı da
     for govde in ({}, {"yedek": None}, {"uclar": ["A", "B"]}, {"fiber_length_m": "5"}):
@@ -135,6 +135,6 @@ def test_uzun_hat_kaydedilir_kablo_mesafe_uyarisi(c):
                                  "enlem": 38.2, "boylam": 39.0, "bolge": "Uzak"})
     c.post(f"{K}/cihazlar", json={"bina": "UZK", "tur": "ACCESS"})
     r = c.post(f"{K}/baglantilar", json={"uclar": ["UZK-AS01", "VM-CS01"]})
-    assert r.status_code == 201 and int(r.json()["kayit"]["fiber_length_m"]) > 10000
+    assert r.status_code == 201 and r.json()["kayit"]["uzunluk_m"] > 10000
     assert [(u["kural"], u["oge"]) for u in r.json()["uyarilar"] if u["kural"] == "kablo-mesafe"] == [("kablo-mesafe", "L0001")]
     assert ("kablo-mesafe", "L0001") in {(u["kural"], u["oge"]) for u in c.get(f"{K}/uyarilar").json()["uyarilar"]}

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.app.api.bagimliliklar import eski_adres_modeli, kampus_modeli
-from backend.app.api.semalar import OKUMA_HATALARI, HataYaniti, Senaryo
+from backend.app.api.semalar import OKUMA_HATALARI, HataYaniti, Senaryo, baglanti_yaniti, cihaz_yaniti
 from backend.app.servisler import kampus_servisi as servis
 from backend.app.servisler.kampus_servisi import BilinmeyenOge, KampusModeli
 
@@ -44,16 +44,19 @@ def okuma_router(model_bagimliligi: Callable[..., KampusModeli], *, onek: str = 
     def cihazlar(bina: str | None = Query(None, description="Bina kodu, örn. MUH"),
                  tur: str | None = Query(None, description="CORE, DISTRIBUTION, ACCESS, SERVER_SWITCH, AP"),
                  m: KampusModeli = Model):
-        """devices.csv satırları (sentetik). Tek cihazın modeli ve port doluluğu için
+        """Cihaz kayıtları (sentetik): kod, ad, tur, bina, kat (sayı ya da null), yonetim_ip (null = IP'siz),
+        rol, bolge, katman, durum, sentetik. Tek cihazın modeli ve port doluluğu için
         GET /api/kampusler/{kod}/cihazlar/{cihaz_kod}."""
-        return servis.cihazlari_suz(m, bina, tur)
+        return [cihaz_yaniti(d) for d in servis.cihazlari_suz(m, bina, tur)]
 
     @r.get("/baglantilar", tags=topo, summary="Bağlantılar (varsayılan: yalnızca omurga)", responses=OKUMA_HATALARI)
     def baglantilar(hepsi: bool = Query(False, description="true: bina içi bağlantılar dahil tamamı"),
                     m: KampusModeli = Model):
         """Varsayılan olarak binalar arası omurga (bina hattı, dağıtım–çekirdek, çekirdek arası, sunucu hattı);
-        hepsi=true ile AP ve halka bağlantıları dahil. Uzunluklar ölçüm değil K9 tahminidir."""
-        return servis.baglantilari_suz(m, hepsi)
+        hepsi=true ile AP ve halka bağlantıları dahil. Kayıt: kod, kaynak, hedef, tur, hiz_gbps (sayı),
+        uzunluk_m (sayı; bina içiyse null), yedek (bool), uzunluk_dayanagi, srlg, kablo_turu, durum, sentetik.
+        Uzunluklar ölçüm değil K9 tahminidir."""
+        return [baglanti_yaniti(l) for l in servis.baglantilari_suz(m, hepsi)]
 
     @r.get("/bina-sekilleri", tags=topo, summary="Bina taban şekilleri (GeoJSON; 3B görünüm için)",
            responses={**OKUMA_HATALARI, 404: {"model": HataYaniti,

@@ -8,8 +8,8 @@ export default function Hat({ hat, p1, p2, kesildi, hoverli, gece, onClick, onHo
   const matRef = useRef()
   const ilk = useRef(false)
   const parcaRef = useRef()
-  const cekirdek = hat.link_type === 'DIST_CORE'
-  const yedek = hat.primary_or_backup === 'BACKUP'
+  const cekirdek = hat.tur === 'DIST_CORE'
+  const yedek = hat.yedek
   const renkHex = kesildi ? '#D9534F' : cekirdek ? '#2F4B7C' : yedek ? '#9AA6B4' : '#6B7A8F'
   const hedefRenk = useMemo(() => new THREE.Color(renkHex), [renkHex])
 

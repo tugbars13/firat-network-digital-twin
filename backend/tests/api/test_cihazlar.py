@@ -31,7 +31,7 @@ def c(motor):
 
 def test_oneri_yazmaz(c, motor):
     o = c.get(f"{ADRES}/oneri", params={"bina": "SPR", "tur": "ACCESS"}).json()
-    assert (o["device_id"], o["device_name"], o["management_ip"], o["model"], o["region"]) == \
+    assert (o["kod"], o["ad"], o["yonetim_ip"], o["model"], o["bolge"]) == \
            ("SPR-AS01", "Spor Salonu erişim switch'i 1", "10.1.1.1", ERISIM, "Orta")
     assert SqlDeposu(motor, "ornek-b").cihazlar() == []
     assert c.get(f"{ADRES}/oneri", params={"bina": "YOK", "tur": "AP"}).status_code == 422
@@ -42,10 +42,10 @@ def test_ekle_onerilen_degerlerle_201_ve_listede(c, motor):
     r = c.post(ADRES, json={"bina": "SPR", "tur": "AP", "kat": 2})
     assert r.status_code == 201, r.text
     k = r.json()["kayit"]
-    assert (k["device_id"], k["management_ip"], k["floor"], k["model"]) == \
-           ("SPR-AP001", "10.2.1.1", "2", "Kablosuz erişim noktası (çift bant)")
+    assert (k["kod"], k["yonetim_ip"], k["kat"], k["model"]) == \
+           ("SPR-AP001", "10.2.1.1", 2, "Kablosuz erişim noktası (çift bant)")
     assert [u["kural"] for u in r.json()["uyarilar"]] == ["T6-izole-cihaz"]
-    assert [d["device_id"] for d in c.get(ADRES, params={"bina": "SPR"}).json()] == ["SPR-AP001"]
+    assert [d["kod"] for d in c.get(ADRES, params={"bina": "SPR"}).json()] == ["SPR-AP001"]
     # Bina sayımı kendiliğinden güncel (ADR-019): SPR'de artık 1 AP
     assert c.get("/api/kampusler/ornek-b/binalar").json()[0]["ap"] == 1
     # region/layer/synthetic_data "ek"te, model katalog_id'de (ek'e düşmedi)
@@ -59,7 +59,7 @@ def test_ekle_verilen_model_kod_ip(c, motor):
                             "yonetim_ip": "10.1.1.10", "kat": 1, "rol": "uplink-primary", "model": ERISIM})
     assert r.status_code == 201
     k = r.json()["kayit"]
-    assert (k["device_id"], k["device_name"], k["management_ip"], k["role"]) == \
+    assert (k["kod"], k["ad"], k["yonetim_ip"], k["rol"]) == \
            ("SPR-AS10", "Tribün dolabı", "10.1.1.10", "uplink-primary")
     assert SqlDeposu(motor, "ornek-b").cihaz_modelleri() == {"SPR-AS10": ERISIM}
 
@@ -92,7 +92,7 @@ def test_duzenle(c, motor):
     r = c.patch(f"{ADRES}/SPR-AS01", json={"ad": "Kat 1", "kat": 2, "yonetim_ip": "10.1.1.50"})
     assert r.status_code == 200
     k = r.json()["kayit"]
-    assert (k["device_name"], k["floor"], k["management_ip"]) == ("Kat 1", "2", "10.1.1.50")
+    assert (k["ad"], k["kat"], k["yonetim_ip"]) == ("Kat 1", 2, "10.1.1.50")
     assert c.patch(f"{ADRES}/SPR-AS01", json={"yonetim_ip": "10.1.1.2"}).status_code == 409     # SPR-AS02'nin
     assert c.patch(f"{ADRES}/SPR-AS01", json={"model": "Kablosuz erişim noktası (çift bant)"}).status_code == 422
     assert c.patch(f"{ADRES}/YOK-AS01", json={"ad": "x"}).status_code == 404
@@ -156,10 +156,10 @@ def test_katalog_kampusun_altinda_genel_ve_kampuse_ozel(c, motor):
 
 def test_yonetim_ip_null_ip_siz_cihaz_gonderilmezse_oneri(c, motor):
     r = c.post(ADRES, json={"bina": "SPR", "tur": "AP", "yonetim_ip": None})
-    assert r.status_code == 201 and r.json()["kayit"]["management_ip"] == ""
+    assert r.status_code == 201 and r.json()["kayit"]["yonetim_ip"] is None     # yanıtta null = IP'siz
     assert c.post(ADRES, json={"bina": "SPR", "tur": "AP", "yonetim_ip": None}).status_code == 201   # ikinci IP'siz
     r = c.post(ADRES, json={"bina": "SPR", "tur": "AP"})
-    assert r.json()["kayit"]["management_ip"] == "10.2.1.1"                 # alan yok → öneri
+    assert r.json()["kayit"]["yonetim_ip"] == "10.2.1.1"                 # alan yok → öneri
     assert not {"T8-ip-gecersiz", "T8-ip-cakisma"} & {u["kural"] for u in r.json()["uyarilar"]}
     with Session(motor) as s:
         assert sorted(map(str, s.scalars(select(Cihaz.yonetim_ip)))) == ["10.2.1.1", "None", "None"]
@@ -169,9 +169,9 @@ def test_yonetim_ip_null_ip_siz_cihaz_gonderilmezse_oneri(c, motor):
 def test_patch_yonetim_ip_null_ip_kaldirir_digerleri_null_422(c, motor):
     c.post(ADRES, json={"bina": "SPR", "tur": "AP"})
     r = c.patch(f"{ADRES}/SPR-AP001", json={"yonetim_ip": None})
-    assert r.status_code == 200 and r.json()["kayit"]["management_ip"] == ""
+    assert r.status_code == 200 and r.json()["kayit"]["yonetim_ip"] is None
     assert c.patch(f"{ADRES}/SPR-AP001", json={"ad": None}).status_code == 422
-    assert c.patch(f"{ADRES}/SPR-AP001", json={"yonetim_ip": "10.2.1.7"}).json()["kayit"]["management_ip"] == "10.2.1.7"
+    assert c.patch(f"{ADRES}/SPR-AP001", json={"yonetim_ip": "10.2.1.7"}).json()["kayit"]["yonetim_ip"] == "10.2.1.7"
 
 
 def test_csv_deposunda_yazma_405_katalog_okunur():

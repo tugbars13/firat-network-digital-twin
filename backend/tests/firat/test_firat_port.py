@@ -51,10 +51,10 @@ def test_cihaz_detayi_port_dolulugu(firat):
     kullanim = sum(1 for l in CsvDeposu(VERI).baglantilar() if "MUH-AS01" in (l["source_device"], l["target_device"]))
     d = c.get("/api/kampusler/firat/cihazlar/MUH-AS01").json()
     assert d["port"] == {"kullanilan": kullanim, "kapasite": 52, "bos": 52 - kullanim}
-    assert d["model"] == "Erişim switch 48×1G + 4×10G" and d["device_id"] == "MUH-AS01"
+    assert d["model"] == "Erişim switch 48×1G + 4×10G" and d["kod"] == "MUH-AS01"
     assert c.get("/api/kampusler/firat/cihazlar/MUH-AP001").json()["port"] == {"kullanilan": 1, "kapasite": 1, "bos": 0}
     assert c.get("/api/kampusler/firat/cihazlar/YOK-AS01").status_code == 404
-    assert c.get("/api/kampusler/firat/cihazlar/oneri", params={"bina": "MUH", "tur": "AP"}).json()["device_id"] == "MUH-AP065"
+    assert c.get("/api/kampusler/firat/cihazlar/oneri", params={"bina": "MUH", "tur": "AP"}).json()["kod"] == "MUH-AP065"
 
 
 def test_csv_deposunda_detay_kapasitesiz():

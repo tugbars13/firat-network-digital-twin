@@ -4,12 +4,14 @@
     PATCH  /api/kampusler/{kod}/baglantilar/{baglanti}    yalnız yedek (yer değiştirme) ve SRLG
     DELETE /api/kampusler/{kod}/baglantilar/{baglanti}    200 + uyarılar ve özet (H2-K8)
 
-Listeleme okuma router'ındadır (GET .../baglantilar, ?hepsi=true). Router iş kuralı içermez (ADR-003).
+Listeleme okuma router'ındadır (GET .../baglantilar, ?hepsi=true). Router iş kuralı içermez (ADR-003);
+yanıttaki kayıt semalar.baglanti_yaniti ile Türkçe ad ve tipli değere çevrilir.
 """
 from fastapi import APIRouter, Depends
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import VERITABANI_YOK, BaglantiEkle, BaglantiGuncelle, HataYaniti, YazmaYaniti, yazma_yaniti
+from backend.app.api.semalar import (VERITABANI_YOK, BaglantiEkle, BaglantiGuncelle, HataYaniti, YazmaYaniti,
+                                     baglanti_yaniti, yazma_yaniti)
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/baglantilar", tags=["Topoloji"])
@@ -28,7 +30,7 @@ def baglanti_ekle(kod: str, govde: BaglantiEkle, servis: TopolojiServisi = Depen
     """Yalnız iki uç verilir (sıra önemsiz). Tür, yön ve hız uç türlerinden (H2-K4); uzunluk K9 ile (binalar
     arası) ya da boş (bina içi); kablo türü bakır / çok modlu / tek modlu fiber; birincil/yedek grupta eksik
     olana göre. Uzunluk kablo türünün azami sınırını aşarsa kaydedilir ama kablo-mesafe UYARI'sı döner (ADR-022)."""
-    return yazma_yaniti(servis.baglanti_ekle(kod, govde.istek()))
+    return yazma_yaniti(servis.baglanti_ekle(kod, govde.istek()), baglanti_yaniti)
 
 
 @router.patch("/{baglanti_kod}", response_model=YazmaYaniti, summary="Kabloyu düzenle (yedek, SRLG)",
@@ -36,7 +38,8 @@ def baglanti_ekle(kod: str, govde: BaglantiEkle, servis: TopolojiServisi = Depen
 def baglanti_guncelle(kod: str, baglanti_kod: str, govde: BaglantiGuncelle,
                       servis: TopolojiServisi = Depends(topoloji_servisi)):
     """yedek=false: bu hat birincil olur, grubun eski birincili aynı işlemde yedek olur (ve tersi)."""
-    return yazma_yaniti(servis.baglanti_guncelle(kod, baglanti_kod, govde.model_dump(exclude_unset=True)))
+    return yazma_yaniti(servis.baglanti_guncelle(kod, baglanti_kod, govde.model_dump(exclude_unset=True)),
+                        baglanti_yaniti)
 
 
 @router.delete("/{baglanti_kod}", response_model=YazmaYaniti, summary="Kabloyu sil",

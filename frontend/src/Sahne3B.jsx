@@ -333,10 +333,10 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
           const p2 = [m2[0], binaYukseklikByKod[l.b] + 0.3, m2[1]]
           return (
             <Hat
-              key={l.link_id} hat={l} p1={p1} p2={p2} gece={gece}
-              kesildi={kopan.includes(l.link_id)} hoverli={ipucu?.linkId === l.link_id}
-              onClick={() => toggleKopan(l.link_id)}
-              onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { linkId: l.link_id, tip: 'hat' }) : ipucuGizle())}
+              key={l.kod} hat={l} p1={p1} p2={p2} gece={gece}
+              kesildi={kopan.includes(l.kod)} hoverli={ipucu?.linkId === l.kod}
+              onClick={() => toggleKopan(l.kod)}
+              onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { linkId: l.kod, tip: 'hat' }) : ipucuGizle())}
             />
           )
         })}
@@ -359,16 +359,16 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
             </div>
           )
         }
-        const l = hatlar.find((x) => x.link_id === ipucu.linkId)
+        const l = hatlar.find((x) => x.kod === ipucu.linkId)
         if (!l) return null
-        const yedek = l.primary_or_backup === 'BACKUP'
-        const cekirdek = l.link_type === 'DIST_CORE'
+        const yedek = l.yedek
+        const cekirdek = l.tur === 'DIST_CORE'
         return (
           <div className="ipucu-3b" style={{ left: ipucu.x + 14, top: ipucu.y + 10 }}>
-            <b>{l.link_id}</b> · {l.source_device} → {l.target_device}<br />
-            {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.bandwidth_gbps} Gbps
-            {l.fiber_length_m ? ` · ~${l.fiber_length_m} m (tahmini)` : ''}<br />
-            <i>{kopan.includes(l.link_id) ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
+            <b>{l.kod}</b> · {l.kaynak} → {l.hedef}<br />
+            {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.hiz_gbps} Gbps
+            {l.uzunluk_m ? ` · ~${l.uzunluk_m} m (tahmini)` : ''}<br />
+            <i>{kopan.includes(l.kod) ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
           </div>
         )
       })()}

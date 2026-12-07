@@ -43,7 +43,7 @@ def test_cs02_kut_senaryo_b_ile_karsilastirma_ve_geri(firat):
 
     r = c.patch("/api/kampusler/firat/cihazlar/BIDB-CS02", json={"bina": "KUT"})
     assert r.status_code == 200, r.text
-    assert (r.json()["kayit"]["building_id"], r.json()["kayit"]["region"]) == ("KUT", "Orta")
+    assert (r.json()["kayit"]["bina"], r.json()["kayit"]["bolge"]) == ("KUT", "Orta")
     d = SqlDeposu(motor, "firat")
     assert d.cihazlar() == B.cihazlar() and d.binalar() == B.binalar()
     farklar = {(x["link_id"], k) for x, y in zip(d.baglantilar(), B.baglantilar()) for k in x if x[k] != y[k]}

@@ -31,22 +31,22 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         />
         <Sigdir binalar={binalar} />
         {hatlar.map((l) => {
-          const k = kopan.includes(l.link_id)
-          const yedek = l.primary_or_backup === 'BACKUP'
-          const cekirdek = l.link_type === 'DIST_CORE'
+          const k = kopan.includes(l.kod)
+          const yedek = l.yedek
+          const cekirdek = l.tur === 'DIST_CORE'
           const yol = kaydir([binaYeri[l.a], binaYeri[l.b]], yedek ? 0.00008 : 0)
           return (
-            <Polyline key={l.link_id} positions={yol}
+            <Polyline key={l.kod} positions={yol}
               pathOptions={{
                 color: k ? '#D9534F' : cekirdek ? '#2F4B7C' : '#6B7A8F',
                 weight: cekirdek ? 4 : 2.5, opacity: k ? 0.9 : 0.75,
                 dashArray: k ? '2 7' : yedek ? '7 6' : null,
               }}
-              eventHandlers={{ click: () => toggleKopan(l.link_id) }}>
+              eventHandlers={{ click: () => toggleKopan(l.kod) }}>
               <Tooltip sticky>
-                <b>{l.link_id}</b> · {l.source_device} → {l.target_device}<br />
-                {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.bandwidth_gbps} Gbps
-                {l.fiber_length_m ? ` · ~${l.fiber_length_m} m (tahmini)` : ''}<br />
+                <b>{l.kod}</b> · {l.kaynak} → {l.hedef}<br />
+                {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.hiz_gbps} Gbps
+                {l.uzunluk_m ? ` · ~${l.uzunluk_m} m (tahmini)` : ''}<br />
                 <i>{k ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
               </Tooltip>
             </Polyline>

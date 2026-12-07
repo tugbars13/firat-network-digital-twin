@@ -30,11 +30,11 @@ export default function App() {
   }, [kampus, arizali, kopan])
 
   const binaYeri = useMemo(() => Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])), [binalar])
-  const cihazBina = useMemo(() => Object.fromEntries(cihazlar.map((d) => [d.device_id, d.building_id])), [cihazlar])
+  const cihazBina = useMemo(() => Object.fromEntries(cihazlar.map((d) => [d.kod, d.bina])), [cihazlar])
 
   // Haritada/sahnede yalnızca iki farklı binayı birleştiren omurga hatları çizilir
   const hatlar = useMemo(() => baglantilar
-    .map((l) => ({ ...l, a: cihazBina[l.source_device], b: cihazBina[l.target_device] }))
+    .map((l) => ({ ...l, a: cihazBina[l.kaynak], b: cihazBina[l.hedef] }))
     .filter((l) => l.a && l.b && l.a !== l.b && binaYeri[l.a] && binaYeri[l.b]), [baglantilar, cihazBina, binaYeri])
 
   const toggle = (liste, set, id) => set(liste.includes(id) ? liste.filter((x) => x !== id) : [...liste, id])
@@ -44,7 +44,7 @@ export default function App() {
   // her render'da gereksiz yeniden hesaba (ve kamera uçuşunun yanlışlıkla tetiklenmesine) yol açar
   const durum = useCallback((kod) => sonuc?.bina_durumu?.[kod] ?? 'ayakta', [sonuc])
   const bina = binalar.find((b) => b.kod === secili)
-  const binaCihazlari = cihazlar.filter((d) => d.building_id === secili && d.device_type !== 'AP')
+  const binaCihazlari = cihazlar.filter((d) => d.bina === secili && d.tur !== 'AP')
 
   if (hata) return <div className="hata">{hata}</div>
 
@@ -119,11 +119,11 @@ export default function App() {
             <h3>Cihazlar</h3>
             <ul className="cihazlar">
               {binaCihazlari.map((d) => {
-                const a = arizali.includes(d.device_id)
+                const a = arizali.includes(d.kod)
                 return (
-                  <li key={d.device_id}>
-                    <span><b>{d.device_id}</b><small>{TUR_AD[d.device_type]}{d.floor ? ` · ${d.floor}. kat` : ''}</small></span>
-                    <button className={a ? 'dugme' : 'dugme ikincil'} onClick={() => toggle(arizali, setArizali, d.device_id)}>
+                  <li key={d.kod}>
+                    <span><b>{d.kod}</b><small>{TUR_AD[d.tur]}{d.kat ? ` · ${d.kat}. kat` : ''}</small></span>
+                    <button className={a ? 'dugme' : 'dugme ikincil'} onClick={() => toggle(arizali, setArizali, d.kod)}>
                       {a ? 'Onar' : 'Arızalı yap'}
                     </button>
                   </li>

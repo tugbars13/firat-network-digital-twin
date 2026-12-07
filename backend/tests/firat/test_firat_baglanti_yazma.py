@@ -42,7 +42,7 @@ def test_birincil_silinip_yeni_ust_hat_primary_olur(firat):
     r = c.post(ADRES, json={"uclar": ["MUH-AS01", "MUH-DS01"]})
     assert r.status_code == 201
     k = r.json()["kayit"]
-    assert (k["link_id"], k["primary_or_backup"], k["link_type"], k["fiber_length_m"]) == ("L0764", "PRIMARY", "BUILDING_UPLINK", "")
+    assert (k["kod"], k["yedek"], k["tur"], k["uzunluk_m"]) == ("L0764", False, "BUILDING_UPLINK", None)
     assert r.json()["ozet"]["sonra"]["yedeksiz_bina"] == r.json()["ozet"]["once"]["yedeksiz_bina"] - 1
     assert r.json()["uyarilar"] == []          # 4c öncesi burada yapay bir "yeni" 20:1 (MUH) uyarısı dönüyordu
 
@@ -68,8 +68,8 @@ def test_yeni_binalar_arasi_hat_k9_uzunlugunda_tek_modlu(firat):
     assert r.status_code == 201, r.text
     binalar = {b["kod"]: b for b in A.binalar()}
     k = r.json()["kayit"]
-    assert k["fiber_length_m"] == str(mesafe(binalar["MUH"], binalar["TEK"])) and k["srlg"] == "SRLG-MUH-TEK"
-    assert SqlDeposu(motor, "firat").baglanti_kablo_turleri()[k["link_id"]] == "Tek modlu fiber OS2 10G (binalar arası)"
+    assert k["uzunluk_m"] == mesafe(binalar["MUH"], binalar["TEK"]) and k["srlg"] == "SRLG-MUH-TEK"
+    assert SqlDeposu(motor, "firat").baglanti_kablo_turleri()[k["kod"]] == "Tek modlu fiber OS2 10G (binalar arası)"
 
 
 def test_dolu_apye_kablo_api_409(firat):

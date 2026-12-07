@@ -1,4 +1,5 @@
 """API şemaları (DTO): istek gövdelerinin biçimi. pydantic doğrular; yanlış türde alan 422 döner."""
+from collections.abc import Callable
 from enum import Enum
 from typing import Any
 
@@ -112,7 +113,7 @@ class BinaGuncelle(_BinaAlanlari):
 
 # --- cihaz (UC-17, H2 3a) --------------------------------------------------------------------
 # DTO alanları Türkçe; servis ve depo devices.csv sütun adlarıyla çalışır. Çeviri tek yerde: CIHAZ_SUTUNU.
-# Yanıttaki kayıt GET /cihazlar ile aynı biçimdedir (CSV sütun adları) + model.
+# Yanıttaki kayıt GET /cihazlar ile aynı biçimdedir: Türkçe ad ve tipli değer (cihaz_yaniti) + model, port.
 
 class CihazTuru(str, Enum):
     CORE = "CORE"
@@ -306,6 +307,133 @@ def bulgu_dto(b) -> BulguDTO:
     return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge)
 
 
-def yazma_yaniti(sonuc) -> YazmaYaniti:
-    """servisler.topoloji_servisi.YazmaSonucu → YazmaYaniti."""
-    return YazmaYaniti(kayit=sonuc.kayit, uyarilar=[bulgu_dto(b) for b in sonuc.uyarilar], ozet=sonuc.ozet)
+def yazma_yaniti(sonuc, cevir: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> YazmaYaniti:
+    """servisler.topoloji_servisi.YazmaSonucu → YazmaYaniti.
+    cevir: kayıt bir cihaz ya da bağlantı satırıysa cihaz_yaniti / baglanti_yaniti (Türkçe ad + tipli değer).
+    Silme yanıtındaki {"silinen": ...} bir satır değildir; orada cevir verilmez."""
+    kayit = cevir(sonuc.kayit) if cevir and sonuc.kayit is not None else sonuc.kayit
+    return YazmaYaniti(kayit=kayit, uyarilar=[bulgu_dto(b) for b in sonuc.uyarilar], ozet=sonuc.ozet)
+
+
+# --- yanıt çevirisi: cihaz ve bağlantı satırı → Türkçe, tipli kayıt (3 Aralık sonrası, "Bekleyen" bulgu 4) ----
+# Neden? Bina kaydı Türkçe ve tipliydi (kod, kat: sayı, yedek_hat: bool); cihaz ve bağlantı ise CSV sütun
+# adlarıyla ve hep metin dönüyordu ("bandwidth_gbps": "40"). Arayüz (H3) iki dil ve iki tip görmesin.
+# Neden YALNIZ burada (api katmanı)? İç satırlar devices.csv / links.csv biçimidir: kurallar, doğrulayıcı,
+# depo ve dışa aktarma bu adlarla çalışır; onları değiştirmek golden master'ı bozardı. Çeviri tek yerde,
+# tek tabloda; ters yönü de (yanittan_satira) aynı tablodan çıkar, böylece kayıpsızlık test edilebilir
+# (tests/api/test_yanit_cevirisi.py: her Fırat satırı → kayıt → satır birebir aynı).
+# Tablodaki her satır: CSV sütunu → (yanıt adı, metin → değer, değer → metin).
+# Tabloda olmayan sütun (ör. içe aktarılan CSV'nin ek sütunu) ve satıra sonradan eklenen alanlar
+# (model, port, kablo_turu) olduğu gibi geçer.
+
+Donusum = tuple[str, Callable[[str], Any], Callable[[Any], str]]
+
+
+def _ayni(m: str) -> str:
+    return m
+
+
+def _sayi_ya_da_bos(m: str) -> int | float | None:
+    """"40" → 40, "2.5" → 2.5, "" → None. int önce denenir: "40.0" float kalır ve "40.0" olarak geri döner."""
+    if m == "":
+        return None
+    try:
+        return int(m)
+    except ValueError:
+        return float(m)
+
+
+def _sayidan_metne(d: int | float | None) -> str:
+    return "" if d is None else str(d)
+
+
+def _dogruluk(m: str) -> bool:
+    """CSV'deki "True"/"False" → bool. Başka yazım kayıpsız geri çevrilemeyeceği için hata verir."""
+    if m not in ("True", "False"):
+        raise ValueError(f"'True' ya da 'False' bekleniyordu, '{m}' geldi")
+    return m == "True"
+
+
+def _bos_ise_null(m: str) -> str | None:
+    """yonetim_ip: "" (IP'siz cihaz, H2-K12) → null; istekte de null 'IP'siz' demektir."""
+    return m or None
+
+
+def _yedek(m: str) -> bool:
+    """primary_or_backup → yedek (PATCH .../baglantilar gövdesindeki 'yedek' ile aynı anlam)."""
+    if m not in ("PRIMARY", "BACKUP"):
+        raise ValueError(f"'PRIMARY' ya da 'BACKUP' bekleniyordu, '{m}' geldi")
+    return m == "BACKUP"
+
+
+_ORTAK: dict[str, Donusum] = {
+    "status": ("durum", _ayni, _ayni),
+    "synthetic_data": ("sentetik", _dogruluk, str),
+}
+CIHAZ_YANIT_ADI: dict[str, Donusum] = {
+    # İstekteki CIHAZ_SUTUNU'nun tersi (model hariç: satırda zaten "model")
+    **{sutun: (ad, _ayni, _ayni) for ad, sutun in CIHAZ_SUTUNU.items() if ad != "model"},
+    "floor": ("kat", _sayi_ya_da_bos, _sayidan_metne),
+    "management_ip": ("yonetim_ip", _bos_ise_null, lambda d: d or ""),
+    "region": ("bolge", _ayni, _ayni),
+    "layer": ("katman", _ayni, _ayni),
+    **_ORTAK,
+}
+BAGLANTI_YANIT_ADI: dict[str, Donusum] = {
+    "link_id": ("kod", _ayni, _ayni),
+    "source_device": ("kaynak", _ayni, _ayni),
+    "target_device": ("hedef", _ayni, _ayni),
+    "link_type": ("tur", _ayni, _ayni),
+    "bandwidth_gbps": ("hiz_gbps", _sayi_ya_da_bos, _sayidan_metne),
+    "fiber_length_m": ("uzunluk_m", _sayi_ya_da_bos, _sayidan_metne),
+    "primary_or_backup": ("yedek", _yedek, lambda d: "BACKUP" if d else "PRIMARY"),
+    "length_basis": ("uzunluk_dayanagi", _ayni, _ayni),
+    "srlg": ("srlg", _ayni, _ayni),
+    **_ORTAK,
+}
+
+
+def _cevir(satir: dict[str, Any], tablo: dict[str, Donusum]) -> dict[str, Any]:
+    sonuc = {}
+    for k, v in satir.items():
+        if k in tablo:
+            ad, ileri, _ = tablo[k]
+            sonuc[ad] = ileri(v)
+        else:
+            sonuc[k] = v
+    return sonuc
+
+
+def _geri_cevir(kayit: dict[str, Any], tablo: dict[str, Donusum]) -> dict[str, Any]:
+    ters = {ad: (sutun, geri) for sutun, (ad, _, geri) in tablo.items()}
+    sonuc = {}
+    for k, v in kayit.items():
+        if k in ters:
+            sutun, geri = ters[k]
+            sonuc[sutun] = geri(v)
+        else:
+            sonuc[k] = v
+    return sonuc
+
+
+def cihaz_yaniti(satir: dict[str, Any]) -> dict[str, Any]:
+    """devices.csv satırı (+ model, port) → yanıt kaydı. Örn. {"device_id": "MUH-AS01", "floor": "2", ...}
+    → {"kod": "MUH-AS01", "kat": 2, ...}."""
+    return _cevir(satir, CIHAZ_YANIT_ADI)
+
+
+def baglanti_yaniti(satir: dict[str, Any]) -> dict[str, Any]:
+    """links.csv satırı (+ kablo_turu) → yanıt kaydı. Örn. {"link_id": "L0002", "bandwidth_gbps": "40",
+    "fiber_length_m": "1663", "primary_or_backup": "PRIMARY", ...} → {"kod": "L0002", "hiz_gbps": 40,
+    "uzunluk_m": 1663, "yedek": false, ...}."""
+    return _cevir(satir, BAGLANTI_YANIT_ADI)
+
+
+def cihaz_satirina(kayit: dict[str, Any]) -> dict[str, Any]:
+    """cihaz_yaniti'nın tersi. Uygulama kullanmaz; kayıpsızlık testi ve belgeleme için (tablo tek kaynak)."""
+    return _geri_cevir(kayit, CIHAZ_YANIT_ADI)
+
+
+def baglanti_satirina(kayit: dict[str, Any]) -> dict[str, Any]:
+    """baglanti_yaniti'nın tersi (kayıpsızlık testi için)."""
+    return _geri_cevir(kayit, BAGLANTI_YANIT_ADI)

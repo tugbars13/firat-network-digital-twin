@@ -388,3 +388,19 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Karar:** (b). `kampus_servisi.baglanti_gorunumu` okuma (`GET .../baglantilar`) ve yazma yanıtında (POST/PATCH) `kablo_turu` (ad) ekler; fiyat ve sınır `.../katalog/kablolar`'dan ada göre. `kablolar()` okuma arayüzüne (`DepoArayuzu`) taşındı; `CsvDeposu` tohum listeyi verir (CSV = SQL).
 - **Gerekçe:** (a)/(b) tür için ya yanlış eşleşmeyi ya da gereksiz 422'yi bırakırdı; (d) bugün ihtiyaç yok (YAGNI), yeni tür = `BinaTuru`'na bir satır. Kablo türü satıra yazılsa dışa aktarılan CSV ve golden master değişirdi; yanıtta türetmek veriyi değiştirmez (Fırat'ın 763 hattında okunan = veritabanındaki, test).
 - **Bedeli / sınırlılık:** Hoşgörülü eşleştirme kullanıcının yazımını sessizce düzeltir (yanıttaki `tur` düzeltilmiş hâli gösterir). Veritabanında `tur` için CHECK kısıtı yok: liste API ve içe aktarmada denetlenir. Fırat'ta "Veri Merkezi" türlü yeni bina artık 409'dur (BIDB zaten veri merkezi). Mesaj düzeltmeleri (K7 "hiç bina hattı yok", K2/K5 "K2 kuralı 12 AP öneriyor", SPOF çoğul "binalarını") davranışı değiştirmez; bulgu kimlikleri ve sayıları aynı.
+
+## ADR-025 · Cihaz ve bağlantı yanıtı Türkçe adlı ve tipli (yalnız yanıt katmanında, 7 Aralık)
+
+- **Bağlam:** Bina kaydı Türkçe ve tipliydi (`kod`, `kat`: sayı, `yedek_hat`: bool), cihaz ve bağlantı kaydı ise CSV sütun adlarıyla ve hep metindi (`"device_id"`, `"bandwidth_gbps": "40"`, `"primary_or_backup": "BACKUP"`). İstekte cihaz alanları zaten Türkçeydi (`CIHAZ_SUTUNU`), bu yüzden kullanıcı okuduğu kaydı aynen geri gönderemiyordu. H3 arayüzü iki dil ve iki tip görecekti.
+- **Seçenekler:** (a) yanıt katmanında tek çeviri tablosu; (b) iç satırları, CSV'leri ve veritabanı eşlemesini Türkçeleştirmek; (c) her uçta ayrı ayrı pydantic yanıt modeli.
+- **Karar:** (a). `api/semalar.py`: `CIHAZ_YANIT_ADI`, `BAGLANTI_YANIT_ADI`. Her satır şu üçlüdür: CSV sütunu → (yanıt adı, metin → değer, değer → metin). Cihaz adları istekteki `CIHAZ_SUTUNU`'nun tersidir, ek olarak `bolge`, `katman`, `durum`, `sentetik` gelir. Bağlantı adları: `kod`, `kaynak`, `hedef`, `tur`, `hiz_gbps`, `uzunluk_m`, `yedek`, `uzunluk_dayanagi`, `srlg`, `durum`, `sentetik`. Değerler tiplidir:
+  - `hiz_gbps` ve `uzunluk_m` sayıdır; `uzunluk_m` bina içi hatta null olur.
+  - `yedek` bool'dur, PATCH gövdesindeki `yedek` ile aynıdır.
+  - `sentetik` bool'dur.
+  - `kat` sayı ya da null'dır.
+  - `yonetim_ip` IP'siz cihazda null olur (istekteki null ile aynı, H2-K12).
+  - `tur` değerleri teknik kod olarak kalır (BUILDING_UPLINK, AP...).
+
+  Çeviri yalnız `api/` katmanında uygulanır: liste, detay, öneri ve POST/PATCH yanıtındaki `kayit`. Eski `/api` adresleri aynı router fabrikasından kurulduğu için çeviriyi kendiliğinden alır. Tabloda olmayan alanlar olduğu gibi geçer: `model`, `port`, `kablo_turu` ve içe aktarılan CSV'nin ek sütunları.
+- **Gerekçe:** Kurallar, doğrulayıcı, depo ve dışa aktarma CSV adlarıyla çalışır. (b) bunların hepsine dokunurdu ve golden master'ı bozardı. (c) aynı eşlemeyi birden fazla yere dağıtırdı. Tek tablo ters yönü de verdiği için kayıpsızlık test edilebilir: 733 cihaz ve 763 bağlantının her biri yanıt kaydından geri çevrilince deponun satırını birebir verir. Bu, CSV ve veritabanı depolarında, eski ve yeni adreste denendi (`tests/firat/test_firat_yanit_cevirisi.py`).
+- **Bedeli / sınırlılık:** Bu API'de bir sözleşme değişikliğidir: frontend'in 4 dosyası (App, Harita2B, Sahne3B, 3b/Hat) uyarlandı. CSV'de "True"/"False" ve "PRIMARY"/"BACKUP" dışındaki bir değer kayıpsız çevrilemez, bu durumda çeviri hata verir (sessizce yanlış bool üretmez). Bu değerleri bugün yalnız içe aktarma ve servis yazıyor. OpenAPI'de kayıt alanları docstring'de anlatılıyor, ayrı bir şema modeli yok.

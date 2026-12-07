@@ -6,14 +6,16 @@
     DELETE /api/kampusler/{kod}/cihazlar/{cihaz_kod}        bağlantısı varsa 409 + liste; ?zincir=true
 
 Router iş kuralı içermez (ADR-003): DTO denetler (422), Türkçe alan adlarını devices.csv sütunlarına
-çevirir (semalar.CIHAZ_SUTUNU), servisi çağırır. Listeleme okuma router'ındadır (api/kampus_okuma.py).
+çevirir (semalar.CIHAZ_SUTUNU), servisi çağırır;
+yanıttaki kaydı Türkçe ad ve tipli değere çevirir (semalar.cihaz_yaniti). Listeleme okuma router'ındadır (api/kampus_okuma.py).
     GET    /api/kampusler/{kod}/cihazlar/{cihaz_kod}        detay: model + port doluluğu (3b, H2-K6)
 Not: /oneri, /{cihaz_kod}'dan önce tanımlanır; yoksa 'oneri' bir cihaz kodu sanılırdı.
 """
 from fastapi import APIRouter, Depends, Query
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import VERITABANI_YOK, CihazEkle, CihazGuncelle, CihazTuru, HataYaniti, YazmaYaniti, yazma_yaniti
+from backend.app.api.semalar import (VERITABANI_YOK, CihazEkle, CihazGuncelle, CihazTuru, HataYaniti, YazmaYaniti,
+                                     cihaz_yaniti, yazma_yaniti)
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/cihazlar", tags=["Topoloji"])
@@ -31,15 +33,15 @@ def cihaz_oneri(kod: str, bina: str = Query(..., description="Bina kodu, örn. M
                 tur: CihazTuru = Query(..., description="Cihaz türü"),
                 servis: TopolojiServisi = Depends(topoloji_servisi)):
     """Hiçbir şey yazmaz. Arayüz formu bununla doldurur; kullanıcı değiştirmezse POST aynı değerleri üretir."""
-    return servis.cihaz_oneri(kod, bina, tur.value)
+    return cihaz_yaniti(servis.cihaz_oneri(kod, bina, tur.value))
 
 
 @router.get("/{cihaz_kod}", summary="Cihaz detayı (model ve port doluluğu dahil)",
             responses={404: _HATALAR[404], **VERITABANI_YOK})
 def cihaz_detayi(kod: str, cihaz_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
-    """devices.csv satırı + katalog modeli + port: {kullanilan, kapasite, bos} (H2-K6: kapasite = port +
+    """Cihaz kaydı (GET /cihazlar ile aynı alanlar) + katalog modeli + port: {kullanilan, kapasite, bos} (H2-K6: kapasite = port +
     uplink sayısı, her kablo 1 port). Arayüzdeki "12/52" doluluk çubuğu bununla çizilir."""
-    return servis.cihaz_detayi(kod, cihaz_kod)
+    return cihaz_yaniti(servis.cihaz_detayi(kod, cihaz_kod))
 
 
 @router.post("", status_code=201, response_model=YazmaYaniti, summary="Cihaz ekle",
@@ -48,7 +50,7 @@ def cihaz_ekle(kod: str, govde: CihazEkle, servis: TopolojiServisi = Depends(top
     """Yalnız bina ve tür zorunlu. Kod, ad, yönetim IP'si ve rol verilmezse önerilir (/oneri ile aynı);
     "yonetim_ip": null → IP'siz cihaz (H2-K12). Model verilmezse türün varsayılanı. Yanıtta cihaz kaydı
     (port doluluğu dahil) ve bu eklemenin getirdiği uyarılar (ör. kablosu yok: T6)."""
-    return yazma_yaniti(servis.cihaz_ekle(kod, govde.satir()))
+    return yazma_yaniti(servis.cihaz_ekle(kod, govde.satir()), cihaz_yaniti)
 
 
 @router.patch("/{cihaz_kod}", response_model=YazmaYaniti, summary="Cihazı düzenle",
@@ -57,7 +59,7 @@ def cihaz_guncelle(kod: str, cihaz_kod: str, govde: CihazGuncelle,
                    servis: TopolojiServisi = Depends(topoloji_servisi)):
     """Ad, kat, yönetim IP'si (null = kaldır), rol, model. bina verilirse cihaz TAŞINIR: hatlarının uzunluğu (K9),
     dayanağı, SRLG'si ve kablo türü aynı işlemde yenilenir; kod değişmez (Senaryo B: BIDB-CS02 → KUT)."""
-    return yazma_yaniti(servis.cihaz_guncelle(kod, cihaz_kod, govde.satir()))
+    return yazma_yaniti(servis.cihaz_guncelle(kod, cihaz_kod, govde.satir()), cihaz_yaniti)
 
 
 @router.delete("/{cihaz_kod}", response_model=YazmaYaniti, summary="Cihazı sil",

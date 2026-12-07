@@ -35,7 +35,7 @@ def test_ap_ekle_firat_duzeninde_sil_veri_ayni(firat):
     r = c.post(ADRES, json={"bina": "MUH", "tur": "AP", "kat": 5})
     assert r.status_code == 201, r.text
     k = r.json()["kayit"]
-    assert (k["device_id"], k["management_ip"], k["region"], k["layer"]) == ("MUH-AP065", "10.2.3.65", "Batı", "Kablosuz")
+    assert (k["kod"], k["yonetim_ip"], k["bolge"], k["katman"]) == ("MUH-AP065", "10.2.3.65", "Batı", "Kablosuz")
     muh = next(b for b in c.get("/api/kampusler/firat/binalar").json() if b["kod"] == "MUH")
     assert muh["ap"] == 65
     assert c.delete(f"{ADRES}/MUH-AP065").status_code == 200
