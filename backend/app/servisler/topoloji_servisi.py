@@ -23,6 +23,7 @@ from threading import Lock
 from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.baglanti_adaylari import AdayListesi, baglanti_adaylari
 from backend.app.alan.baglanti_turu import baglanti_turu_bul, eksik_rol, gruptaki_roller, ust_hat_grubu
 from backend.app.alan.bina_degisiklikleri import bina_baglilari, k9_degisiklikleri, silme_degisiklikleri
 from backend.app.alan.cihaz_onerisi import cihaz_onerisi
@@ -251,6 +252,15 @@ class TopolojiServisi:
 
 
     # --- bağlantı (UC-18, parça 4a) --------------------------------------------------------------
+
+    def baglanti_adaylari(self, kampus_kod: str, kaynak: str) -> AdayListesi:
+        """kaynak cihazdan kablo çekilebilecek cihazlar ve elenenler (okuma; yazmaz; ADR-028).
+        POST /baglantilar'ın aynı kurallarıyla hesaplanır (alan/baglanti_adaylari.py). Cihaz yoksa 404."""
+        ag = self.onbellek.getir(kampus_kod).ag
+        try:
+            return baglanti_adaylari(ag, kaynak)
+        except KeyError:
+            raise KayitBulunamadi(f"Cihaz '{kaynak}' bu kampüste yok") from None
 
     def baglanti_ekle(self, kampus_kod: str, istek: dict[str, Any]) -> YazmaSonucu:
         """Yeni kablo. istek: uclar (iki cihaz kodu, sıra önemsiz); isteğe bağlı link_id, yedek (bool), srlg.

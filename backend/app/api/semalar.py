@@ -253,6 +253,29 @@ class BaglantiGuncelle(BaseModel):
         return self
 
 
+class BaglantiAdayi(BaseModel):
+    kod: str = Field(examples=["MUH-AS03"])
+    baglanti_turu: str = Field(examples=["BUILDING_UPLINK"], description="Eklenirse alacağı tür (H2-K4)")
+    hiz_gbps: int | float = Field(examples=[10])
+    yedek: bool | None = Field(None, description="Üst hatta eklenirse alacağı rol (eksik olan); üst hat değilse null")
+
+
+class BaglantiAdaylari(BaseModel):
+    """Bir cihazdan kablo çekilebilecek cihazlar (ADR-028). Hiçbir şey yazmaz; POST /baglantilar'ın kurallarıyla
+    hesaplanır. elenen: neden → cihaz kodları (tanimsiz-tur → 422, ayni-kablo / port-dolu / ust-hat-siniri → 409)."""
+    kaynak: str
+    kaynak_dolu: bool = Field(description="Kaynağın boş portu yok: hiçbir cihaz aday değil")
+    adaylar: list[BaglantiAdayi]
+    elenen: dict[str, list[str]]
+
+
+def adaylar_yaniti(a) -> BaglantiAdaylari:
+    return BaglantiAdaylari(kaynak=a.kaynak, kaynak_dolu=a.kaynak_dolu, elenen=a.elenen,
+                            adaylar=[BaglantiAdayi(kod=x.kod, baglanti_turu=x.baglanti_turu,
+                                                   hiz_gbps=_sayi_ya_da_bos(x.hiz_gbps), yedek=x.yedek)
+                                     for x in a.adaylar])
+
+
 class KampusBilgisi(BaseModel):
     kod: str
     ad: str

@@ -490,6 +490,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Karar:** (b). Yanıt, kaynağa bağlanabilecek (tür izinli ve boş portu olan) cihazların listesidir. Hiçbir şey yazmaz.
 - **Gerekçe:** Kural tek yerde kalır; frontend ile backend farklı karar veremez. (c) kullanıcıyı hata yaparak öğrenmeye zorlar.
 - **Bedeli:** Sürükleme başına bir istek (önbellekli). Uygulama P3'te.
+- **Uygulama (P3a, 8 Aralık; backend):**
+  - Saf fonksiyon `alan/baglanti_adaylari.py: baglanti_adaylari(ag, kaynak)` → `AdayListesi(kaynak, kaynak_dolu, adaylar, elenen)`; servis `TopolojiServisi.baglanti_adaylari` (cihaz yoksa 404); uç `GET /api/kampusler/{kod}/baglantilar/adaylar?kaynak=X` (yazmaz; CSV deposunda da çalışır).
+  - POST `/baglantilar`'ın **aynı** kurallarını sırayla uygular; kararda yazan iki ölçüte (tür, boş port) iki ölçüt daha eklendi, çünkü POST bunları da reddediyor:
+
+    | Elenme nedeni | Kural | POST'ta |
+    |---|---|---|
+    | `tanimsiz-tur` | tür tablosu; bakır/halka bina dışına çıkamaz (H2-K4) | 422 |
+    | `ayni-kablo` | iki cihaz arasında aynı türde kablo var (T5, H2-K5) | 409 |
+    | `port-dolu` | hedefin boş portu yok (H2-K6) | 409 |
+    | `ust-hat-siniri` | üst hat grubunda birincil ve yedek zaten var (ADR-023) | 409 |
+
+    Kaynağın kendi portu doluysa `kaynak_dolu: true` ve aday yok (ör. Fırat'ta her AP: tek portu dolu).
+  - Her adayda eklenirse alacağı tür, hız ve (üst hatta) rol: `yedek` = grupta eksik olan rol (POST'taki `eksik_rol` ile aynı).
+  - Elenenler nedene göre kod listesi olarak döner: arayüz soluk cihazın üzerinde "neden bağlanamaz" gösterebilir.
+  - Modeli bilinmeyen cihazda (CSV deposu) port denetlenmez; POST'ta da denetlenmez, tutarlı.
+  - **Kanıt** (`tests/firat/test_firat_adaylar.py`, Fırat'ın test veritabanı kopyası): 5 kaynakta (MUH-DS01, MUH-AS01, TIP-AS02, BIDB-SS01, BIDB-CS01) adaylardan örnekler gerçekten eklenir (tür, hız, rol adaydakiyle aynı) ve geri silinir; her elenme nedeninden bir cihaz eklenmeye çalışılır ve beklenen hatayla (422/409) reddedilir. Her neden ayrıca küçük örnek ağda (`tests/alan/test_baglanti_adaylari.py`).
+  - Bedeli: her istekte bütün cihazlar taranır (Fırat'ta 733; tek geçiş, önbellekteki modelden). Arayüz kısmı P3b'de.
 
 ## ADR-029 · Bina taşımada şekil kaydırma; şekilsiz bina kutusu (H3, 7 Aralık)
 

@@ -1,5 +1,6 @@
 """Bağlantı yazma uç noktaları (UC-18, parça 4a):
 
+    GET    /api/kampusler/{kod}/baglantilar/adaylar?kaynak=X  X'ten kablo çekilebilecek cihazlar (yazmaz; ADR-028)
     POST   /api/kampusler/{kod}/baglantilar               iki uç ver; tür, yön, hız, uzunluk, kablo türü türetilir
     PATCH  /api/kampusler/{kod}/baglantilar/{baglanti}    yalnız yedek (yer değiştirme) ve SRLG
     DELETE /api/kampusler/{kod}/baglantilar/{baglanti}    200 + uyarılar ve özet (H2-K8)
@@ -7,11 +8,11 @@
 Listeleme okuma router'ındadır (GET .../baglantilar, ?hepsi=true). Router iş kuralı içermez (ADR-003);
 yanıttaki kayıt semalar.baglanti_yaniti ile Türkçe ad ve tipli değere çevrilir.
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from backend.app.api.bagimliliklar import topoloji_servisi
-from backend.app.api.semalar import (VERITABANI_YOK, BaglantiEkle, BaglantiGuncelle, HataYaniti, YazmaYaniti,
-                                     baglanti_yaniti, yazma_yaniti)
+from backend.app.api.semalar import (VERITABANI_YOK, BaglantiAdaylari, BaglantiEkle, BaglantiGuncelle, HataYaniti,
+                                     YazmaYaniti, adaylar_yaniti, baglanti_yaniti, yazma_yaniti)
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/baglantilar", tags=["Topoloji"])
@@ -20,6 +21,17 @@ _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bağlantı 
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
             **VERITABANI_YOK,
             422: {"model": HataYaniti, "description": "Gövde geçersiz; uç yok; tanımsız bağlantı türü (H2-K4)"}}
+
+
+@router.get("/adaylar", response_model=BaglantiAdaylari, summary="Kablo çekilebilecek cihazlar",
+            responses={404: _HATALAR[404], **VERITABANI_YOK})
+def baglanti_adaylari(kod: str, kaynak: str = Query(..., description="Kablonun çekileceği cihaz, ör. MUH-AS01"),
+                      servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Hiçbir şey yazmaz. kaynak cihazdan kablo çekilebilecek cihazlar (eklenirse alacağı tür, hız, rol) ve
+    elenenler nedenleriyle. POST /baglantilar'ın kurallarıyla aynı: tür tablosu (H2-K4), aynı kablo (T5), port
+    doluluğu (H2-K6), üst hat sınırı (ADR-023). Arayüz kablo sürüklerken bağlanamayacak cihazları soluk gösterir.
+    CSV deposunda da çalışır (okuma); orada model olmadığı için port denetlenmez."""
+    return adaylar_yaniti(servis.baglanti_adaylari(kod, kaynak))
 
 
 @router.post("", status_code=201, response_model=YazmaYaniti, summary="Kablo ekle",
