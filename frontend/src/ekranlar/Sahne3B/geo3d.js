@@ -1,6 +1,6 @@
 // Saf geometri yardımcıları: lon/lat -> yerel metre, pencere/çatı/ağaç yerleşimi.
 // Üç.js'e özgü hiçbir şey burada yok; bu yüzden test edip anlaması kolay.
-import { enlemBoylamMetre } from '../geo.js'
+import { enlemBoylamMetre } from '../../alan/geo.js'
 
 // GeoJSON halkası (kapalı, son nokta ilkiyle aynı) -> [[dogu, kuzey], ...] (açık, kapanış tekrarı atılmış)
 export function halkaYerelMetre(halkaLonLat, merkez) {

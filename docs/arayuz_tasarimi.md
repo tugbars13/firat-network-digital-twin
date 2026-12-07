@@ -212,7 +212,9 @@ Binaya tıklanınca veri merkezine giden birincil / yedek yollar vurgulanır; or
 | 3 | Ayarlar → yalnız gösterim |
 | 4 | Analiz panosunda grafikler azaltılır (senaryo + tablo kalır) |
 
-**Kırpılmaz:** Mantıksal topoloji, arıza simülasyonu, Harita'da bina ekleme, Uyarılar, Taslaklar.
+**Kırpılmaz:** Mantıksal topoloji, arıza simülasyonu, Harita'da bina ekleme, Uyarılar, Taslaklar, Katalog'da "Yeni model" formu (7 Aralık kararı: danışmanın ilk isteği "parçaları kendimiz ekleyebilelim").
+
+H3 içindeki ayrıntılı kırpma sırası bölüm 9'dadır.
 
 ---
 
@@ -235,3 +237,81 @@ Karar (7 Aralık 2026): Geçmiş sekmesi olay günlüğüdür (4.7). "Eski sür�
 Tasarım kanvası: https://claude.ai/artifact/74xoapdxrcFqAfHjty8hDV
 
 10 ekranlı ilk taslaktır. Köşeli parantezli değerler örnektir. Canlı durum ve Zaman çizelgesi çizimlerinin içerikleri yukarıdaki ekranlara taşındı.
+
+---
+
+## 9. H3 kararları (7 Aralık 2026)
+
+Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 günlük tablosunun yerini bu bölüm aldı. Gerekçeler ADR-026…030'dadır (`docs/mimari_kararlar.md`).
+
+### Parçalar
+
+| # | Tarih | Parça | Backend eklemesi |
+| --- | --- | --- | --- |
+| P0 | 8 Ara | Belgeler: H3 kararları, ADR-026…030, CLAUDE.md kapsam dışı | — |
+| P1 | 8 Ara | Frontend temeli + ortak iskelet (tasarım dili, üst çubuk, kampüs seçici, sekmeler, sağlık sayaçları); mevcut Harita ve 3B iskeletin içine taşınır; Fırat sabitleri veriden türetilir | — |
+| P2 | 9 Ara | Mantıksal topoloji (okuma): React Flow, katmanlı yerleşim, gruplar, kablo çizim dili, seçili öğe paneli, port çubuğu | — |
+| P3 | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
+| P4 | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | — |
+| P5 | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu | Taşımada şekil kaydırma; `GET binalar/{kod}` |
+| P6 | 12 Ara | Uyarılar ekranı | — |
+| P7 | 13 Ara | Katalog + "Yeni model" formu | `POST katalog/cihazlar`; kullanım sayısı |
+| P8 | 14 Ara | Analiz panosu | `GET /kapasite`, `GET /yedeklilik` |
+| P9 | 15 Ara | Canlı durum düğmesi | Cihaz PATCH'te `durum` |
+| P10 | 15–16 Ara | 3B eklemeleri (kırpılabilir) | — |
+| P11 | 16 Ara | Tampon: eski `/api` adreslerinin kaldırılması, uçtan uca deneme, danışmana gösterim | Eski router silinir |
+
+**Takvim kontrolü:** 10 Aralık akşamı (P4 sonu) plan ile gerçek karşılaştırılır ve raporlanır.
+
+### Teknik kararlar
+
+| # | Konu | Karar | ADR |
+| --- | --- | --- | --- |
+| K1 | Topoloji kütüphanesi | `@xyflow/react` 12 (React Flow) | 027 |
+| K2 | Katmanlı yerleşim | Elle: çekirdek / dağıtım / bina grupları sabit satırlarda, grup içi kat ve tür sırasıyla | 027 |
+| K3 | Stil | CSS değişkenleri + CSS Modules | 026 |
+| K4 | Sunucu verisi | TanStack Query 5 (yazmadan sonra ilgili sorgular geçersiz kılınır) | 026 |
+| K5 | Ortak arayüz durumu | React Context + useReducer | 026 |
+| K6 | Sekmeler | react-router 7 (adres: kampüs + sekme + seçili öğe) | 026 |
+| K7 | 733 cihazda performans | Gruplar varsayılan kapalı; AP'ler switch altında sayaç düğümünde; hedef açma/kapama < 200 ms | 027 |
+| K8 | Bağlanamayan cihazları soluk gösterme | Backend aday ucu (kural tek yerde) | 028 |
+| K9 | Canlı durumun analize etkisi | `down` cihaz analizde arızalı sayılır; simülasyon bunun üstüne eklenir | 030 |
+| K10 | Elle denemelerin verisi | Ayrı kampüs `firat-deneme` (içe aktarma Tuğba'nın onayıyla) | 026 |
+| K11 | Fontlar | `@fontsource` paketleri (yerel; demoda internet gerekmez) | 026 |
+| K12 | Analiz grafikleri | Elle SVG | 026 |
+| K13 | Frontend testleri | Vitest + Testing Library; Playwright duman testi H5'te | 026 |
+| K14 | 2B harita karosu | ~~CARTO koyu karo~~ → **güncellendi (7 Aralık):** varsayılan karosuz koyu zemin; OSM karosu CSS filtresiyle koyulaştırılmış, isteğe bağlı katman (atıf görünür, OSM karo kullanım kurallarına uyulur). P5'te uygulanır | 026 |
+
+### Kırpma sırası (H3)
+
+| Sıra | Kırpılan |
+| --- | --- |
+| 1 | P10 3B eklemeleri (şekilsiz bina kutusu P5'te olduğu için yeni bina yine görünür) |
+| 2 | P8 Analiz grafikleri azaltılır (senaryo + tablo kalır) |
+| 3 | P9 canlı durum H4 başına kayar |
+
+**Kırpılmaz:** Mantıksal (P2–P3), arıza simülasyonu (P4), Harita bina ekleme (P5), Uyarılar (P6), Katalog + "Yeni model" formu (P7).
+
+**Yol izleme:** H3'te yok; zaman kalırsa H4'te değerlendirilir.
+
+### Kontrol sonuçları (7 Aralık, kod okundu)
+
+| Konu | Bugün | Karar |
+| --- | --- | --- |
+| Bina taşınınca şekil | Kaymıyor: `sekil` yalnız içe aktarmada yazılıyor | P5: konum değişince şekil aynı işlemde Δenlem/Δboylam kadar kaydırılır (ADR-029) |
+| Şekli olmayan bina 3B'de | Hiç çizilmiyor | P5: kat × 3,5 m yükseklikte basit kutu (mevcut veride BIDB 3 kat = 10,5 m) (ADR-029) |
+| Şekil kaynağı ve atıf | 3 bina OpenStreetMap, 17 bina temsilî; 3B lejantında "© OpenStreetMap katkıcıları", 2B'de karo atfı var | Koyu temada da görünür kalır; taşınan OSM binasında kaynak korunur |
+| 2B karo (P1 elle kontrolünde görüldü) | CARTO karoları (açık ve koyu) API anahtarı olmadan "API KEY REQUIRED" filigranıyla geliyor; P1 öncesinde de aynı adres | Karar (Tuğba, 7 Aralık): K14 güncellendi (yukarıdaki tablo); P5'te uygulanır |
+| 3B'de boş beyaz etiket kutuları (IIBF, SPB çevresi) | P1 öncesinden: kutu derinlik testsiz, yazı derinlik testli çiziliyordu; çakışma yüzünden aşağı kaydırılan etiketin yazısı başka binanın arkasında kalıyordu | P1'de düzeltildi: yazı da derinlik testsiz (`Etiketler.jsx`) |
+
+### Ekran genişlikleri (7 Aralık, P1 elle kontrol bulgusu)
+
+Arayüz tek bir ekrana göre değil, yaygın genişliklere göre tasarlanır: **1024** (desteklenen en küçük), **1280** (projektör), **1366** (en yaygın laptop), **1440**, **1920** px. Hiçbir genişlikte sayfa yatay kaymaz.
+
+- Üst çubuk ≥ 1680 px'te tek satır, 1024–1679 px'te iki satır (sekmeler alt satırda), 1024 altında üç satır.
+- Kampüs seçici kısa adı gösterir ("Fırat Üniversitesi" + "sentetik" rozeti); uzun ad listede ve ipucunda.
+- Sayaçlar 1280 px altında kısa etiketle (SPOF, Yedeksiz, 20:1, Çevrimdışı); tam etiket ve açıklama ipucunda.
+- Yan panel genişliği ekranla değişir (280–380 px) ve kapatılabilir (görünümün sağ kenarındaki düğme).
+- 1024 px altında "Bu uygulama en az 1024 px genişlikte en iyi görünür." notu.
+- Kanıt: `frontend/e2e/genislik.spec.js` (Playwright, `npm run test:e2e`): 5 genişlikte + 800 px'te `scrollWidth <= innerWidth` ve üst çubukta ekran dışına taşan öğe yok; ekran görüntüleri `frontend/test-sonuclari/` (depoya girmez). K13'teki uçtan uca testin ilk adımı.
+

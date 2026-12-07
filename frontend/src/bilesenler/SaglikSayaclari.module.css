@@ -1,0 +1,16 @@
+.sayaclar { list-style: none; display: flex; flex-wrap: wrap; gap: var(--bosluk-2); margin: 0; padding: 0; min-width: 0; }
+.sayac { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: var(--kose-kucuk);
+  background: var(--panel-2); border: 1px solid var(--kenar); white-space: nowrap; }
+.sayac b { font-family: var(--yazi-kod); font-size: 15px; }
+.sayac span { font-size: 12px; color: var(--metin-2); }
+.iyi b { color: var(--durum-iyi); }
+.uyari b { color: var(--durum-uyari); }
+.hata b { color: var(--durum-hata); }
+.bilinmiyor b { color: var(--metin-2); }
+/* geniş ekranda tam etiket, 1280 px altında kısa etiket (tam etiket ve açıklama ipucunda) */
+.kisa { display: none; }
+@media (max-width: 1279px) {
+  .uzun { display: none; }
+  .kisa { display: inline; }
+  .sayac { padding: 6px 8px; }
+}

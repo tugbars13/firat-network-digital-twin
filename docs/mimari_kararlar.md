@@ -404,3 +404,91 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   Çeviri yalnız `api/` katmanında uygulanır: liste, detay, öneri ve POST/PATCH yanıtındaki `kayit`. Eski `/api` adresleri aynı router fabrikasından kurulduğu için çeviriyi kendiliğinden alır. Tabloda olmayan alanlar olduğu gibi geçer: `model`, `port`, `kablo_turu` ve içe aktarılan CSV'nin ek sütunları.
 - **Gerekçe:** Kurallar, doğrulayıcı, depo ve dışa aktarma CSV adlarıyla çalışır. (b) bunların hepsine dokunurdu ve golden master'ı bozardı. (c) aynı eşlemeyi birden fazla yere dağıtırdı. Tek tablo ters yönü de verdiği için kayıpsızlık test edilebilir: 733 cihaz ve 763 bağlantının her biri yanıt kaydından geri çevrilince deponun satırını birebir verir. Bu, CSV ve veritabanı depolarında, eski ve yeni adreste denendi (`tests/firat/test_firat_yanit_cevirisi.py`).
 - **Bedeli / sınırlılık:** Bu API'de bir sözleşme değişikliğidir: frontend'in 4 dosyası (App, Harita2B, Sahne3B, 3b/Hat) uyarlandı. CSV'de "True"/"False" ve "PRIMARY"/"BACKUP" dışındaki bir değer kayıpsız çevrilemez, bu durumda çeviri hata verir (sessizce yanlış bool üretmez). Bu değerleri bugün yalnız içe aktarma ve servis yazıyor. OpenAPI'de kayıt alanları docstring'de anlatılıyor, ayrı bir şema modeli yok.
+
+## ADR-026 · Frontend mimarisi: katmanlar, sunucu verisi, yönlendirme, stil, test (H3, 7 Aralık)
+
+- **Bağlam:** H3'te arayüz tek `App.jsx` + iki görünümden 7 ekranlı, yazma yapan bir uygulamaya büyüyor (`docs/arayuz_tasarimi.md`). Bugün sunucu verisi elle `fetch` ile alınıyor, stil tek global CSS'te, test yok. Fırat'a özgü sabitler kodda duruyor (`OMURGA_BINA`, `HAZIR`, `merkez = 'BIDB'`). Danışman profesyonel bir görünüm bekliyor; Tuğba her katmanı jüriye anlatabilmeli.
+- **Seçenekler:**
+  - Sunucu verisi (K4): (a) elle `fetch` + kendi kancalar; (b) TanStack Query.
+  - Ortak durum (K5): (a) Context + useReducer; (b) Zustand.
+  - Sekmeler (K6): (a) react-router; (b) yalnız durum.
+  - Stil (K3): (a) global CSS; (b) CSS değişkenleri + CSS Modules; (c) Tailwind.
+  - Test (K13): (a) Vitest + Testing Library; (b) + Playwright.
+  - Fontlar (K11): (a) CDN; (b) yerel paket.
+  - Grafik (K12): (a) elle SVG; (b) Recharts.
+  - Karo (K14): (a) CARTO koyu; (b) karosuz; (c) OSM karosu CSS filtresiyle koyulaştırılmış.
+  - Elle deneme verisi (K10): (a) `firat`; (b) ayrı `firat-deneme` kampüsü; (c) ayrı veritabanı.
+- **Karar (Tuğba, 7 Aralık):** K4 (b), K5 (a), K6 (a), K3 (b), K13 (a) ve Playwright duman testi H5'te, K11 (b), K12 (a), K14 (a), K10 (b). **K14 güncellendi (7 Aralık):** CARTO karoları artık API anahtarı istiyor (anahtarsız istekte "API KEY REQUIRED" filigranı; P1 elle kontrolünde görüldü). Yeni karar: **varsayılan karosuz koyu zemin** (bina noktaları ve hatlar; internet gerekmez, demoda en güvenli), **OSM karosu CSS filtresiyle koyulaştırılmış isteğe bağlı katman** (atıf görünür; OSM karo kullanım kurallarına uyulur: atıf, yalnız etkileşimli kullanım, toplu indirme yok). P5'te uygulanır. Klasörler backend katmanlarının karşılığıdır:
+
+  | Frontend klasörü | Backend karşılığı | Görevi |
+  | --- | --- | --- |
+  | `api/` | `depo/` | Dışarıyla konuşan tek yer |
+  | `alan/` | `alan/` | Saf JS; React ve `api` importu yok |
+  | `durum/` | `servisler/` | Ortak arayüz durumu |
+  | `ekranlar/`, `bilesenler/` | `api/` | Sunum |
+  | `tasarim/` | — | Renk, yazı ve boşluk değişkenleri |
+
+  Bağımlılık kuralını bir Vitest testi denetler. Fırat sabitleri veriden türetilir: veri merkezi = türü "Veri merkezi" olan bina; dağıtım binası = `DISTRIBUTION` cihazı olan bina. Hata gösterimi tek bir `ApiHatasi` ve `alan/hata_esleme.js` üzerinden yapılır (409 + `ayrinti` → zincir onay penceresi; 405/503 → kalıcı şerit).
+- **Gerekçe:**
+  - TanStack Query'nin "yazmadan sonra geçersiz kıl" mekanizması, backend'deki "yazınca önbelleği temizle" ilkesinin aynısıdır. Sağlık sayaçları her yazmadan sonra kendiliğinden tazelenir.
+  - Context + useReducer yeterli (YAGNI).
+  - Adreste sekme ve seçili öğe olunca sayfa yenilenince yer kaybolmaz; demoda bağlantı paylaşılabilir.
+  - CSS Modules'ün ek bağımlılığı yok (Vite yerleşik).
+  - Yerel fontlar ve karosuz yedek sayesinde internet olmadan demo yapılabilir.
+  - Ayrı deneme kampüsü sayesinde asıl `firat` verisi golden master ile aynı kalır.
+- **Bedeli:** Üç yeni bağımlılık (Query, router, fontlar) ve öğrenme yükü. 3B (WebGL) jsdom'da test edilemez, elle kontrol edilir. İsteğe bağlı OSM katmanı internet ister ve OSM'nin karo kullanım kurallarına bağlıdır; varsayılan zemin karosuz olduğu için demo internetsiz de çalışır.
+- **Uygulama:**
+  - **P1 (7 Aralık):** "önce taşı" (`git mv`: `3b/` → `ekranlar/Sahne3B/`, `Harita2B` → `ekranlar/Harita/`, `geo.js` → `alan/`, `api.js` → `api/istemci.js`, `styles.css` → `ekranlar/gorunum.css`; derleme aynı), sonra değiştir.
+  - Fırat sabitleri `alan/kampus_turetme.js`'te veriden türetildi. Fırat'ta eski sabitlerle aynı sonucu verdiği testle kanıtlandı.
+    - Değişen tek görünür şey: 3B bölge düğmelerinin etiketleri artık veriden ("Doğu / Orta / Batı"; eskiden elle "Rektörlük yerleşkesi / Merkez / Mühendislik yerleşkesi").
+    - Hazır senaryolara üçüncü dağıtım switch'i de eklendi.
+  - Sürümler: `@tanstack/react-query` 5, `react-router` 7 (K6 kararı; 8 çıkmış, bilerek 7), `@fontsource` 5, Vitest 5 + Testing Library 16.
+  - `React.StrictMode` kullanılmadı: geliştirmede efektleri iki kez çalıştırır, 3B kamera uçuşu buna duyarlı.
+  - `/` son açılan kampüse gider (tarayıcı deposu; yalnız kolaylık). Neden: geliştirme veritabanında listede `firat`'tan önce gelen bir `deneme` kampüsü var.
+  - Elle kontrol bulgusu (7 Aralık): üst çubuğun doğal genişliği 1581 px'ti, 1920 dışındaki her ekranda sayfa yatay kayıyordu. Esnek düzene geçildi (grid + `minmax(0, …)`, kısa etiketler, sarma, kapatılabilir yan panel; `arayuz_tasarimi.md` 9 "Ekran genişlikleri").
+  - Playwright bu yüzden H5 yerine P1'de, **tek bir genişlik kontrolüyle** başladı (`e2e/genislik.spec.js`, `npm run test:e2e`). Kendi sunucularını 8001 (backend, `DEPO_TURU=csv`, veritabanına dokunmaz) ve 5174 portunda açar; Vite'ın proxy hedefi `API_HEDEF` ortam değişkeniyle değişir. K13'teki uçtan uca duman testi H5'te bu dosyanın yanına eklenir.
+
+## ADR-027 · Mantıksal topoloji ekranı: React Flow, elle katmanlı yerleşim, gruplar (H3, 7 Aralık)
+
+- **Bağlam:** Packet Tracer benzeri düzenleme ekranı (kapsam). Fırat'ta 733 cihaz (617'si AP) ve 763 bağlantı var; hepsini aynı anda çizmek hem okunaksız hem yavaş olur.
+- **Seçenekler:**
+  - Kütüphane (K1): (a) `@xyflow/react` 12; (b) eski `reactflow` 11; (c) Cytoscape.js.
+  - Yerleşim (K2): (a) elle; (b) dagre; (c) elkjs.
+  - Performans (K7): (a) gruplar kapalı + AP sayaç düğümü; (b) hepsi açık + sanallaştırma; (c) AP'ler gizli.
+- **Karar:** K1 (a), K2 (a), K7 (a).
+  - Yerleşim: çekirdek üstte, dağıtım ortada, bina grupları altta ızgarada; grup içinde cihazlar kat ve tür sırasıyla.
+  - Gruplar varsayılan kapalıdır. Açık grupta AP'ler bağlı olduğu switch'in altında "n AP" düğümünde toplanır, tıklanınca açılır.
+  - Hedef: grup açma/kapama < 200 ms (P2'de ölçülür).
+- **Gerekçe:** Ağ zaten katmanlı (çekirdek–dağıtım–erişim). Elle yerleşim bu yapıyı doğrudan gösterir, her açılışta aynı resmi verir, saf fonksiyon olduğu için birim test edilir ve jüriye anlatılması kolaydır. dagre iç içe grupları iyi desteklemez; elkjs büyük ve asenkrondur.
+- **Bedeli:** Elle yerleşim kablo çakışmalarını en aza indirmez. Grup içi görüntü kötü olursa yalnız grup içi için elkjs denenir.
+
+## ADR-028 · Bağlanabilir aday ucu (H3, 7 Aralık)
+
+- **Bağlam:** Kablo çekerken bağlanamayacak cihazlar soluk görünmeli (`arayuz_tasarimi.md` 3). İzin verilen bağlantı türleri `alan/baglanti_turu.py`'de (H2-K4), boş port bilgisi `alan/port_dolulugu.py`'de.
+- **Seçenekler (K8):** (a) kural frontend'e kopyalanır; (b) backend ucu `GET .../baglantilar/adaylar?kaynak=X`; (c) soluklaştırma yok, yalnız 422.
+- **Karar:** (b). Yanıt, kaynağa bağlanabilecek (tür izinli ve boş portu olan) cihazların listesidir. Hiçbir şey yazmaz.
+- **Gerekçe:** Kural tek yerde kalır; frontend ile backend farklı karar veremez. (c) kullanıcıyı hata yaparak öğrenmeye zorlar.
+- **Bedeli:** Sürükleme başına bir istek (önbellekli). Uygulama P3'te.
+
+## ADR-029 · Bina taşımada şekil kaydırma; şekilsiz bina kutusu (H3, 7 Aralık)
+
+- **Bağlam (kod okundu, 7 Aralık):**
+  - `bina.sekil` (mutlak boylam/enlem poligonları) yalnız içe aktarmada yazılıyor; bina PATCH konumu değiştirince şekil yerinde kalıyor. 3B'de OSM binası şeklin kendi ağırlık merkezine oturduğu için taşınan OSM binası eski yerinde görünürdü.
+  - Şekli olmayan (API'den eklenen) bina 3B'de hiç çizilmiyor.
+  - Fırat'ta 3 bina OpenStreetMap, 17 bina temsilî şekilli.
+- **Seçenekler:** (a) şekil aynı işlemde Δenlem/Δboylam kadar kaydırılır; (b) taşınan binanın şekli silinir, kutuya düşer; (c) dokunulmaz.
+- **Karar:** (a). Kaydırma saf bir alan fonksiyonudur ve depo aynı işlemde uygular; taşımada kablo türünün yenilenmesiyle aynı yol izlenir (ADR-022/023). Şekli olmayan bina 3B'de kat × 3,5 m yükseklikte basit kutu olarak çizilir. 3,5 m, mevcut veriyle aynı orandır (BIDB 3 kat = 10,5 m). Taşınan OSM binasında `kaynak` korunur, atıf ("© OpenStreetMap katkıcıları") görünür kalır.
+- **Gerekçe:** Harita, Mantıksal ve 3B aynı veriyi gösterir; taşıma üçünde de görünmeli. (b) gerçek şekli kaybettirirdi.
+- **Bedeli:** Kaydırma döndürmez, yalnız öteler (bina yönü aynı kalır). Uygulama P5'te; şekilsiz kutu 3B eklemeleri kırpılsa da yapılır.
+
+## ADR-030 · Cihaz durumu (canlı durum) ve analize etkisi (H3, 7 Aralık)
+
+- **Bağlam:** Tasarımda seçili cihaz panelinde "Çalışıyor / Çalışmıyor" düğmesi var (`arayuz_tasarimi.md` 4.1). Bugün `status` (yanıtta `durum`) yalnız saklanıyor: analiz onu hiç okumuyor, cihaz PATCH'i de onu kabul etmiyor.
+- **Seçenekler (K9):** (a) yalnız saklanır ve gösterilir; (b) `down` cihaz analizde arızalı sayılır.
+- **Karar:** (b).
+  - Temel durum `Ctx.impact(drop_nodes = durumu down olanlar)` ile hesaplanır. `cevrimdisi_bina`, SPOF ve sağlık sayaçları gerçek durumu yansıtır.
+  - Arıza simülasyonu bunun üstüne eklenir ve veriyi değiştirmez.
+  - PATCH gövdesine `durum` (`up` / `down`) eklenir.
+  - Olay günlüğüne yazılması H4'tedir (`arayuz_tasarimi.md` 4.7).
+- **Gerekçe:** Çalışmayan bir cihazın sayaçları değiştirmemesi dijital ikizin amacına aykırı olurdu. Fırat'ta bütün cihazlar `up` olduğu için golden master değişmez.
+- **Bedeli:** Analiz bir girdi daha alır; testlere "down cihazlı" senaryolar eklenir. Otomatik telemetri gelecek çalışmadır. Uygulama P9'da.

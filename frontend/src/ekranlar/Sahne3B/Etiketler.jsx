@@ -64,9 +64,13 @@ export default function Etiketler({ liste }) {
                 <planeGeometry args={[Math.max(13, l.kod.length * 5.2), 8]} />
                 <meshBasicMaterial color="#ffffff" transparent opacity={0.94} depthTest={false} depthWrite={false} fog={false} />
               </mesh>
+              {/* Yazının malzemesi de derinlik testsiz (depthTest=false), kutuyla aynı: eskiden kutu her şeyin
+                  üstünde çiziliyor ama yazı derinliğe uyuyordu; yoğun bölgede aşağı kaydırılan etiketin yazısı başka
+                  binanın arkasında kalınca kutu boş görünüyordu (P1 öncesinden kalan hata, 7 Aralık). */}
               <Text fontSize={6.2} color={l.renk} anchorX="center" anchorY="middle"
-                outlineWidth={0.05} outlineColor="#ffffff" depthOffset={-10} renderOrder={10000} fog={false}>
+                outlineWidth={0.05} outlineColor="#ffffff" renderOrder={10000}>
                 {l.kod}
+                <meshBasicMaterial attach="material" depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
               </Text>
             </group>
           </Billboard>

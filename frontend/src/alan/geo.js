@@ -1,4 +1,4 @@
-// Enlem/boylam -> yerel metre dönüşümü. Orijin BIDB (veri merkezi) binasıdır.
+// Enlem/boylam -> yerel metre dönüşümü. 3B'de orijin veri merkezi binasıdır (yoksa ilk bina).
 // Küçük bir alan (kampüs ~1.5 km) için düzlemsel yaklaşım yeterlidir; büyük
 // mesafelerde (K9'daki fiber uzunluğu gibi) kuş uçuşu/haversine kullanılır.
 const M_PER_DEG_LAT = 111320

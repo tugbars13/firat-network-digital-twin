@@ -1,7 +1,6 @@
 import { useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { OMURGA_BINA } from '../sabitler.js'
 import { kodHash, sinirKutusu } from './geo3d.js'
 
 const DURUM_HALKA = { ayakta: '#4FAE6C', kismi: '#E08E2E', cevrimdisi: '#D1453B' }
@@ -70,7 +69,7 @@ function canatCatisiGeometrisi(w, d, rh) {
 // Opak bir kanadın üstüne, türüne göre çatı (kiremit/tonoz/düz+parapet) ve küçük teknik
 // üniteler ekler. HER KANAT kendi çatısını alır (L/U/avlu'da artık her parça basit bir
 // dikdörtgen olduğu için bu otomatik olarak doğru çalışır).
-function Cati({ p, cins, kod }) {
+function Cati({ p, cins, kod, veriMerkezi }) {
   const sinir = useMemo(() => sinirKutusu(p.disYerel), [p])
   const genislik = sinir.maxX - sinir.minX
   const derinlik = sinir.maxY - sinir.minY
@@ -106,10 +105,10 @@ function Cati({ p, cins, kod }) {
       </group>
     )
   }
-  // düz çatı: ince plaka + parapet (kenar duvarcığı) + (BIDB'de soğutma üniteleri, büyük
+  // düz çatı: ince plaka + parapet (kenar duvarcığı) + (veri merkezinde soğutma üniteleri, büyük
   // binalarda birkaç teknik kutu)
   const uniteler = []
-  if (kod === 'BIDB') {
+  if (veriMerkezi) {
     uniteler.push([-genislik * 0.22, 0], [genislik * 0.22, 0])
   } else if (buyukMu) {
     const adet = 1 + (h % 2)
@@ -199,7 +198,7 @@ export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegi
           onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}>
           <Parca p={p} duvarRenk={veri.cepheStili.duvar} renkBindirme={hoverli ? '#DCE6FF' : secili ? '#E7E2F5' : null} />
-          {!p.cam && <Cati p={p} cins={veri.catiTuru} kod={veri.kod} />}
+          {!p.cam && <Cati p={p} cins={veri.catiTuru} kod={veri.kod} veriMerkezi={veri.veriMerkezi} />}
         </group>
       ))}
 
@@ -210,10 +209,10 @@ export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegi
         <meshBasicMaterial color={DURUM_HALKA[veri.durum]} transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
 
-      {(veri.kod === 'BIDB' || OMURGA_BINA[veri.kod]) && (
+      {veri.omurgaRenk && (
         <mesh position={[govde.merkez[0], veri.yukseklikUst + 0.6, govde.merkez[1]]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[2.8, 3.6, 32]} />
-          <meshBasicMaterial color={OMURGA_BINA[veri.kod] || '#4A3FBF'} transparent opacity={gece ? 0.85 : 0.5} depthWrite={false} />
+          <meshBasicMaterial color={veri.omurgaRenk} transparent opacity={gece ? 0.85 : 0.5} depthWrite={false} />
         </mesh>
       )}
     </group>

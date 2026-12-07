@@ -1,0 +1,45 @@
+// Sunucu verisi kancaları (TanStack Query, ADR-026 K4).
+//
+// Neden Query? Her veri bir "anahtar"la önbelleğe alınır: ['kampus', 'firat', 'binalar'] gibi. Bir yazma
+// (P3'ten itibaren) başarılı olunca o kampüsün anahtarları geçersiz kılınır ve ekranlar kendiliğinden
+// yeniden çeker. Bu, backend'deki "yazınca önbelleği temizle" ilkesinin arayüzdeki karşılığıdır;
+// sağlık sayaçları da böylece her yazmadan sonra güncellenir.
+import { QueryClient, useQuery } from '@tanstack/react-query'
+import { uclar } from './uclar.js'
+
+export function sorguIstemcisiKur() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,             // veri yalnız yazmayla değişir; 30 sn içinde tekrar istemeye gerek yok
+        refetchOnWindowFocus: false,
+        // 4xx tekrar denemekle düzelmez; ağ hatası ve 503 (Docker açılıyor olabilir) bir kez daha denenir
+        retry: (sayac, hata) => sayac < 1 && (hata?.durum == null || hata.durum >= 500),
+      },
+    },
+  })
+}
+
+// Bir kampüsün bütün anahtarları bu önekle başlar: tek seferde geçersiz kılmak için
+export const kampusAnahtari = (kampus) => ['kampus', kampus]
+
+export const useSaglik = () => useQuery({ queryKey: ['saglik'], queryFn: uclar.saglik })
+export const useKampusler = () => useQuery({ queryKey: ['kampusler'], queryFn: uclar.kampusler })
+
+const kampusSorgusu = (kampus, ad, fn) => ({ queryKey: [...kampusAnahtari(kampus), ad], queryFn: fn, enabled: !!kampus })
+
+export const useBinalar = (kampus) => useQuery(kampusSorgusu(kampus, 'binalar', () => uclar.binalar(kampus)))
+export const useCihazlar = (kampus) => useQuery(kampusSorgusu(kampus, 'cihazlar', () => uclar.cihazlar(kampus)))
+export const useBaglantilar = (kampus) => useQuery(kampusSorgusu(kampus, 'baglantilar', () => uclar.baglantilar(kampus)))
+export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))
+
+// Bina şekli olmayan kampüste 404 normaldir (3B şekilsiz binaları ayrıca çizer, ADR-029): null döner
+export const useBinaSekilleri = (kampus) => useQuery(kampusSorgusu(kampus, 'bina-sekilleri', () =>
+  uclar.binaSekilleri(kampus).catch((h) => { if (h.durum === 404) return null; throw h })))
+
+// Senaryo hiçbir şey yazmaz ama POST'tur; girdiye göre anahtarlanır (aynı senaryo tekrar hesaplanmaz)
+export const useSenaryo = (kampus, arizali, kopan) => useQuery({
+  ...kampusSorgusu(kampus, 'senaryo', () => uclar.senaryo(kampus, arizali, kopan)),
+  queryKey: [...kampusAnahtari(kampus), 'senaryo', [...arizali].sort(), [...kopan].sort()],
+  placeholderData: (onceki) => onceki,          // yeni sonuç gelene kadar eskisi ekranda kalsın (titreme yok)
+})

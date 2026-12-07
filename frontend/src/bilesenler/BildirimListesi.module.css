@@ -1,0 +1,11 @@
+.liste { position: fixed; right: var(--bosluk-4); bottom: var(--bosluk-4); z-index: 2000; display: flex; flex-direction: column; gap: var(--bosluk-2); width: min(340px, calc(100vw - 2 * var(--bosluk-4))); }
+.bildirim { background: var(--panel); border: 1px solid var(--kenar); border-left: 4px solid var(--vurgu); border-radius: var(--kose);
+  padding: var(--bosluk-3); box-shadow: var(--golge); display: flex; gap: var(--bosluk-2); align-items: flex-start; }
+.basari { border-left-color: var(--durum-iyi); }
+.uyari { border-left-color: var(--durum-uyari); }
+.hata { border-left-color: var(--durum-hata); }
+.govde { flex: 1; font-size: 13px; line-height: 1.45; }
+.govde b { display: block; margin-bottom: 2px; }
+.govde ul { margin: 4px 0 0; padding-left: 18px; color: var(--metin-2); }
+.kapat { background: none; border: none; color: var(--metin-2); cursor: pointer; min-width: 32px; min-height: 32px; font-size: 16px; }
+.kapat:hover { color: var(--metin); }

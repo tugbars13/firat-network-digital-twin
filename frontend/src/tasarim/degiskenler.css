@@ -1,0 +1,40 @@
+/* Tasarım değişkenleri: TEK kaynak (docs/arayuz_tasarimi.md bölüm 1; ADR-026 K3).
+   Bileşenler renk ve boşluğu buradan alır; tema değişirse yalnız bu dosya değişir.
+   JS tarafında (Leaflet, Three.js) CSS değişkeni kullanılamadığı için aynı değerler tasarim/renkler.js'te. */
+:root {
+  /* zemin ve paneller: koyu, "ağ izleme merkezi" */
+  --zemin: #0B1220;
+  --panel: #111A2E;
+  --panel-2: #0E1628;
+  --kenar: #1E2A44;
+  --metin: #E6EDF7;
+  --metin-2: #8B9BB8;
+
+  /* vurgu */
+  --vurgu: #38BDF8;          /* tek modlu fiber, birincil eylem */
+  --vurgu-dagitim: #7DD3FC;
+
+  /* durum renkleri: her ekranda aynı */
+  --durum-iyi: #34D399;      /* yedekli / ayakta */
+  --durum-uyari: #FBBF24;    /* uyarı / yedeksiz / kısmi */
+  --durum-hata: #F87171;     /* SPOF / çevrimdışı / arıza */
+  --durum-taslak: #A78BFA;   /* taslakta değişen */
+
+  /* yazı */
+  --yazi-metin: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --yazi-baslik: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --yazi-kod: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* boşluk, köşe, ölçü */
+  --bosluk-1: 4px;
+  --bosluk-2: 8px;
+  --bosluk-3: 12px;
+  --bosluk-4: 16px;
+  --bosluk-5: 24px;
+  --kose: 10px;
+  --kose-kucuk: 6px;
+  --tiklanir: 44px;          /* erişilebilirlik: tıklanır alan en az 44 px */
+  --ust-cubuk: 60px;
+  --yan-panel: clamp(280px, 24vw, 380px);   /* 1024'te 280, 1366'da ~328, 1920'de 380 */
+  --golge: 0 8px 24px rgba(0, 0, 0, 0.35);
+}

@@ -1,0 +1,6 @@
+.serit { display: flex; align-items: center; gap: var(--bosluk-3); padding: var(--bosluk-2) var(--bosluk-4); font-size: 13px; border-bottom: 1px solid var(--kenar); }
+.uyari { background: rgba(251, 191, 36, 0.12); color: var(--durum-uyari); }
+.hata { background: rgba(248, 113, 113, 0.12); color: var(--durum-hata); }
+.serit span { color: var(--metin); }
+.serit button { margin-left: auto; min-height: 32px; padding: 0 var(--bosluk-3); border-radius: var(--kose-kucuk);
+  border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }

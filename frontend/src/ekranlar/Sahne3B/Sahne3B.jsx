@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
-import { enlemBoylamMetre } from './geo.js'
-import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './3b/geo3d.js'
-import Bina from './3b/Bina.jsx'
-import Hat from './3b/Hat.jsx'
-import Cevre from './3b/Cevre.jsx'
-import Pencereler from './3b/Pencereler.jsx'
-import Etiketler from './3b/Etiketler.jsx'
-import { DURUM_RENK_3B, DURUM_AD, OMURGA_BINA, KAYNAK_AD, CEPHE_STILLERI } from './sabitler.js'
+import '../gorunum.css'
+import { enlemBoylamMetre } from '../../alan/geo.js'
+import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
+import Bina from './Bina.jsx'
+import Hat from './Hat.jsx'
+import Cevre from './Cevre.jsx'
+import Pencereler from './Pencereler.jsx'
+import Etiketler from './Etiketler.jsx'
+import { DURUM_RENK_3B, CEPHE_STILLERI } from '../../tasarim/renkler.js'
+import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
+import { OMURGA_RENK } from '../../alan/kampus_turetme.js'
 
 // Okunabilirlik için binalar görsel olarak büyütülür (taban + yükseklik); konumlar gerçek kalır.
 // Hedef katsayı 1.6; birbirine çok yakın binalarda (örn. EGT/KUT, gerçekte ~131 m ayrı) çakışmayı
@@ -18,14 +21,9 @@ const HEDEF_OLCEK = 1.6
 const MIN_BOSLUK_M = 8
 const KAMERA_FOV = 38
 
-// Kampüsün üç coğrafi kümesi (gerçek enlem/boylama göre doğrulandı — bkz. topoloji.csv "bölge"
-// alanı: Batı=Mühendislik Y., Orta=Merkez, Doğu+BIDB(Çekirdek)=Rektörlük Y.)
-const BOLGE_KODLARI = {
-  REK: ['BIDB', 'REK', 'TIP', 'FEN', 'ITB', 'VET'],
-  MERKEZ: ['TEK', 'EGT', 'KUT', 'YEM', 'SAG', 'SPB', 'SUR', 'IIBF'],
-  MUH: ['MUH', 'ILH', 'ECZ', 'MIM', 'AKM', 'MUZ'],
-}
-const BOLGE_ETIKET = { REK: 'Rektörlük yerleşkesi', MERKEZ: 'Merkez', MUH: 'Mühendislik yerleşkesi', TUM: 'Tüm kampüs' }
+// Kamera kümeleri (bölge düğmeleri) artık veriden gelir: alan/kampus_turetme.js: kameraKumeleri
+// (binaların "bolge" alanı; yalnız veri merkezinden oluşan bölge en yakın kümeye katılır).
+const TUM = 'TUM'
 
 // Seçim değişince (ya da bölge/''Tüm kampüs'' düğmesiyle) kamerayı hedefe doğru YUMUŞAKÇA uçurur.
 // Varışa yakın kendini durdurur; sonrasında OrbitControls'a tamamen serbest bırakır
@@ -113,13 +111,18 @@ function ikiBinaMesafe(t1, t2, s) {
   return enKisa
 }
 
-export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili, setSecili, toggleKopan, durum }) {
+// veriMerkezi: veri merkezi binasının kodu (3B orijini ve çatıdaki soğutma üniteleri)
+// omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka ve etiket rengi)
+// kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis}
+export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili, setSecili, toggleKopan, durum,
+  veriMerkezi, omurgaRenk, kameraKumeleri }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(false)
-  const [kameraBolgesi, setKameraBolgesi] = useState('REK') // açılış görünümü: Rektörlük yerleşkesi
+  const [kameraBolgesi, setKameraBolgesi] = useState(kameraKumeleri.acilis ?? TUM) // açılış: veri merkezinin kümesi
   const controlsRef = useRef()
 
-  const merkez = useMemo(() => binalar.find((b) => b.kod === 'BIDB') ?? binalar[0], [binalar])
+  // 3B orijini veri merkezidir (yoksa ilk bina): bütün yerel metre koordinatları buna göre
+  const merkez = useMemo(() => binalar.find((b) => b.kod === veriMerkezi) ?? binalar[0], [binalar, veriMerkezi])
   const turByKod = useMemo(() => Object.fromEntries(binalar.map((b) => [b.kod, b.tur])), [binalar])
 
   const sekilByKod = useMemo(() => {
@@ -196,8 +199,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         genislik: govdeSinir.maxX - govdeSinir.minX, derinlik: govdeSinir.maxY - govdeSinir.minY,
       }
       const tur = turByKod[t.b.kod]
-      const catiTuru = t.b.kod === 'BIDB' || t.b.kod === 'KUT' ? 'duz'
-        : t.f.properties.sablon === 'TONOZ' ? 'tonoz'
+      // Fakülte ve idari binalar kiremit, tonoz şablonu tonoz, diğerleri (veri merkezi, destek binaları) düz çatı
+      const catiTuru = t.f.properties.sablon === 'TONOZ' ? 'tonoz'
         : (tur === 'Fakülte' || tur === 'İdari') ? 'kiremit' : 'duz'
       // Etiket/hat gibi şeylerin çatıya gömülmemesi için çatı dahil en üst nokta
       const catiPayi = (p) => {
@@ -212,10 +215,11 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       return {
         kod: t.b.kod, ad: t.b.ad, tur, sablon: t.f.properties.sablon, kaynak: t.f.properties.kaynak,
         durum: durum(t.b.kod), parcalar, govde, catiTuru, olcek, cepheStili,
+        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null,
         etiketPos: govde.merkez, yukseklikMax, yukseklikUst,
       }
     })
-  }, [binalar, sekilByKod, merkez, turByKod, durum])
+  }, [binalar, sekilByKod, merkez, turByKod, durum, veriMerkezi, omurgaRenk])
 
   const binaMerkezByKod = useMemo(
     () => Object.fromEntries(binaVerisi.map((v) => [v.kod, v.govde.merkez])),
@@ -238,7 +242,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
 
   const etiketListesi = useMemo(
     () => binaVerisi.map((v) => ({
-      kod: v.kod, renk: OMURGA_BINA[v.kod] || '#20242B',
+      kod: v.kod, renk: v.omurgaRenk || '#20242B',
       pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
     })),
     [binaVerisi]
@@ -263,13 +267,11 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
   }, [binaVerisi])
 
   const gorunumler = useMemo(() => ({
-    REK: gorunumHesapla(binaVerisi, BOLGE_KODLARI.REK, 1.15),
-    MERKEZ: gorunumHesapla(binaVerisi, BOLGE_KODLARI.MERKEZ, 1.15),
-    MUH: gorunumHesapla(binaVerisi, BOLGE_KODLARI.MUH, 1.15),
-    TUM: gorunumHesapla(binaVerisi, null, 1.08),
-  }), [binaVerisi])
+    ...Object.fromEntries(kameraKumeleri.kumeler.map((k) => [k.anahtar, gorunumHesapla(binaVerisi, k.kodlar, 1.15)])),
+    [TUM]: gorunumHesapla(binaVerisi, null, 1.08),
+  }), [binaVerisi, kameraKumeleri])
 
-  const genelBakis = gorunumler.REK || gorunumler.TUM
+  const genelBakis = gorunumler[kameraKumeleri.acilis] || gorunumler[TUM]
 
   const hedefUcus = useMemo(() => {
     if (secili) {
@@ -374,9 +376,9 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       })()}
 
       <div className="bolge-kameralari">
-        {['REK', 'MERKEZ', 'MUH', 'TUM'].map((b) => (
-          <button key={b} className={!secili && kameraBolgesi === b ? 'aktif' : ''} onClick={() => bolgeyeGit(b)}>
-            {BOLGE_ETIKET[b]}
+        {[...kameraKumeleri.kumeler, { anahtar: TUM, etiket: 'Tüm kampüs' }].map((k) => (
+          <button key={k.anahtar} className={!secili && kameraBolgesi === k.anahtar ? 'aktif' : ''} onClick={() => bolgeyeGit(k.anahtar)}>
+            {k.etiket}
           </button>
         ))}
       </div>
@@ -389,8 +391,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         <div><span className="nokta" style={{ background: DURUM_RENK_3B.ayakta }} />Ayakta</div>
         <div><span className="nokta" style={{ background: DURUM_RENK_3B.kismi }} />Kısmi</div>
         <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
-        <div><span className="nokta" style={{ background: OMURGA_BINA.BIDB }} />Veri merkezi (BIDB)</div>
-        <div><span className="nokta" style={{ background: OMURGA_BINA.MUH }} />Dağıtım binası</div>
+        {veriMerkezi && <div><span className="nokta" style={{ background: OMURGA_RENK.veriMerkezi }} />Veri merkezi ({veriMerkezi})</div>}
+        <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>
         <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; yükseklikler kat sayısından tahminidir. Binalar okunabilirlik için büyütülmüştür, konumlar gerçektir.</div>
       </div>
     </div>

@@ -227,3 +227,7 @@ node_modules/
 # OSM indirme önbelleği / ara eşleştirme dosyası (scripts/bina_sekilleri_uret.py) — tekrar üretilebilir
 data/_osm_ham_cache.xml
 data/_osm_eslesme.json
+
+# Playwright çıktıları (ekran görüntüleri, raporlar)
+frontend/test-sonuclari/
+frontend/playwright-report/

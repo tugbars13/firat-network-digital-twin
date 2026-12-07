@@ -635,6 +635,8 @@ Bugün 24 Kasım (Salı); açık sorular cevaplandı. 25 Kasım planın son kez 
 | 9 Ara *(kısmen ✅ 2 Aralık, H2 kapanışı: bütün testler yeşil; OpenAPI Türkçe özet/açıklama/hata kodları + `tests/api/test_openapi.py`; eski adreslerin bölünen etiketi düzeltildi. `maliyet.py` → H4 (18 Ara, maliyet tahmini ile birlikte))* | Test tamamlama, OpenAPI açıklamaları, `maliyet.py` ilk sürüm | Bütün testler yeşil; `/docs` sayfası Türkçe açıklamalı |
 
 ### H3 · 10 – 16 Aralık: Düzenleme arayüzü (mantıksal topoloji ekranı + harita + 3B panel)
+
+> **7 Aralık 2026:** Bu tablonun yerini `docs/arayuz_tasarimi.md` bölüm 9 aldı (P0–P11, 8–16 Aralık; kararlar K1–K14, ADR-026…030). Aşağıdaki satırlar tarihçe için duruyor; içerikleri (Fırat sabitlerinin kaldırılması, eski adreslerin kaldırılması, `GET binalar/{kod}`) yeni parçalara dağıtıldı.
 | Gün | Görev | Bitti ölçütü |
 |---|---|---|
 | 10 Ara | Kampüs seçici + görünüm sekmeleri (Mantıksal · Harita · 3B); frontend'deki Fırat sabitlerinin kaldırılması (bölüm 1.4) | Fırat 2B/3B görünümü birebir aynı; sabitlerde `BIDB`/`MUH`/`REK` kalmadı (grep) |

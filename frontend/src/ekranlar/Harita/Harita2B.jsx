@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
+import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet'
-import { DURUM_RENK } from './sabitler.js'
-
-const MERKEZ = [38.6775, 39.1965]
+import { DURUM_RENK } from '../../tasarim/renkler.js'
 
 // Aynı iki bina arasındaki yedek hat, birincilin üstüne binmesin diye biraz kaydırılır
 function kaydir([a, b], miktar) {
@@ -21,15 +20,29 @@ function Sigdir({ binalar }) {
   return null
 }
 
-export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum }) {
+// merkez: ilk açılış noktası (binaların ortalaması; Sigdir hemen hepsine sığdırır). veriMerkezi: koyu kenarla vurgulanır.
+// Harita kutusunun boyutu değişince (yan panel aç/kapa, üst çubuk satır sayısı) Leaflet'e haber verir.
+// Neden? Leaflet yalnız pencere boyutunu izler; kutu daralıp genişleyince karolar eksik ya da kayık kalırdı.
+function BoyutIzle() {
+  const map = useMap()
+  useEffect(() => {
+    const g = new ResizeObserver(() => map.invalidateSize())
+    g.observe(map.getContainer())
+    return () => g.disconnect()
+  }, [map])
+  return null
+}
+
+export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi }) {
   return (
     <div className="harita">
-      <MapContainer center={MERKEZ} zoom={16} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
+      <MapContainer center={merkez} zoom={16} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
           url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
         />
         <Sigdir binalar={binalar} />
+        <BoyutIzle />
         {hatlar.map((l) => {
           const k = kopan.includes(l.kod)
           const yedek = l.yedek
@@ -58,7 +71,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
             <CircleMarker key={b.kod} center={[b.enlem, b.boylam]}
               radius={Math.min(7 + b.ap / 8, 15)}
               pathOptions={{
-                color: secili === b.kod ? '#111' : b.kod === 'BIDB' ? '#2F4B7C' : '#fff',
+                color: secili === b.kod ? '#111' : b.kod === veriMerkezi ? '#2F4B7C' : '#fff',
                 weight: secili === b.kod ? 3 : 2, fillColor: DURUM_RENK[d], fillOpacity: 0.95,
               }}
               eventHandlers={{ click: () => setSecili(b.kod) }}>

@@ -1,0 +1,10 @@
+.duzen { display: flex; height: 100%; min-height: 0; }
+.gorunum { position: relative; flex: 1; min-width: 0; }
+.yukleniyor { margin: auto; color: var(--metin-2); padding: var(--bosluk-5); }
+.hata { margin: var(--bosluk-5); padding: var(--bosluk-4); border: 1px solid var(--durum-hata); border-radius: var(--kose);
+  background: rgba(248, 113, 113, 0.1); color: var(--durum-hata); max-width: 720px; }
+.hata p { color: var(--metin); margin: 6px 0 0; }
+.panelDugme { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 1001; width: 28px; height: 64px;
+  border: 1px solid var(--kenar); border-right: none; border-radius: var(--kose) 0 0 var(--kose);
+  background: var(--panel); color: var(--metin); font-size: 18px; cursor: pointer; box-shadow: var(--golge); }
+.panelDugme:hover { color: var(--vurgu); }

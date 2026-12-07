@@ -1,0 +1,37 @@
+/* Harita (Leaflet) ve 3B (Three.js) görünümlerinin üstündeki katmanlar: lejant, bölge düğmeleri, ipucu.
+   Bu sınıf adları kütüphane bileşenlerinin içinde de kullanıldığı için global kaldı (CSS Modules değil).
+   Renkler tasarım değişkenlerinden (tasarim/degiskenler.css). */
+
+.harita { position: relative; height: 100%; width: 100%; }
+
+.ipucu-3b { position: fixed; z-index: 1100; background: rgba(11, 18, 32, 0.94); color: var(--metin); border: 1px solid var(--kenar);
+  padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.5; max-width: 260px; pointer-events: none; box-shadow: var(--golge); }
+.ipucu-3b b { font-size: 12.5px; font-family: var(--yazi-kod); }
+.ipucu-3b-kaynak, .ipucu-3b i { color: var(--metin-2); font-size: 11px; }
+
+.yukleniyor-3b { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--metin-2); font-size: 13px; background: var(--zemin); }
+
+.lejant, .bolge-kameralari, .sahne-kontrolleri button {
+  background: rgba(17, 26, 46, 0.94); border: 1px solid var(--kenar); color: var(--metin); box-shadow: var(--golge);
+}
+.lejant { position: absolute; right: 12px; top: 12px; z-index: 1000; border-radius: var(--kose); padding: 10px 12px; font-size: 12px; display: grid; gap: 5px; }
+.lejant div { display: flex; align-items: center; gap: 8px; }
+.lejant-kaynak { font-size: 10.5px; color: var(--metin-2); max-width: 190px; line-height: 1.4; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--kenar); }
+.nokta { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.cizgi { width: 22px; border-top: 2.5px solid #6B7A8F; display: inline-block; }
+.cizgi.kalin { border-top: 4px solid #2F4B7C; }
+.cizgi.kesik { border-top: 2.5px dashed #6B7A8F; }
+
+.sahne-kontrolleri { position: absolute; left: 12px; bottom: 12px; z-index: 1000; display: flex; gap: 6px; }
+.sahne-kontrolleri button { font-size: 12.5px; font-weight: 600; padding: 0 14px; min-height: var(--tiklanir); border-radius: 8px; cursor: pointer; }
+.sahne-kontrolleri button:hover { border-color: var(--vurgu); }
+
+.bolge-kameralari { position: absolute; left: 12px; top: 12px; z-index: 1000; display: flex; flex-direction: column; gap: 4px; border-radius: var(--kose); padding: 6px; }
+.bolge-kameralari button { border: none; background: transparent; color: var(--metin-2); font-size: 12.5px; font-weight: 600;
+  padding: 0 12px; min-height: 36px; border-radius: 7px; cursor: pointer; text-align: left; white-space: nowrap; }
+.bolge-kameralari button:hover { color: var(--metin); background: var(--panel-2); }
+.bolge-kameralari button.aktif { background: var(--vurgu); color: var(--zemin); }
+
+/* 2B harita karosu P5'e kadar açık renk; bina etiketleri karonun üstünde koyu yazılır */
+.leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: #252525; padding: 0; font-family: var(--yazi-kod); }
+.leaflet-tooltip.etiket::before { display: none; }

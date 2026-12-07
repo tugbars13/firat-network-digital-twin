@@ -1,0 +1,11 @@
+.secici { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
+.gorunen { display: flex; align-items: center; gap: var(--bosluk-2); min-height: 36px; min-width: 0; max-width: 260px;
+  padding: 0 var(--bosluk-3); border-radius: var(--kose-kucuk); border: 1px solid var(--kenar); background: var(--panel-2); }
+.ad { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rozet { flex-shrink: 0; font-size: 11px; color: var(--durum-taslak); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
+.ok { flex-shrink: 0; color: var(--metin-2); font-size: 11px; }
+/* gerçek select görünmez ama tıklanır alanı kaplar */
+.liste { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.secici:hover .gorunen { border-color: var(--vurgu); }
+.secici:focus-within .gorunen { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+.liste option { color: #111; }

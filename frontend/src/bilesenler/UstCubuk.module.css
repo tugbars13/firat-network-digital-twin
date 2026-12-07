@@ -1,0 +1,39 @@
+/* Üst çubuk: tek bir ekrana göre değil, yaygın genişliklere göre esnek (7 Aralık; e2e/genislik.spec.js).
+   >= 1680 px : tek satır (marka · kampüs · sekmeler · sayaçlar + düğmeler)
+   1024–1679  : iki satır (üstte marka · kampüs · sayaçlar + düğmeler; altta sekmeler)
+   < 1024     : üç satır (sayaçlar da ayrı satır); sayfa yine yatay kaymaz
+   Sayaçların kısa etiketi 1280 altında SaglikSayaclari.module.css'te. Hiçbir sütun içeriğinden geniş zorlanmaz:
+   minmax(0, ...) + min-width: 0 + üç nokta. */
+.cubuk { display: grid; align-items: center; column-gap: var(--bosluk-4); padding: 0 var(--bosluk-4);
+  grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-areas: "marka secici sekmeler sag";
+  min-height: var(--ust-cubuk); background: var(--panel); border-bottom: 1px solid var(--kenar); }
+
+.marka { grid-area: marka; min-width: 0; font-family: var(--yazi-baslik); font-weight: 600; font-size: 15px;
+  display: flex; align-items: center; gap: var(--bosluk-2); }
+.markaAd { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.logo { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--vurgu); box-shadow: 0 0 10px var(--vurgu); }
+.secici { grid-area: secici; min-width: 0; }
+
+.sekmeler { grid-area: sekmeler; min-width: 0; display: flex; gap: 2px; align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.sekme { display: flex; align-items: center; padding: 0 var(--bosluk-3); min-height: var(--tiklanir); color: var(--metin-2);
+  text-decoration: none; font-weight: 500; border-bottom: 2px solid transparent; white-space: nowrap; }
+.sekme:hover { color: var(--metin); }
+.aktif { color: var(--metin); border-bottom-color: var(--vurgu); }
+
+.sag { grid-area: sag; display: flex; align-items: center; gap: var(--bosluk-2); min-width: 0; padding: var(--bosluk-2) 0; }
+.dugme { min-height: 36px; padding: 0 var(--bosluk-3); border-radius: var(--kose-kucuk); border: 1px solid var(--kenar);
+  background: var(--panel-2); color: var(--metin-2); font-weight: 500; cursor: not-allowed; white-space: nowrap; }
+.ikon { composes: dugme; width: var(--tiklanir); min-height: var(--tiklanir); padding: 0; font-size: 18px; flex-shrink: 0; }
+
+@media (max-width: 1679px) {
+  .cubuk { grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas: "marka secici . sag" "sekmeler sekmeler sekmeler sekmeler"; }
+  .sekmeler { border-top: 1px solid var(--kenar); margin: 0 calc(-1 * var(--bosluk-4)); padding: 0 var(--bosluk-2); }
+}
+
+@media (max-width: 1023px) {
+  .cubuk { grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    grid-template-areas: "marka secici" "sag sag" "sekmeler sekmeler"; }
+  .sag { flex-wrap: wrap; padding-top: 0; }
+}
