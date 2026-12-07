@@ -86,7 +86,7 @@ Kritik olmayan küçük yardımcılar için tek satır yeter. Koddaki docstring'
 | `docs/araclar/` | Belge görsellerini çizen yardımcı betikler: `gantt_ciz.py`, `use_case_ciz.py` (uygulamanın parçası değil)                                                                                                                                      |
 | `arsiv/`        | Kapsam dışı kalan dosyalar (adresleme/Batfish–FRR, telemetri, eski harita betiği, `simulator/`). **Silinmedi**, gelecek çalışma için saklanıyor; `.gitignore`'da değil. Arşivdeki betikler yolları eskiye göre yazıldığı için oradan çalışmaz. |
 
-Önemli belgeler: `docs/genellestirme_plani.md` (uygulama planı ve 10 karar), `docs/mimari_kararlar.md` (ADR'ler), `docs/topoloji.md`, `docs/ag_modeli.md`, `docs/dogrulama_raporu.md` (otomatik), `docs/mutasyon_testi.md` (otomatik), `docs/mimari.md`, `docs/kaynaklar.md`, `docs/kullanim-durumlari.md`, `docs/ikinci_denetim_raporu.md` (kapsam değişikliğinden önceki rapor). Proje özeti: `PROJECT_SUMMARY.md`.
+Önemli belgeler: `docs/genellestirme_plani.md` (uygulama planı ve 10 karar), `docs/mimari_kararlar.md` (ADR'ler), `docs/topoloji.md`, `docs/ag_modeli.md`, `docs/dogrulama_raporu.md` (otomatik), `docs/mutasyon_testi.md` (otomatik), `docs/mimari.md`, `docs/kaynaklar.md`, `docs/kullanim-durumlari.md`, `docs/ikinci_denetim_raporu.md` (kapsam değişikliğinden önceki rapor). Arayüz tasarımı (H3–H4: 7 ana ekran + Ayarlar, tasarım dili, takvim, kırpma sırası): `docs/arayuz_tasarimi.md`. Proje özeti: `PROJECT_SUMMARY.md`.
 
 ## Çalıştırma
 
@@ -164,8 +164,8 @@ React arayüz (mantıksal topoloji ekranı, 2B harita, 3B sahne) ↔ FastAPI (ka
 | ----- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | H1 ✅ | 26 Kasım – 3 Aralık | Backend refactor (katmanlı mimari) + PostgreSQL/Docker + Fırat verisinin içe aktarılması                                                         |
 | H2 ✅ | 4 – 9 Aralık        | CRUD API: kampüs, bina, cihaz, bağlantı, katalog; her yazmada doğrulama ve uyarı. **2 Aralık'ta bitti (bir hafta önde)**; kalanlar plan bölüm 12 |
-| H3    | 10 – 16 Aralık      | Mantıksal topoloji ekranı (React Flow) + haritada bina ekleme + 3B panelden cihaz ekleme                                                         |
-| H4    | 17 – 23 Aralık      | Taslak modu (önce/sonra karşılaştırma), yedek hat önerisi, maliyet tahmini, ikinci örnek kampüs                                                  |
+| H3    | 8 – 16 Aralık       | Arayüz (`docs/arayuz_tasarimi.md`): ortak iskelet, Mantıksal topoloji + arıza simülasyonu, Harita (bina ekle/taşı), Uyarılar, Katalog, Analiz panosu, 3B eklemeleri, canlı durum |
+| H4    | 17 – 23 Aralık      | Taslaklar (+ Geçmiş), yedek hat önerisi, maliyet tahmini, Ayarlar, ikinci kurgusal örnek kampüs                                                  |
 | H5    | 24 – 31 Aralık      | Test, bitirme raporu ve sunum. **27 Aralık kod dondurma**, **31 Aralık teslim**                                                                  |
 
 ## Açık kararlar
