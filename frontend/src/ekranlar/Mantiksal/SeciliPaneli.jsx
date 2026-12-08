@@ -7,6 +7,8 @@ import { useCihazDetay } from '../../api/sorgular.js'
 import { BAGLANTI_TUR_AD, KABLO_CINS_AD, TUR_AD } from '../../alan/etiketler.js'
 import { kabloStili } from '../../alan/yerlesim.js'
 import { degisenAlanlar } from '../../alan/yazma.js'
+import { simulasyonAktif } from '../../alan/simulasyon.js'
+import { useSimulasyon } from '../../durum/Simulasyon.jsx'
 import { uclar } from '../../api/uclar.js'
 import { useYazma } from '../../durum/yazma.js'
 import CihazFormu from '../../bilesenler/CihazFormu.jsx'
@@ -33,6 +35,22 @@ function Uyarilar({ liste }) {
 
 function Eylemler({ children }) {
   return <div className={s.eylemler}>{children}</div>
+}
+
+// Arıza simülasyonu (P4): yazma değildir (gerçek veri değişmez, korunan kampüste de çalışır). Etkisini backend
+// /senaryo hesaplar. Simülasyon açıksa ikinci öğe "Arızaya ekle" ile eklenir (ör. aynı kanaldaki iki fiber, SRLG).
+function SimDugmesi({ kod, tur }) {
+  const sim = useSimulasyon()
+  const liste = tur === 'cihaz' ? sim.arizali : sim.kopan
+  const icinde = liste.includes(kod)
+  const etiket = icinde ? (tur === 'cihaz' ? 'Arızayı kaldır' : 'Kabloyu onar')
+    : simulasyonAktif(sim) ? 'Arızaya ekle' : 'Arıza simüle et'
+  return (
+    <button className={`${p.ikincil} ${s.simDugme}`} onClick={() => (tur === 'cihaz' ? sim.cihazDegistir : sim.hatDegistir)(kod)}
+      title="Gerçek veri değişmez; etkisi backend'de hesaplanır (/senaryo)">
+      {etiket}
+    </button>
+  )
 }
 
 function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir }) {
@@ -68,12 +86,13 @@ function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir 
         <dt>Model</dt><dd>{detay.data ? (detay.data.model ?? 'atanmamış') : '…'}</dd>
         <dt>Durum</dt><dd>{cihaz.durum === 'up' ? 'Çalışıyor' : cihaz.durum === 'down' ? 'Çalışmıyor' : cihaz.durum}</dd>
       </dl>
-      {yazilabilir && (
-        <Eylemler>
+      <Eylemler>
+        <SimDugmesi kod={cihaz.kod} tur="cihaz" />
+        {yazilabilir && <>
           <button className={p.ikincil} onClick={() => setForm({ alanHatalari: {} })} disabled={detay.isPending}>Düzenle</button>
           <button className={`${p.ikincil} ${s.tehlike}`} onClick={sil}>Sil</button>
-        </Eylemler>
-      )}
+        </>}
+      </Eylemler>
       {form && (
         <CihazFormu baslik={`${cihaz.kod} düzenle`} tur={cihaz.tur} bina={cihaz.bina} baslangic={eski}
           modeller={katalog.filter((m) => m.tur === cihaz.tur)} alanHatalari={form.alanHatalari}
@@ -127,14 +146,15 @@ function BaglantiBilgisi({ hat, uyarilar, sec, yazilabilir }) {
         {hat.uzunluk_dayanagi && <><dt>Dayanak</dt><dd className={s.kucuk}>{hat.uzunluk_dayanagi}</dd></>}
         {hat.srlg && <><dt>SRLG</dt><dd><code>{hat.srlg}</code></dd></>}
       </dl>
-      {yazilabilir && (
-        <Eylemler>
+      <Eylemler>
+        <SimDugmesi kod={hat.kod} tur="hat" />
+        {yazilabilir && <>
           <button className={p.ikincil} onClick={rolDegistir} title="Birincil ↔ yedek (yalnız üst hatlarda; grubun öteki hattı ters role geçer)">
             {hat.yedek ? 'Birincil yap' : 'Yedek yap'}
           </button>
           <button className={`${p.ikincil} ${s.tehlike}`} onClick={sil}>Sil</button>
-        </Eylemler>
-      )}
+        </>}
+      </Eylemler>
       <Uyarilar liste={uyarilar.filter((u) => u.oge === hat.kod)} />
     </>
   )

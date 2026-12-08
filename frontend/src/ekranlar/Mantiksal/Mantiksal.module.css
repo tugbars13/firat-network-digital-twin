@@ -72,3 +72,14 @@
 .halka { width: 14px; height: 14px; border-radius: 4px; margin-left: 10px; box-shadow: 0 0 0 2px var(--durum-hata); background: var(--panel); }
 
 .kenarEtiket { font-family: var(--yazi-kod); font-size: 10.5px; fill: var(--metin); }
+
+/* Arıza simülasyonu (P4): sınıflar alan/simulasyon.js: simulasyonGorunumu; renkler tasarım dilinin durum renkleri */
+:global(.react-flow__node.sim-etkisiz) { opacity: 0.25; }
+:global(.react-flow__node.sim-arizali) .cihaz { border: 2px dashed var(--durum-hata); background: rgba(248, 113, 113, 0.25);
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.35); }
+:global(.react-flow__node.sim-kopuk) .cihaz,
+:global(.react-flow__node.sim-kopuk) .apSayac { border-color: var(--durum-hata); background: rgba(248, 113, 113, 0.14); }
+:global(.react-flow__node.sim-kopuk) .grup { border-color: var(--durum-hata); background: rgba(248, 113, 113, 0.12); }
+:global(.react-flow__node.sim-kismi) .grup { border-color: var(--durum-uyari); background: rgba(251, 191, 36, 0.10); }
+:global(.react-flow__node.sim-yedekte) .grup { border: 2px solid var(--durum-iyi); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.3); }
+:global(.react-flow__node.sim-arizali-icerir) .grup { outline: 2px dashed var(--durum-hata); outline-offset: 2px; }

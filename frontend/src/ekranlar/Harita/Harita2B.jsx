@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet'
-import { DURUM_RENK } from '../../tasarim/renkler.js'
+import { DURUM_RENK, ETKISIZ_RENK } from '../../tasarim/renkler.js'
 
 // Aynı iki bina arasındaki yedek hat, birincilin üstüne binmesin diye biraz kaydırılır
 function kaydir([a, b], miktar) {
@@ -33,7 +33,10 @@ function BoyutIzle() {
   return null
 }
 
-export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi }) {
+// Simülasyon (P4): simAktif iken etkilenmeyen (ayakta) binalar sönük gri, yedeğe geçenler yeşil + kalın kenar,
+// devreye giren yedek hatlar (yedekHatlar, /senaryo yanıtından) yeşil ve kalın. Hesap yok: durum() yanıttan okur.
+export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
+  simAktif = false, yedekHatlar = [] }) {
   return (
     <div className="harita">
       <MapContainer center={merkez} zoom={16} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
@@ -46,13 +49,14 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         {hatlar.map((l) => {
           const k = kopan.includes(l.kod)
           const yedek = l.yedek
+          const devrede = yedekHatlar.includes(l.kod)
           const cekirdek = l.tur === 'DIST_CORE'
           const yol = kaydir([binaYeri[l.a], binaYeri[l.b]], yedek ? 0.00008 : 0)
           return (
             <Polyline key={l.kod} positions={yol}
               pathOptions={{
-                color: k ? '#D9534F' : cekirdek ? '#2F4B7C' : '#6B7A8F',
-                weight: cekirdek ? 4 : 2.5, opacity: k ? 0.9 : 0.75,
+                color: k ? '#D9534F' : devrede ? DURUM_RENK.yedekte : cekirdek ? '#2F4B7C' : '#6B7A8F',
+                weight: devrede ? 5 : cekirdek ? 4 : 2.5, opacity: k || devrede ? 0.95 : simAktif ? 0.35 : 0.75,
                 dashArray: k ? '2 7' : yedek ? '7 6' : null,
               }}
               eventHandlers={{ click: () => toggleKopan(l.kod) }}>
@@ -67,12 +71,17 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         })}
         {binalar.map((b) => {
           const d = durum(b.kod)
+          const etkisiz = simAktif && d === 'ayakta'
+          // className oluşturmada verilir (react-leaflet pathOptions'ı setStyle ile uygular, o da sınıfı değiştirmez);
+          // bu yüzden key durumla değişir ve işaret yeni sınıfla yeniden kurulur
           return (
-            <CircleMarker key={b.kod} center={[b.enlem, b.boylam]}
+            <CircleMarker key={`${b.kod}-${d}-${simAktif}`} center={[b.enlem, b.boylam]}
               radius={Math.min(7 + b.ap / 8, 15)}
+              className={`bina-isaret bina-${b.kod} durum-${etkisiz ? 'etkisiz' : d}`}
               pathOptions={{
-                color: secili === b.kod ? '#111' : b.kod === veriMerkezi ? '#2F4B7C' : '#fff',
-                weight: secili === b.kod ? 3 : 2, fillColor: DURUM_RENK[d], fillOpacity: 0.95,
+                color: secili === b.kod ? '#111' : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? '#2F4B7C' : '#fff',
+                weight: secili === b.kod ? 3 : d === 'yedekte' ? 4 : 2,
+                fillColor: etkisiz ? ETKISIZ_RENK : DURUM_RENK[d], fillOpacity: etkisiz ? 0.45 : 0.95,
               }}
               eventHandlers={{ click: () => setSecili(b.kod) }}>
               <Tooltip direction="top" offset={[0, -8]} permanent className="etiket">{b.kod}</Tooltip>
@@ -84,6 +93,8 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         <div><span className="nokta" style={{ background: DURUM_RENK.ayakta }} />Ayakta</div>
         <div><span className="nokta" style={{ background: DURUM_RENK.kismi }} />Kısmi</div>
         <div><span className="nokta" style={{ background: DURUM_RENK.cevrimdisi }} />Çevrimdışı</div>
+        {simAktif && <div><span className="nokta" style={{ background: DURUM_RENK.yedekte, outline: `2px solid ${DURUM_RENK.yedekte}` }} />Yedeğe geçti</div>}
+        {simAktif && <div><span className="nokta" style={{ background: ETKISIZ_RENK }} />Etkilenmedi</div>}
         <div><span className="cizgi kalin" />Dağıtım–çekirdek</div>
         <div><span className="cizgi" />Bina hattı (birincil)</div>
         <div><span className="cizgi kesik" />Yedek hat</div>

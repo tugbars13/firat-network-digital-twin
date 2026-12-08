@@ -2,7 +2,7 @@
 // İki proje, her biri kendi sunucularıyla (geliştirme sunucularınız 8000/5173 açık olsa da çakışmaz):
 //   okuma : backend 8001 (DEPO_TURU=csv: data/ CSV'leri, salt okunur, veritabanına dokunmaz) + Vite 5174
 //           → genislik.spec.js, mantiksal.spec.js
-//   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js
+//   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js, simulasyon.spec.js
 //           YALNIZ firat-deneme kampüsüne yazar (K10); asıl firat'a dokunmaz ve sonunda bunu denetler.
 //           Docker kapalıysa ya da firat-deneme yoksa atlanır. KORUNAN_KAMPUSLER=firat açıkça verilir (ADR-031):
 //           .env'de ne yazarsa yazsın asıl firat'a yazma 403 döner; korunan kampüs testi buna dayanır.
@@ -25,8 +25,9 @@ export default defineConfig({
   reporter: [['list']],
   use: { browserName: 'chromium', actionTimeout: 10_000 },
   projects: [
-    { name: 'okuma', testIgnore: /yazma\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
-    { name: 'yazma', testMatch: /yazma\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
+    { name: 'okuma', testIgnore: /(yazma|simulasyon)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
+    // SQL sunucusu: yazma testi (firat-deneme) ve simülasyon testi (korunan firat; yazmaz, 403 almadığını gösterir)
+    { name: 'yazma', testMatch: /(yazma|simulasyon)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
   ],
   webServer: [
     sunucu(8001, 'csv'), vite(5174, 'http://127.0.0.1:8001'),

@@ -1,0 +1,14 @@
+/* Simülasyon şeridi: gerçek durumdan ayırt edilsin diye çizgili, uyarı (sarı) tonunda; arıza renkleri (kırmızı)
+   görünümdeki öğelerde kalır. */
+.serit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--bosluk-2) var(--bosluk-3); padding: var(--bosluk-2) var(--bosluk-4);
+  font-size: 13px; border-bottom: 2px solid var(--durum-uyari);
+  background: repeating-linear-gradient(135deg, rgba(251, 191, 36, 0.16) 0 12px, rgba(251, 191, 36, 0.07) 12px 24px); }
+.etiket { color: var(--zemin); background: var(--durum-uyari); padding: 2px 8px; border-radius: var(--kose-kucuk); letter-spacing: 0.08em; }
+.not { color: var(--durum-uyari); font-weight: 600; }
+.ozet { color: var(--metin); }
+.ogeler { display: flex; flex-wrap: wrap; gap: 6px; }
+.cip { min-height: 28px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--durum-hata); background: var(--panel);
+  color: var(--metin); cursor: pointer; font-size: 12px; }
+.cip code { font-family: var(--yazi-kod); }
+.cik { margin-left: auto; min-height: 32px; padding: 0 var(--bosluk-3); border-radius: var(--kose-kucuk); border: 1px solid var(--durum-uyari);
+  background: var(--durum-uyari); color: var(--zemin); font-weight: 600; cursor: pointer; }

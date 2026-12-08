@@ -78,3 +78,18 @@ def test_onbellek_bir_kez_kurar_temizleyince_yeniden_kurar():
     o.temizle("a")
     o.getir("a")
     assert sayac == ["a", "a"]
+
+
+def test_senaryo_kopan_cihazlar_ve_yedege_gecen_bina(m):
+    """ADR-032: D1 arızalı → Y'nin cihazları kopar; X'in birincili D1'deydi, trafiği yedek hat taşır."""
+    r = servis.senaryo_etkisi(m, ["D1"], [])
+    assert r["kopan_cihazlar"] == ["Y-AP1", "Y-AS01"]
+    assert r["yedege_gecen_binalar"] == ["X"]
+    yedek = next(l["link_id"] for l in m.ag.baglantilar if l["link_type"] == "BUILDING_UPLINK"
+                 and l["primary_or_backup"] == "BACKUP")
+    assert r["devreye_giren_yedekler"] == [yedek]
+
+
+def test_senaryo_arizasizda_yedekte_bina_yok(m):
+    r = servis.senaryo_etkisi(m, [], [])
+    assert (r["kopan_cihazlar"], r["yedege_gecen_binalar"], r["devreye_giren_yedekler"]) == ([], [], [])

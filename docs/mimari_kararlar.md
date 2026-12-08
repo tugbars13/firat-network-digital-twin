@@ -556,3 +556,16 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Neden 403? İstek geçerli ve anlaşıldı, ama bu kampüse yazma izni yok. 405 (salt okunur depo: CSV) depo türünü, 403 kampüse özel yasağı anlatır; ikisi ayrı çözümlere işaret eder (`.env` değiştir / deneme kampüsünü kullan). Kullanıcı girişi olmadığı için 401 uygun değildir.
   - Neden ekran da kapatıyor? Kullanıcı düğmeye basıp 403 almasın, baştan salt okunur olduğunu görsün; son söz yine backend'dedir.
 - **Bedeli:** Bir ayar ve bir alan hatası daha. Testlerin kendi Fırat kopyası (test veritabanı) bundan etkilenmesin diye `conftest.api_istemcisi` korumayı varsayılan olarak boş verir; korumanın kendisini sınayan test (`tests/firat/test_firat_korunan.py`) açıkça verir. Playwright'ın SQL sunucusu `KORUNAN_KAMPUSLER=firat` ile açılır. Korunan kampüste arayüzden deneme yapılamaz; denemeler `firat-deneme`'dedir.
+
+## ADR-032 · Arıza simülasyonunda cihaz ve yedek hat ayrıntısı backend'den (H3 P4, 8 Aralık)
+
+- **Bağlam:** P4'te Mantıksal ekran arızada kopan cihazları kırmızı, yedeğe geçen binaları ve devreye giren yedek hatları vurgulu gösterecek. `POST /senaryo` yalnız bina düzeyinde sonuç veriyordu (`bina_durumu`: ayakta / kısmi / çevrimdışı ve sayılar). Ekranda etki hesabı yapılmaması kuralı var (ADR-028'deki gerekçe: kural iki yerde olmasın).
+- **Seçenekler:** (a) yalnız bina düzeyi (cihaz ve yedek hat vurgusu yok); (b) ekranda grafik üzerinde ulaşılabilirlik hesabı; (c) `/senaryo` yanıtına ek alanlar, hesap backend'de.
+- **Karar:** (c). Yanıta üç alan eklenir; eski alanlar ve değerleri aynen kalır:
+  - `kopan_cihazlar`: arızalı sayılmayan ama hiçbir çekirdeğe ulaşamayan cihazlar (`Ctx.impact`'in "kayıp" ölçütü).
+  - `yedege_gecen_binalar`: yedek bina hattı ayakta ve o hat çıkarılınca binanın en az bir uç cihazı çekirdeğe ulaşamıyor (trafiği şu an yedek hat taşıyor).
+  - `devreye_giren_yedekler`: bu binaların yedek hatları.
+  - Hesap yeni saf modülde: `alan/yedek_gecisi.py`. `alan/graf.py` (doğrulayıcıdan aynen taşınan kod) ve `Ctx.impact` değişmez; aynı `graph()` ve aynı ulaşılabilirlik tanımı kullanılır.
+  - Ekran (`frontend/src/alan/simulasyon.js`) yalnız eşleme yapar: `binaDurumu` ayakta + `yedege_gecen_binalar` → "yedekte"; `simulasyonGorunumu` düğüm/kenar sınıfları; `simKenarStili` durum renkleri.
+- **Gerekçe:** Hesap tek yerde kalır ve test edilir (örnek ağda D1 arızası → X yedekte, Y'nin cihazları kopuk). Golden master, 22/22 ve 13/13 değişmez. Fırat örneği: MUH-DS01 arızası → 5 bina çevrimdışı (AKM, ECZ, ILH, MIM, MUZ), MUH yedekte (L0048), 116 cihaz erişilemez.
+- **Bedeli:** Yedek hattı olan her bina için bir ulaşılabilirlik hesabı daha (Fırat'ta 8 bina; istek başına milisaniyeler). "Yedekte" tanımı bina hattına (BUILDING_UPLINK, BACKUP) dayanır; dağıtım–çekirdek arasındaki çift hatlar "yedeğe geçti" olarak gösterilmez (ikisi de birincil sayılır).

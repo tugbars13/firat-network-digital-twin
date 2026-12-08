@@ -27,6 +27,7 @@ from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, YazilabilirDepo
 from backend.app.alan.graf import Ctx
+from backend.app.alan.yedek_gecisi import yedek_gecisi
 
 # Binalar arası omurga bağlantı türleri (haritada/3B'de çizilenler)
 BACKBONE = ("BUILDING_UPLINK", "DIST_CORE", "CORE_INTERCONNECT", "SERVER_UPLINK")
@@ -180,7 +181,9 @@ def baglantilari_suz(m: KampusModeli, hepsi: bool = False) -> list[dict[str, Any
 
 def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantilar: list[str]) -> dict[str, Any]:
     """Arıza senaryosunun etkisi. Hesap alan/graf.py: Ctx.impact ile yapılır (doğrulayıcıyla aynı).
-    Bina durumu: hiç AP'si ayakta değilse 'cevrimdisi', bir kısmı ya da uç cihazı düştüyse 'kismi'."""
+    Bina durumu: hiç AP'si ayakta değilse 'cevrimdisi', bir kısmı ya da uç cihazı düştüyse 'kismi'.
+    Ek (ADR-032): kopan cihazlar, yedeğe geçen binalar ve devreye giren yedek hatlar (alan/yedek_gecisi.py);
+    Mantıksal ekran bunları renklendirir, kendisi hesaplamaz. Eski alanlar ve değerleri aynen kalır."""
     bad_d = [x for x in arizali_cihazlar if x not in m.ctx.dev]
     bad_l = [x for x in kopan_baglantilar if x not in m.baglanti_kodlari]
     if bad_d or bad_l:
@@ -200,6 +203,7 @@ def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantil
         "kaybedilen_ap": imp["ap_kayip"],
         "kaybedilen_uc_cihaz": imp["cihaz_kayip"],
         "bina_durumu": durum,
+        **yedek_gecisi(m.ctx, set(arizali_cihazlar), set(kopan_baglantilar)),
     }
 
 

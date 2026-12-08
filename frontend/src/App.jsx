@@ -12,6 +12,7 @@ import { OnaySaglayici } from './durum/Onay.jsx'
 import { SimulasyonSaglayici } from './durum/Simulasyon.jsx'
 import BildirimListesi from './bilesenler/BildirimListesi.jsx'
 import SaglikSeridi from './bilesenler/SaglikSeridi.jsx'
+import SimulasyonSeridi from './bilesenler/SimulasyonSeridi.jsx'
 import UstCubuk from './bilesenler/UstCubuk.jsx'
 import Yakinda from './bilesenler/Yakinda.jsx'
 import GorunumDuzeni from './ekranlar/GorunumDuzeni.jsx'
@@ -47,6 +48,7 @@ function Iskelet() {
         <UstCubuk />
         <p className={s.darEkran} role="note">Bu uygulama en az 1024 px genişlikte en iyi görünür.</p>
         <SaglikSeridi />
+        <SimulasyonSeridi />
         <main className={s.icerik}><Ekran /></main>
       </div>
       </OnaySaglayici>

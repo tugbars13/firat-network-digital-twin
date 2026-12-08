@@ -252,7 +252,7 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P1 ✅ | 8 Ara (7 Ara’da bitti) | Frontend temeli + ortak iskelet (tasarım dili, üst çubuk, kampüs seçici, sekmeler, sağlık sayaçları); mevcut Harita ve 3B iskeletin içine taşınır; Fırat sabitleri veriden türetilir | — |
 | P2 ✅ | 9 Ara (7 Ara’da bitti) | Mantıksal topoloji (okuma): React Flow, katmanlı yerleşim, gruplar, kablo çizim dili, seçili öğe paneli, port çubuğu | — |
 | P3 ✅ 8 Ara | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
-| P4 | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | — |
+| P4 ✅ 8 Ara | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | `/senaryo` yanıtında kopan cihazlar, yedeğe geçen binalar, devreye giren yedek hatlar (ADR-032) |
 | P5 | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu | Taşımada şekil kaydırma; `GET binalar/{kod}` |
 | P6 | 12 Ara | Uyarılar ekranı | — |
 | P7 | 13 Ara | Katalog + "Yeni model" formu | `POST katalog/cihazlar`; kullanım sayısı |
@@ -262,6 +262,18 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P11 | 16 Ara | Tampon: eski `/api` adreslerinin kaldırılması, uçtan uca deneme, danışmana gösterim | Eski router silinir |
 
 **Takvim kontrolü:** 10 Aralık akşamı (P4 sonu) plan ile gerçek karşılaştırılır ve raporlanır.
+
+**Takvim kontrolü yapıldı (8 Aralık, P4 sonu; plan 10 Aralık akşamıydı):**
+
+| Parça | Plan | Gerçek | Fark |
+| --- | --- | --- | --- |
+| P0, P1 | 8 Ara | 7 Ara | 1 gün önde |
+| P2 | 9 Ara | 7 Ara | 2 gün önde |
+| P3 (P3a + P3b) | 9–10 Ara | 8 Ara | 2 gün önde |
+| P3c korunan kampüs (plan dışı, 8 Aralık kazası) | — | 8 Ara | ek iş, takvimi kaydırmadı |
+| P4 | 10 Ara | 8 Ara | 2 gün önde |
+
+Sonuç: H3 planın 2 gün önünde. Kırpma gerekmiyor; P5 (11 Ara) 9 Aralık'ta başlayabilir.
 
 ### Teknik kararlar
 

@@ -74,7 +74,8 @@ def okuma_router(model_bagimliligi: Callable[..., KampusModeli], *, onek: str = 
     def senaryo(s: Senaryo, m: KampusModeli = Model):
         """Verilen cihazlar arızalı ve bağlantılar kopuk sayılır; çekirdeğe ulaşamayan AP'lere göre her binanın
         durumu (ayakta / kısmi / çevrimdışı), kaybedilen AP ve uç cihaz sayısı. Hesap doğrulayıcıyla aynıdır
-        (alan/graf.py: Ctx.impact). Hiçbir şey yazmaz."""
+        (alan/graf.py: Ctx.impact). Ek olarak kopan_cihazlar, yedege_gecen_binalar (yedek hat olmasa cihazları kopacak
+        binalar) ve devreye_giren_yedekler (ADR-032). Hiçbir şey yazmaz; korunan kampüste de çalışır."""
         try:
             return servis.senaryo_etkisi(m, s.arizali_cihazlar, s.kopan_baglantilar)
         except BilinmeyenOge as h:

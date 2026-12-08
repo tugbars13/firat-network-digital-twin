@@ -1,12 +1,12 @@
 // Harita (2B) ve 3B ekranlarının ortak düzeni: solda görünüm, sağda BinaPaneli.
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useBaglantilar, useBinalar, useBinaSekilleri, useCihazlar, useTumBaglantilar } from '../api/sorgular.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
 import { seciliBinasi } from '../alan/secim.js'
+import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
-import { useBildirim } from '../durum/Bildirimler.jsx'
 import { useKampus, useSecili } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import BinaPaneli from '../bilesenler/BinaPaneli.jsx'
@@ -18,7 +18,6 @@ export default function GorunumDuzeni({ gorunum }) {
   const kampus = useKampus()
   const [seciliKod, setSecili] = useSecili()
   const sim = useSimulasyon()
-  const { bildir } = useBildirim()
   // Dar ekranda görünüme yer açmak için yan panel kapatılabilir (7 Aralık, genişlik bulgusu)
   const [panelAcik, setPanelAcik] = useState(true)
 
@@ -48,10 +47,7 @@ export default function GorunumDuzeni({ gorunum }) {
     binaYeri: Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])),
   }), [binalar, cihazlar, baglantilar])
 
-  // Senaryo hesabı başarısız olursa (ör. bilinmeyen cihaz kodu: 400) kullanıcıya söylenir
-  useEffect(() => {
-    if (sim.hata) bildir(hataGosterimi(sim.hata))
-  }, [sim.hata, bildir])
+  // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
 
   if (hata) {
     const g = hataGosterimi(hata)
@@ -62,6 +58,8 @@ export default function GorunumDuzeni({ gorunum }) {
   const ortak = {
     binalar, hatlar: turetilmis.hatlar, kopan: sim.kopan, secili, setSecili,
     toggleKopan: sim.hatDegistir, durum: sim.binaDurumu, veriMerkezi: turetilmis.veriMerkezi,
+    // P4: simülasyonda etkilenmeyen binalar sönük, devreye giren yedek hatlar vurgulu (yanıttan, hesap yok)
+    simAktif: simulasyonAktif(sim), yedekHatlar: sim.sonuc?.devreye_giren_yedekler ?? [],
   }
   return (
     <div className={s.duzen}>

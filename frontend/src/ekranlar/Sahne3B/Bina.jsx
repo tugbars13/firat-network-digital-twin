@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { kodHash, sinirKutusu } from './geo3d.js'
 
-const DURUM_HALKA = { ayakta: '#4FAE6C', kismi: '#E08E2E', cevrimdisi: '#D1453B' }
+const DURUM_HALKA = { ayakta: '#4FAE6C', kismi: '#E08E2E', cevrimdisi: '#D1453B', yedekte: '#4FAE6C' }
 const CAM_RENK = '#9FC3D9'
 const KIREMIT_RENK = '#B5603F'
 const DUZ_CATI_RENK = '#DAD6CC'

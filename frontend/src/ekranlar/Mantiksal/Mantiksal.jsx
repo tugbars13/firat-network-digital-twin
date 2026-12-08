@@ -18,6 +18,8 @@ import { hataGosterimi } from '../../alan/hata_esleme.js'
 import { mantiksalGorunum } from '../../alan/yerlesim.js'
 import { adayGorunumu, birakilanBina, elenmeMetni, kaynakDoluMetni } from '../../alan/yazma.js'
 import { seciliBinasi } from '../../alan/secim.js'
+import { simKenarStili, simulasyonAktif, simulasyonGorunumu } from '../../alan/simulasyon.js'
+import { useSimulasyon } from '../../durum/Simulasyon.jsx'
 import { useBildirim } from '../../durum/Bildirimler.jsx'
 import { useYazma } from '../../durum/yazma.js'
 import CihazFormu from '../../bilesenler/CihazFormu.jsx'
@@ -65,6 +67,7 @@ function Lejant() {
 
 function Tuval({ binalar, cihazlar, baglantilar, uyarilar, katalog, yazilabilir }) {
   const [secili, setSecili] = useSecili()
+  const sim = useSimulasyon()
   const kampus = useKampus()
   const rf = useReactFlow()
   const yaz = useYazma()
@@ -259,21 +262,27 @@ function Tuval({ binalar, cihazlar, baglantilar, uyarilar, katalog, yazilabilir 
     requestAnimationFrame(() => rf.fitView({ ...SIGDIR, duration: 350 }))
   }
 
+  // Arıza simülasyonu (P4): ortak durum (durum/Simulasyon.jsx) + /senaryo yanıtı → düğüm/kenar sınıfları (saf eşleme)
+  const simGorunum = useMemo(() => simulasyonGorunumu({ arizali: sim.arizali, kopan: sim.kopan }, sim.sonuc,
+    gorunum.nodes, gorunum.edges, gorunum.temsil), [sim.arizali, sim.kopan, sim.sonuc, gorunum])
+
   const nodes = useMemo(() => gorunum.nodes.map((n) => {
+    const simSinif = simGorunum?.dugum.get(n.id) ?? ''
     const sinif = adayDurumu
       ? (aday.dolu && n.id === aday.kaynak ? 'kaynakDolu' : adayDurumu.dogrudan.has(n.id) ? 'aday' : adayDurumu.acik.has(n.id) ? '' : 'soluk')
-      : ''
+      : simSinif
     const secMi = n.id === secili || n.id === `grup:${secili}`
     return secMi || sinif ? { ...n, selected: secMi, className: sinif } : n
-  }), [gorunum.nodes, secili, adayDurumu, aday])
+  }), [gorunum.nodes, secili, adayDurumu, aday, simGorunum])
   const edges = useMemo(() => gorunum.edges.map((e) => {
     const seciliMi = !!secili && e.data.kodlar.includes(secili)
+    const temel = kenarStili(e.data.stil, seciliMi)
     return {
-      ...e, selected: seciliMi, style: kenarStili(e.data.stil, seciliMi), interactionWidth: 14,
+      ...e, selected: seciliMi, style: simGorunum ? simKenarStili(temel, simGorunum.kenar.get(e.id)) : temel, interactionWidth: 14,
       ...(e.data.sayi > 1 && !e.target.startsWith('ap:')
         ? { label: `×${e.data.sayi}`, labelStyle: { fill: '#E6EDF7', fontSize: 11 }, labelBgStyle: { fill: '#111A2E' } } : {}),
     }
-  }), [gorunum.edges, secili])
+  }), [gorunum.edges, secili, simGorunum])
 
   const o = gorunum.ozet
   return (
@@ -327,7 +336,9 @@ function Tuval({ binalar, cihazlar, baglantilar, uyarilar, katalog, yazilabilir 
 export default function Mantiksal() {
   const kampus = useKampus()
   const [panelAcik, setPanelAcik] = useState(true)
-  const yazilabilir = useYazilabilir(kampus)
+  const sim = useSimulasyon()
+  // simülasyon açıkken yazma kapalı: kullanıcı senaryo renklerini gerçek durum sanıp üzerine yazmasın
+  const yazilabilir = useYazilabilir(kampus) && !simulasyonAktif(sim)
   const sorgular = [useBinalar(kampus), useCihazlar(kampus), useTumBaglantilar(kampus), useUyarilar(kampus), useKatalogCihazlar(kampus)]
   const hata = sorgular.find((q) => q.error)?.error
   if (hata) {

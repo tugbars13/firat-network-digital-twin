@@ -1,6 +1,6 @@
 // Kullanıcıya gösterilen Türkçe adlar (backend'in teknik kodları → ekran metni).
 
-export const DURUM_AD = { ayakta: 'Ayakta', kismi: 'Kısmi etkilenmiş', cevrimdisi: 'Çevrimdışı' }
+export const DURUM_AD = { ayakta: 'Ayakta', kismi: 'Kısmi etkilenmiş', cevrimdisi: 'Çevrimdışı', yedekte: 'Yedeğe geçti (yedek hat taşıyor)' }
 
 export const TUR_AD = {
   CORE: 'Çekirdek switch', DISTRIBUTION: 'Dağıtım switch', ACCESS: 'Erişim switch',

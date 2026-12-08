@@ -25,6 +25,7 @@
 .ayakta { color: var(--durum-iyi); }
 .kismi { color: var(--durum-uyari); }
 .cevrimdisi { color: var(--durum-hata); }
+.yedekte { color: var(--durum-iyi); font-weight: 600; }
 .bilgi { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; margin: 0; font-size: 13px; }
 .bilgi dt { color: var(--metin-2); }
 .bilgi dd { margin: 0; }
