@@ -14,6 +14,9 @@ export const uclar = {
   cihazDetay: (kampus, kod) => istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}`),
   binaSekilleri: (kampus) => istek(`${k(kampus)}/bina-sekilleri`),
   uyarilar: (kampus) => istek(`${k(kampus)}/uyarilar`),
+  // analiz panosu (P8a): bina başına 20:1 (eşik ve sıra backend'den) ve N-1 (tek switch arızası, en kötüden iyiye)
+  analizKapasite: (kampus) => istek(`${k(kampus)}/analiz/kapasite`),
+  analizYedeklilik: (kampus) => istek(`${k(kampus)}/analiz/yedeklilik`),
   // her modelde genel (bütün kampüsler) ve kullanim (bu kampüsteki cihaz sayısı); P7a
   katalogCihazlar: (kampus) => istek(`${k(kampus)}/katalog/cihazlar`),
   katalogKablolar: (kampus) => istek(`${k(kampus)}/katalog/kablolar`),

@@ -48,7 +48,7 @@ def kapasite_tablosu(ctx: Ctx, adlar: dict[str, str] | None = None) -> dict[str,
         kod = b["kod"]
         if kod in hesaplanan:
             continue
-        neden = ("veri merkezi: çekirdeğe doğrudan bağlı, bina hattı yok" if kod == ctx.veri_merkezi
+        neden = ("veri merkezi; bina hattı yok" if kod == ctx.veri_merkezi   # çekirdeğe doğrudan bağlı
                  else "bina hattı yok (omurgaya bağlı değil)" if kod not in birincil and kod not in yedek
                  else "hesaplanmadı")
         hesaplanamayan.append({"bina": kod, "ad": adlar.get(kod, kod), "neden": neden})
@@ -69,6 +69,14 @@ def n1_sirasi(satir: dict[str, Any]) -> tuple:
             -len(satir["yedege_gecen_binalar"]), satir["arizali"])
 
 
+def etkisiz_mi(satir: dict[str, Any]) -> bool:
+    """Arıza hiçbir şeyi etkilemiyor mu? Kopan, kısmi ve yedeğe geçen bina yok, erişilemeyen cihaz 0. Yedeğe geçen
+    bina "etki" sayılır: o binanın trafiği artık yedek hatta, ikinci bir arızaya karşı korumasız. Ekran bunu soluk ve
+    "✓ etkisiz" etiketiyle gösterir; kararı kendisi vermez (8 Aralık, P8b)."""
+    return not (satir["kopan_binalar"] or satir["kismi_binalar"] or satir["yedege_gecen_binalar"]
+                or satir["erisilemeyen_cihaz"])
+
+
 def n1_tablosu(satirlar: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """N-1 satırlarını n1_sirasi ile sıralar."""
-    return sorted(satirlar, key=n1_sirasi)
+    """N-1 satırlarını n1_sirasi ile sıralar ve her satıra etkisiz bilgisini ekler."""
+    return [{**s, "etkisiz": etkisiz_mi(s)} for s in sorted(satirlar, key=n1_sirasi)]

@@ -65,6 +65,9 @@ export function useYazilabilir(kampus) {
 export const useBinaTurleri = () => useQuery({ queryKey: ['bina-turleri'], queryFn: uclar.binaTurleri, staleTime: Infinity })
 
 export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))
+// Analiz: kampüs anahtarı altında; her yazma kampüsün sorgularını geçersiz kıldığı için kendiliğinden yenilenir
+export const useAnalizKapasite = (kampus) => useQuery(kampusSorgusu(kampus, 'analiz-kapasite', () => uclar.analizKapasite(kampus)))
+export const useAnalizYedeklilik = (kampus) => useQuery(kampusSorgusu(kampus, 'analiz-yedeklilik', () => uclar.analizYedeklilik(kampus)))
 
 // Bina şekli olmayan kampüste 404 normaldir (3B şekilsiz binaları ayrıca çizer, ADR-029): null döner
 export const useBinaSekilleri = (kampus) => useQuery(kampusSorgusu(kampus, 'bina-sekilleri', () =>

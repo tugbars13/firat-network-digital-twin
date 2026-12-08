@@ -17,6 +17,7 @@ import UstCubuk from './bilesenler/UstCubuk.jsx'
 import Yakinda from './bilesenler/Yakinda.jsx'
 import GorunumDuzeni from './ekranlar/GorunumDuzeni.jsx'
 import Mantiksal from './ekranlar/Mantiksal/Mantiksal.jsx'
+import Analiz from './ekranlar/Analiz/Analiz.jsx'
 import Katalog from './ekranlar/Katalog/Katalog.jsx'
 import Uyarilar from './ekranlar/Uyarilar/Uyarilar.jsx'
 import s from './App.module.css'
@@ -39,6 +40,7 @@ function Ekran() {
   if (sekme === 'mantiksal') return <Mantiksal />
   if (sekme === 'uyarilar') return <Uyarilar />
   if (sekme === 'katalog') return <Katalog />
+  if (sekme === 'analiz') return <Analiz />
   const t = SEKMELER.find((x) => x.yol === sekme)
   if (!t) return <Navigate to={`../${VARSAYILAN_SEKME}`} replace />
   return <Yakinda sekme={t} />

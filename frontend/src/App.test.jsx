@@ -41,7 +41,7 @@ describe('ortak iskelet', () => {
       '/api/kampusler': [200, [FIRAT]],
       '/api/kampusler/firat/senaryo': [200, { cevrimdisi_binalar: [], kismi_binalar: [], kaybedilen_ap: 0, bina_durumu: {} }],
     })
-    ac('/firat/analiz')
+    ac('/firat/taslaklar')
     expect(await screen.findByRole('option', { name: /Fırat.*· sentetik/ })).toBeInTheDocument()
     const sekmeler = within(screen.getByRole('navigation', { name: 'Ekranlar' })).getAllByRole('link')
     expect(sekmeler.map((a) => a.textContent)).toEqual(['Mantıksal', 'Harita', '3B', 'Uyarılar', 'Analiz', 'Katalog', 'Taslaklar'])
@@ -49,17 +49,17 @@ describe('ortak iskelet', () => {
     expect(screen.getByLabelText('Yedeksiz bina: 11')).toBeInTheDocument()
     expect(screen.getByLabelText('20:1 aşımı: 9')).toBeInTheDocument()
     expect(screen.getByLabelText('Çevrimdışı bina: 0')).toBeInTheDocument()
-    expect(screen.getByText(/P8 \(14 Aralık\)/)).toBeInTheDocument()
+    expect(screen.getByText(/H4 \(17–23 Aralık\)/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()                 // her şey yolunda: şerit yok
   })
 
   it('veritabanı kapalı → kırmızı şerit; CSV deposu → salt okunur şeridi', async () => {
     sahteApi({ '/api/saglik': [200, { depo: 'sql', veritabani: 'erişilemiyor' }], '/api/kampusler': [200, [FIRAT]] })
-    const { unmount } = ac('/firat/analiz')
+    const { unmount } = ac('/firat/taslaklar')
     expect(await screen.findByRole('alert')).toHaveTextContent('Veritabanına ulaşılamadı')
     unmount()
     sahteApi({ '/api/saglik': [200, { depo: 'csv' }], '/api/kampusler': [200, [FIRAT]] })
-    ac('/firat/analiz')
+    ac('/firat/taslaklar')
     expect(await screen.findByRole('alert')).toHaveTextContent('Salt okunur (CSV deposu)')
   })
 
@@ -85,7 +85,7 @@ describe('ortak iskelet', () => {
       '/api/kampusler/firat/senaryo': [400, { detail: 'Test: senaryo hesaplanamadı' }],
       '/api/kampusler': [200, [FIRAT]],
     })
-    ac('/firat/analiz')
+    ac('/firat/taslaklar')
     await vi.waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/senaryo'))).toBe(true))
     await new Promise((r) => setTimeout(r, 50))                     // yanıt işlensin, etkiler çalışsın
     const bildirimler = await screen.findAllByTestId('bildirim')

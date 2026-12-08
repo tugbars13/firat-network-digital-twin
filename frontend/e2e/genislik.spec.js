@@ -41,6 +41,13 @@ for (const g of GENISLIKLER) {
     await tasmaYok(page)
     await page.screenshot({ path: `test-sonuclari/${g.w}-mantiksal.png` })
 
+    // Analiz (P8b): kartlar, SVG grafiği (genişliğe göre ölçeklenir) ve N-1 tablosu sayfayı yana kaydırmaz
+    await page.goto('/firat/analiz')
+    await expect(page.getByTestId('oran-cubugu')).toHaveCount(19)
+    await expect(page.getByTestId('n1-satiri')).toHaveCount(7)
+    await tasmaYok(page)
+    await page.screenshot({ path: `test-sonuclari/${g.w}-analiz.png`, fullPage: true })
+
     // Katalog (P7b): kart ızgarası ve kablo tablosu dar ekranda da sayfayı kaydırmaz (tablo kendi kutusunda kayar)
     await page.goto('/firat/katalog')
     await expect(page.getByTestId('model-karti')).toHaveCount(5)

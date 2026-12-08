@@ -107,6 +107,7 @@ def test_n1_ornek_ag_ve_senaryo_ile_ayni():
             for s in y["satirlar"]] == [
         ("D1", "Dağıtım", ["Y"], ["X"], 2), ("C1", "Çekirdek", [], [], 0), ("C2", "Çekirdek", [], [], 0),
         ("D2", "Dağıtım", [], [], 0)]
+    assert [s["etkisiz"] for s in y["satirlar"]] == [False, True, True, True]
     for s in y["satirlar"]:
         e = servis.senaryo_etkisi(m, [s["arizali"]], [])
         assert (s["kopan_binalar"], s["kismi_binalar"], s["yedege_gecen_binalar"], s["devreye_giren_yedekler"],

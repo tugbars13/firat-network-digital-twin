@@ -5,7 +5,7 @@ export const SEKMELER = [
   { yol: 'harita', ad: 'Harita', hazir: true },
   { yol: '3b', ad: '3B', hazir: true },
   { yol: 'uyarilar', ad: 'Uyarılar', hazir: true },
-  { yol: 'analiz', ad: 'Analiz', parca: 'P8 (14 Aralık)' },
+  { yol: 'analiz', ad: 'Analiz', hazir: true },
   { yol: 'katalog', ad: 'Katalog', hazir: true },
   { yol: 'taslaklar', ad: 'Taslaklar', parca: 'H4 (17–23 Aralık)' },
 ]

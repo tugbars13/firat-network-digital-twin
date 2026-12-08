@@ -11,7 +11,7 @@ def test_kapasite_tablosu_ornek_ag():
     # Y: 1 AP + 250 kablolu = 251 Gbps / 10 = 25,1 (aşım); X: 12 / 10 = 1,2; büyükten küçüğe
     assert [(s["bina"], s["ad"], s["oran"], s["asim"], s["yedek_hat"]) for s in k["binalar"]] == [
         ("Y", "Y binası", 25.1, True, False), ("X", "X", 1.2, False, True)]
-    assert k["hesaplanamayan"] == [{"bina": "DC", "ad": "DC", "neden": "veri merkezi: çekirdeğe doğrudan bağlı, bina hattı yok"}]
+    assert k["hesaplanamayan"] == [{"bina": "DC", "ad": "DC", "neden": "veri merkezi; bina hattı yok"}]
     assert "tasarım varsayımı" in k["esik_dayanagi"]
 
 
@@ -35,3 +35,6 @@ def test_n1_sirasi_en_koteden_iyiye():
                 s("F", kopan=["Y", "Z"])]
     assert [x["arizali"] for x in n1_tablosu(satirlar)] == ["F", "E", "D", "C", "B", "A"]
     assert n1_sirasi(s("A")) < n1_sirasi(s("B"))           # eşitlikte koda göre
+    # etkisiz: yalnız hiçbir etkisi olmayan satır; yedeğe geçen bina da etki sayılır
+    assert {x["arizali"]: x["etkisiz"] for x in n1_tablosu(satirlar)} == {
+        "F": False, "E": False, "D": False, "C": False, "B": False, "A": True}

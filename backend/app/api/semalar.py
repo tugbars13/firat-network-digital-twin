@@ -215,7 +215,7 @@ class KapasiteSatiri(BaseModel):
 class HesaplanamayanBina(BaseModel):
     bina: str
     ad: str
-    neden: str = Field(examples=["veri merkezi: çekirdeğe doğrudan bağlı, bina hattı yok"])
+    neden: str = Field(examples=["veri merkezi; bina hattı yok"])
 
 
 class KapasiteAnalizi(BaseModel):
@@ -240,6 +240,7 @@ class N1Satiri(BaseModel):
     devreye_giren_yedekler: list[str]
     erisilemeyen_cihaz: int = Field(description="Çekirdeğe ulaşamayan cihaz sayısı (arızalı switch hariç)")
     kaybedilen_ap: int
+    etkisiz: bool = Field(description="Kopan, kısmi, yedeğe geçen bina yok ve erişilemeyen cihaz 0")
 
 
 class YedeklilikAnalizi(BaseModel):

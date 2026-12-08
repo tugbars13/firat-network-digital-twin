@@ -37,6 +37,7 @@ def test_n1_her_satir_senaryo_ile_ayni(csv):
         ("MUH-DS01", "DISTRIBUTION", "Dağıtım"), ("REK-DS01", "DISTRIBUTION", "Dağıtım"),
         ("TEK-DS01", "DISTRIBUTION", "Dağıtım"), ("BIDB-SS01", "SERVER_SWITCH", "Sunucu"),
         ("BIDB-SS02", "SERVER_SWITCH", "Sunucu"), ("BIDB-CS01", "CORE", "Çekirdek"), ("BIDB-CS02", "CORE", "Çekirdek")]
+    assert [s["arizali"] for s in y if s["etkisiz"]] == ["BIDB-CS01", "BIDB-CS02"]      # yalnız çekirdekler etkisiz
     ss01 = next(s for s in y if s["arizali"] == "BIDB-SS01")
     assert (ss01["kopan_binalar"], ss01["kismi_binalar"], ss01["erisilemeyen_cihaz"]) == ([], ["BIDB"], 3)
     for s in y:
