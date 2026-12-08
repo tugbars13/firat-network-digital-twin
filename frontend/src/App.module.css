@@ -1,5 +1,5 @@
 .iskelet { display: flex; flex-direction: column; height: 100%; }
-.icerik { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.icerik { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .icerik > * { flex: 1; min-height: 0; }
 .ortada { margin: 15vh auto; max-width: 640px; text-align: center; color: var(--metin-2); }
 .ortada b { color: var(--durum-hata); }

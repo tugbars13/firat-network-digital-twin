@@ -17,6 +17,7 @@ import UstCubuk from './bilesenler/UstCubuk.jsx'
 import Yakinda from './bilesenler/Yakinda.jsx'
 import GorunumDuzeni from './ekranlar/GorunumDuzeni.jsx'
 import Mantiksal from './ekranlar/Mantiksal/Mantiksal.jsx'
+import Uyarilar from './ekranlar/Uyarilar/Uyarilar.jsx'
 import s from './App.module.css'
 
 function IlkKampuseGit() {
@@ -35,6 +36,7 @@ function Ekran() {
   if (sekme === 'harita') return <GorunumDuzeni key="2B" gorunum="2B" />
   if (sekme === '3b') return <GorunumDuzeni key="3B" gorunum="3B" />
   if (sekme === 'mantiksal') return <Mantiksal />
+  if (sekme === 'uyarilar') return <Uyarilar />
   const t = SEKMELER.find((x) => x.yol === sekme)
   if (!t) return <Navigate to={`../${VARSAYILAN_SEKME}`} replace />
   return <Yakinda sekme={t} />
@@ -49,10 +51,10 @@ function Iskelet() {
         <p className={s.darEkran} role="note">Bu uygulama en az 1024 px genişlikte en iyi görünür.</p>
         <SaglikSeridi />
         <SimulasyonSeridi />
-        <main className={s.icerik}><Ekran /></main>
+        {/* Bildirimler içeriğin üstünde, görünüm alanında ortada (P6b): sağ paneli, lejantı ve atfı örtmez */}
+        <main className={s.icerik}><Ekran /><BildirimListesi /></main>
       </div>
       </OnaySaglayici>
-      <BildirimListesi />
     </SimulasyonSaglayici>
   )
 }

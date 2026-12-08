@@ -298,8 +298,10 @@ class KampusBilgisi(BaseModel):
 
 class BulguDTO(BaseModel):
     """Bir kural bulgusu (alan/kurallar.py: Bulgu). seviye (önem): GECERSIZ | CAKISMA | UYARI.
-    mesaj: ne oldu (bulguya özgü açıklama); ipucu: "Nasıl düzeltirim?" (kurala özgü, H3 P6a)."""
+    mesaj: ne oldu (bulguya özgü açıklama); ipucu: "Nasıl düzeltirim?" (kurala özgü, H3 P6a);
+    kural_adi: kuralın Türkçe adı (Uyarılar ekranındaki grup başlığı, H3 P6b)."""
     kural: str
+    kural_adi: str = Field("", description="Kuralın Türkçe adı, ör. 'Tek hata noktası (SPOF)'")
     seviye: str
     mesaj: str
     oge: str | None = None
@@ -341,7 +343,7 @@ OKUMA_HATALARI = {**KAMPUS_YOK, **VERITABANI_YOK}
 
 def bulgu_dto(b) -> BulguDTO:
     """alan.kurallar.Bulgu → DTO (api, alan nesnesini olduğu gibi dışarı vermez)."""
-    return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge, ipucu=b.ipucu)
+    return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge, ipucu=b.ipucu, kural_adi=b.kural_adi)
 
 
 def yazma_yaniti(sonuc, cevir: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> YazmaYaniti:

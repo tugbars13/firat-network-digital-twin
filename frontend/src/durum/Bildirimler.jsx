@@ -1,8 +1,8 @@
-// Köşede kısa bildirimler (ör. "Kaydedildi", yeni uyarılar, 409/422 mesajları). Context ile her yerden çağrılır.
+// Kısa bildirimler (görünümün üst ortasında, P6b) (ör. "Kaydedildi", yeni uyarılar, 409/422 mesajları). Context ile her yerden çağrılır.
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { bildirimSuresi } from '../alan/bildirim_suresi.js'
 
 const BildirimBaglami = createContext(null)
-const SURE_MS = 7000
 let sayac = 0
 
 export function BildirimSaglayici({ children }) {
@@ -12,7 +12,7 @@ export function BildirimSaglayici({ children }) {
   const bildir = useCallback((b) => {
     const id = ++sayac
     setListe((l) => [...l.slice(-3), { ...b, id }])       // en fazla 4 bildirim üst üste
-    setTimeout(() => kapat(id), SURE_MS)
+    setTimeout(() => kapat(id), bildirimSuresi(b))          // başarı 4 sn, uyarı listesi 8 sn, diğer 7 sn
   }, [kapat])
   const deger = useMemo(() => ({ liste, bildir, kapat }), [liste, bildir, kapat])
   return <BildirimBaglami.Provider value={deger}>{children}</BildirimBaglami.Provider>

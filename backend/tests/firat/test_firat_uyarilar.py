@@ -40,11 +40,13 @@ def test_uyarilarda_ipucu_var_ve_semada_tanimli():
     c = api_istemcisi(depo_fabrikasi(Ayarlar(depo_turu="csv")))
     g = c.get("/api/kampusler/firat/uyarilar").json()
     assert g["uyarilar"] and all(u["ipucu"].strip() for u in g["uyarilar"])
-    assert all({"kural", "seviye", "oge", "mesaj", "ipucu"} <= u.keys() for u in g["uyarilar"])
+    assert all({"kural", "kural_adi", "seviye", "oge", "mesaj", "ipucu"} <= u.keys() for u in g["uyarilar"])
+    adlar = {u["kural"]: u["kural_adi"] for u in g["uyarilar"]}
+    assert adlar == {"SPOF": "Tek hata noktası (SPOF)", "20:1-asimi": "Aşırı abonelik 20:1 aşımı"}
     ipuclari = {u["kural"]: u["ipucu"] for u in g["uyarilar"]}
     assert "1.500" not in ipuclari["SPOF"] and "20:1 (Cisco 2013)" in ipuclari["20:1-asimi"]
     sema = c.get("/openapi.json").json()["components"]["schemas"]["BulguDTO"]
-    assert "ipucu" in sema["properties"]
+    assert {"ipucu", "kural_adi"} <= sema["properties"].keys()
 
 
 def test_sql_uyarilari_csv_ile_ayni_ve_yazmadan_sonra_guncel(firat):

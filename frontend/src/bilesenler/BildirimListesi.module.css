@@ -1,5 +1,18 @@
-.liste { position: fixed; right: var(--bosluk-4); bottom: var(--bosluk-4); z-index: 2000; display: flex; flex-direction: column; gap: var(--bosluk-2); width: min(340px, calc(100vw - 2 * var(--bosluk-4))); }
-.bildirim { background: var(--panel); border: 1px solid var(--kenar); border-left: 4px solid var(--vurgu); border-radius: var(--kose);
+/* Bildirimler (P6b, 8 Aralık): görünüm alanının üst ortasında. Önceden sağ alt köşedeydi; 1024 px'te sağ paneli
+   ve OSM atfını örtüyordu (ölçüm: kutu x 684–1008, panel 744'ten başlıyor). Liste <main>'in içindedir (App.jsx), yani
+   üst çubuk kaç satır olursa olsun hep onun ve şeritlerin altında başlar.
+   - top 96px: görünümün üstündeki katmanların altı: Harita "taşı/ekle" şeridi ~62 px; Mantıksal araç çubuğu 1024 px'te
+     iki satır, 83 px (Playwright genişlik testinde ölçüldü, bulunan çakışma buydu).
+   - Sağ panel varken (main:has(aside)) ortalama panelin solundaki görünüme göre yapılır: --yan-panel düşülür.
+   - Genişlik: 236 px = sol üstteki katmanlar (Mantıksal paleti 210 + 15 kenar + boşluk); her iki yanda bırakılır,
+     böylece sağ üstteki lejant (158 px + 12) da açıkta kalır. 1024'te panelle 272 px, geniş ekranda 340 px.
+   - pointer-events: boş alan haritaya tıklamayı engellemesin, yalnız bildirim kutuları tıklanır. */
+.liste { position: absolute; z-index: 2000; top: 96px; left: 50%; transform: translateX(-50%);
+  width: max(240px, min(340px, calc(100% - 2 * 236px))); display: flex; flex-direction: column; gap: var(--bosluk-2);
+  pointer-events: none; }
+:global(main:has(aside)) .liste { left: calc((100% - var(--yan-panel)) / 2);
+  width: max(240px, min(340px, calc(100% - var(--yan-panel) - 2 * 236px))); }
+.bildirim { pointer-events: auto; background: var(--panel); border: 1px solid var(--kenar); border-left: 4px solid var(--vurgu); border-radius: var(--kose);
   padding: var(--bosluk-3); box-shadow: var(--golge); display: flex; gap: var(--bosluk-2); align-items: flex-start; }
 .basari { border-left-color: var(--durum-iyi); }
 .uyari { border-left-color: var(--durum-uyari); }
@@ -9,3 +22,5 @@
 .govde ul { margin: 4px 0 0; padding-left: 18px; color: var(--metin-2); }
 .kapat { background: none; border: none; color: var(--metin-2); cursor: pointer; min-width: 32px; min-height: 32px; font-size: 16px; }
 .kapat:hover { color: var(--metin); }
+/* klavyeyle gelindiğinde odak görünür olsun (Tab ile ✕'e, Enter/Boşluk ile kapatma) */
+.kapat:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; border-radius: var(--kose-kucuk); color: var(--metin); }

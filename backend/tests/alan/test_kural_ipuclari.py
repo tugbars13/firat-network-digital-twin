@@ -143,3 +143,23 @@ def test_20_1_ornek_hiz_ayardan_ve_katalogdan_gelir():
 def test_20_1_daha_hizli_kablo_yoksa_ornek_uydurulmaz():
     metin = AsiriAbonelik().ipucu(AgModeli([], [], [], ayar=KampusAyarlari(bina_hatti_gbps=40), kablolar=HIZLAR))
     assert "ör." not in metin and "(40 Gbps, K8)" in metin
+
+
+# --- kuralın Türkçe adı (H3 P6b): Uyarılar ekranındaki grup başlığı backend'den ------------------------
+
+@pytest.mark.parametrize("kural", VARSAYILAN_KURALLAR, ids=lambda k: k.kod)
+def test_her_kuralin_turkce_adi_var(kural):
+    assert kural.kural_adi.strip() and kural.kural_adi != kural.kod
+
+
+def test_kural_adlari_benzersiz():
+    assert len({k.kural_adi for k in VARSAYILAN_KURALLAR}) == 16
+
+
+def test_denetle_bulguya_kural_adini_ekler_ve_esitlige_katmaz():
+    model = AgModeli(BINALAR, CIHAZLAR, HATLAR)
+    sonra = model.uygula([("cihaz", Degisiklik("ekle", "Z1", {"device_id": "Z1", "device_type": "ACCESS",
+                                                               "building_id": "Y", "role": "access"}))])
+    b = next(b for b in denetle(VARSAYILAN_KURALLAR, model, sonra, []) if b.kural == IzoleCihazYok.kod)
+    assert b.kural_adi == "Bağlantısız cihaz"
+    assert Bulgu("SPOF", Seviye.UYARI, "m", "X", kural_adi="a") == Bulgu("SPOF", Seviye.UYARI, "m", "X", kural_adi="b")

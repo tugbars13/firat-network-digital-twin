@@ -1,0 +1,57 @@
+/* Uyarılar ekranı (P6b). Renkler tasarım değişkenlerinden; durum renkleri her ekranda aynı (arayuz_tasarimi.md 1). */
+.ekran { overflow-y: auto; background: var(--zemin); }
+.icerik { max-width: 1100px; margin: 0 auto; padding: var(--bosluk-5); display: flex; flex-direction: column; gap: var(--bosluk-3); }
+.baslik h2 { font-family: var(--yazi-baslik); font-size: 22px; margin: 0; }
+.altBaslik { margin: 2px 0 0; color: var(--metin-2); font-size: 13px; }
+.bilgi { margin: 0; color: var(--metin-2); font-size: 13px; }
+
+.simNotu { margin: 0; padding: var(--bosluk-2) var(--bosluk-3); border-radius: var(--kose); font-size: 13px;
+  border: 1px solid var(--durum-taslak); background: rgba(167, 139, 250, 0.1); color: var(--metin); }
+.temiz { display: flex; gap: var(--bosluk-3); align-items: center; padding: var(--bosluk-4); border-radius: var(--kose);
+  border: 1px solid var(--durum-iyi); background: rgba(52, 211, 153, 0.08); font-size: 14px; }
+.temiz > span { color: var(--durum-iyi); font-size: 24px; }
+.hataKutusu { margin: var(--bosluk-5); padding: var(--bosluk-4); border: 1px solid var(--durum-hata); border-radius: var(--kose);
+  background: rgba(248, 113, 113, 0.1); color: var(--durum-hata); max-width: 720px; }
+.hataKutusu p { color: var(--metin); margin: 6px 0 0; }
+
+.filtreler { display: flex; flex-wrap: wrap; gap: var(--bosluk-2) var(--bosluk-3); align-items: flex-end; padding: var(--bosluk-3);
+  border-radius: var(--kose); background: var(--panel); border: 1px solid var(--kenar); }
+.filtre { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--metin-2); }
+.filtre select, .filtre input { min-height: 36px; min-width: 160px; padding: 0 10px; border-radius: var(--kose-kucuk);
+  border: 1px solid var(--kenar); background: var(--panel-2); color: var(--metin); font: inherit; font-size: 13px; }
+.filtre select:focus, .filtre input:focus { outline: 2px solid var(--vurgu); outline-offset: 1px; }
+.arama { flex: 1; min-width: 200px; }
+.arama input { width: 100%; box-sizing: border-box; font-family: var(--yazi-kod); }
+
+.grup { border-radius: var(--kose); background: var(--panel); border: 1px solid var(--kenar); overflow: hidden; }
+.grupBaslik { margin: 0; }
+.grupBaslik button { width: 100%; display: flex; align-items: center; gap: var(--bosluk-2); padding: var(--bosluk-3);
+  min-height: var(--tiklanir); background: none; border: none; color: var(--metin); cursor: pointer; font: inherit; text-align: left; }
+.grupBaslik button:hover { background: var(--panel-2); }
+.ok { width: 14px; color: var(--metin-2); }
+.grupAd { font-weight: 600; font-size: 14px; }
+.kuralKod { font-family: var(--yazi-kod); font-size: 11.5px; color: var(--metin-2); }
+.sayi { margin-left: auto; min-width: 28px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 12.5px;
+  font-family: var(--yazi-kod); background: var(--panel-2); border: 1px solid var(--kenar); }
+
+.liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--kenar); }
+.satir { padding: var(--bosluk-2) var(--bosluk-3); border-bottom: 1px solid var(--kenar); }
+.satir:last-child { border-bottom: none; }
+.satirUst { display: flex; align-items: center; gap: var(--bosluk-2); min-width: 0; }
+.nokta { flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--metin-2); }
+.hata { background: var(--durum-hata); }
+.uyari { background: var(--durum-uyari); }
+.mesaj { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.45; }
+.bina { flex-shrink: 0; font-family: var(--yazi-kod); font-size: 11px; color: var(--metin-2); padding: 0 6px;
+  border: 1px solid var(--kenar); border-radius: 999px; }
+.eylemler { flex-shrink: 0; display: flex; gap: 6px; }
+.ipucu { margin: var(--bosluk-2) 0 var(--bosluk-1) 17px; padding: var(--bosluk-2) var(--bosluk-3); font-size: 13px; line-height: 1.5;
+  border-left: 3px solid var(--vurgu); background: var(--panel-2); border-radius: 0 var(--kose-kucuk) var(--kose-kucuk) 0; }
+.ipucu b { color: var(--vurgu); }
+
+.birincil, .ikincil, .pasif { display: inline-flex; align-items: center; border-radius: var(--kose-kucuk); padding: 0 12px;
+  min-height: 36px; font-size: 12.5px; cursor: pointer; text-decoration: none; white-space: nowrap; font: inherit; font-size: 12.5px; }
+.birincil { border: 1px solid var(--vurgu); background: var(--vurgu); color: var(--zemin); font-weight: 600; }
+.ikincil { border: 1px solid var(--kenar); background: var(--panel-2); color: var(--metin); }
+.ikincil:hover, .ikincil[aria-expanded="true"] { border-color: var(--vurgu); }
+.pasif { border: 1px solid var(--kenar); color: var(--metin-2); cursor: not-allowed; opacity: 0.6; }

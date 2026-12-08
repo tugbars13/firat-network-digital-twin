@@ -24,6 +24,7 @@ ayrı bir tabloda unutulmaz (Protocol bunu zorunlu kılar). İpucundaki sayısal
 kuralın kullandığı kaynaktan (KampusAyarlari, kablo kataloğu) okunur: ayar değişince ipucu da değişir.
 Kaynağı olmayan sınırlarda "tasarım varsayımı" ibaresi korunur (docs/kaynaklar.md). Mesaj "ne oldu"yu
 (bulguya özgü), ipucu "ne yapmalı"yı (kurala özgü) söyler. Arayüz ipucunu yalnız gösterir, hesaplamaz.
+Kuralın Türkçe adı (kural_adi, H3 P6b) da aynı nedenle kuraldadır: Uyarılar ekranının grup başlığı oradan gelir.
 """
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -53,13 +54,14 @@ class Seviye(str, Enum):
 class Bulgu:
     """Bir kuralın tek bir tespiti. oge: ilgili cihaz/bağlantı/bina kodu (arayüz oraya odaklanır).
     (kural, oge) çifti bulgunun kimliğidir: önce/sonra farkı buna göre alınır.
-    ipucu: kuralın "Nasıl düzeltirim?" metni (H3 P6a); denetle() doldurur. Eşitliğe katılmaz
-    (compare=False): ipucu kurala aittir, bulguyu ayırt etmez."""
+    ipucu, kural_adi: kuralın "Nasıl düzeltirim?" metni ve Türkçe adı (H3 P6a/P6b); denetle() doldurur.
+    Eşitliğe katılmazlar (compare=False): ikisi de kurala aittir, bulguyu ayırt etmez."""
     kural: str
     seviye: Seviye
     mesaj: str
     oge: str | None = None
     ipucu: str = field(default="", compare=False)
+    kural_adi: str = field(default="", compare=False)
 
     @property
     def kimlik(self) -> tuple[str, str | None]:
@@ -68,11 +70,13 @@ class Bulgu:
 
 class Kural(Protocol):
     """Bütün kuralların sözleşmesi.
-    kod: kısa ad (ör. 'T4-kendine-baglanti'); seviye: ürettiği bulguların seviyesi.
+    kod: kısa ad (ör. 'T4-kendine-baglanti'); kural_adi: ekranda görünen Türkçe ad (ör. 'Tek hata noktası (SPOF)');
+    seviye: ürettiği bulguların seviyesi.
     denetle: 'sonra' modeldeki ihlalleri döndürür. 'once' ve 'degisiklikler', yalnız değişikliğe
     bakması gereken kurallar için (ör. "yeni eklenen kablo dolu porta mı?") verilir.
     ipucu: somut bir düzeltme adımı; sınır değerleri modelin ayarından/kataloğundan okunur."""
     kod: str
+    kural_adi: str
     seviye: Seviye
 
     def denetle(self, once: AgModeli, sonra: AgModeli,
@@ -88,6 +92,7 @@ class KendineBaglantiYok:
     geçersiz → GECERSIZ (422). Veritabanında da CHECK kısıtı var (ck_baglanti_kendine_degil);
     kural, hatayı veritabanına gitmeden ve okunur bir mesajla yakalar."""
     kod = "T4-kendine-baglanti"
+    kural_adi = "Kendine bağlantı"
     seviye = Seviye.GECERSIZ
 
     def ipucu(self, model):
@@ -104,6 +109,7 @@ class IzoleCihazYok:
     """T6: hiç bağlantısı olmayan cihaz. Düzenleme sırasında olağandır (yeni cihaz, kablosu
     henüz çekilmemiş), bu yüzden HATA değil UYARI: kayıt yapılır, kullanıcı hatırlatılır."""
     kod = "T6-izole-cihaz"
+    kural_adi = "Bağlantısız cihaz"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -124,6 +130,7 @@ class TekVeriMerkezi:
     kısmi benzersiz indeks vardır (uq_bina_tek_veri_merkezi). Kural hatayı veritabanına gitmeden,
     hangi binaların çakıştığını söyleyerek yakalar; indeks son savunma hattıdır."""
     kod = "tek-veri-merkezi"
+    kural_adi = "Birden çok veri merkezi"
     seviye = Seviye.CAKISMA
 
     def ipucu(self, model):
@@ -146,6 +153,7 @@ class YedekGerekenBinaYedeksiz:
     ile aynı tanım). Veri merkezi hariç (bina hattıyla değil, çekirdeğe doğrudan bağlı).
     Ağ mühendisliğindeki karşılığı: tek hatlı bina, o hattın (ya da karşı ucun) arızasında tamamen kopar."""
     kod = "K7-yedek-hat-eksik"
+    kural_adi = "Yedek bina hattı eksik (K7)"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -195,6 +203,7 @@ class _OnerininAltinda:
 class ApOnerininAltinda(_OnerininAltinda):
     """K2: AP önerisi = max(⌈eşzamanlı cihaz / AP başına cihaz⌉, kat); her katta en az bir AP."""
     kod, sayilan, onerilen, ad, kural = "K2-ap-eksik", "ap", "ap_onerilen", "AP", "K2"
+    kural_adi = "AP önerinin altında (K2)"
 
     # Cisco (Florwick & Whiteaker 2013): AP hücresi başına 20–30 kullanıcı (docs/kaynaklar.md). Ayardaki değer
     # bu aralıktaysa "aralıktan seçilmiş tasarım değeri" denir; dışındaysa kaynağa dayandırılmaz.
@@ -212,6 +221,7 @@ class ApOnerininAltinda(_OnerininAltinda):
 class SwitchOnerininAltinda(_OnerininAltinda):
     """K5: switch önerisi = max(kat, ⌈port / switch portu⌉); sayılan = erişim + sunucu switch'i (T11)."""
     kod, sayilan, onerilen, ad, kural = "K5-switch-eksik", "sw", "sw_onerilen", "switch", "K5"
+    kural_adi = "Switch önerinin altında (K5)"
 
     def ipucu(self, model):
         return ("Binaya erişim switch'i ekleyin: Mantıksal ekranda paletten switch'i binaya sürükleyin ve katlar "
@@ -224,6 +234,7 @@ class YonetimIpGecerli:
     internete açık olmamalıdır; genel bir adres yazım hatası ya da güvenlik sorunudur. İstek kendi
     başına geçersiz → GECERSIZ (422). IP'siz cihaz (boş adres; H2-K12) bu kuralın konusu değildir."""
     kod = "T8-ip-gecersiz"
+    kural_adi = "Geçersiz yönetim IP'si"
     seviye = Seviye.GECERSIZ
 
     def ipucu(self, model):
@@ -259,6 +270,7 @@ class YonetimIpBenzersiz:
     Karşılaştırma IP değeriyle yapılır (metinle değil): '10.0.0.01' gibi yazımlar da yakalanır.
     IP'siz cihazlar (H2-K12) birbiriyle çakışmaz (veritabanında da UNIQUE'te NULL'lar eşit değildir)."""
     kod = "T8-ip-cakisma"
+    kural_adi = "Yönetim IP çakışması"
     seviye = Seviye.CAKISMA
 
     def ipucu(self, model):
@@ -284,6 +296,7 @@ class CihazBinadaVeKatta:
     → GECERSIZ (422). Bina düzenlenip kat sayısı cihazların katının altına indirilirse de bu kural
     çalışır: önce cihazlar taşınmalı ya da silinmeli."""
     kod = "cihaz-bina-kat"
+    kural_adi = "Cihazın binası ya da katı geçersiz"
     seviye = Seviye.GECERSIZ
 
     def ipucu(self, model):
@@ -315,6 +328,7 @@ class PortDolu:
     bakar. Değişikliksiz denetimde ("önce") hiç bulgu üretmez, yani bulguları her zaman yenidir.
     İçe aktarılan verideki aşım UYARI'sı /uyarilar ile gelecek (parça 4, H2-K14)."""
     kod = "port-dolu"
+    kural_adi = "Boş port yok"
     seviye = Seviye.CAKISMA
 
     def ipucu(self, model):
@@ -346,6 +360,7 @@ class AyniKabloTekrari:
     modellemediği bir durumdur; analizde ikinci kablo sahte bir yedeklilik gibi görünürdü.
     Yön önemsizdir: A→B ile B→A aynı kablo çiftidir."""
     kod = "T5-ayni-kablo"
+    kural_adi = "Aynı iki cihaz arasında ikinci kablo"
     seviye = Seviye.CAKISMA
 
     def ipucu(self, model):
@@ -368,6 +383,7 @@ class UstHatSiniri:
     ya da iki birincil hesapta sessizce kaybolurdu. Servis rolü eksik olana göre atar; bu kural, istekte açıkça
     verilen rolün ve PATCH'in son denetimidir."""
     kod = "ust-hat-siniri"
+    kural_adi = "Üst hat sınırı aşıldı"
     seviye = Seviye.CAKISMA
 
     def ipucu(self, model):
@@ -399,6 +415,7 @@ class KabloMesafeSiniri:
     karşılaştırması kaydı engellememeli; tasarımcı uyarılır (ara aktif cihaz, başka kablo türü).
     Sınırı bilinmeyen (azami_uzunluk_m boş) ya da uzunluğu tanımsız (bina içi) hat denetlenmez."""
     kod = "kablo-mesafe"
+    kural_adi = "Kablo türünün azami uzunluğu aşıldı"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -432,6 +449,7 @@ class PortAsimi:
     kuralındadır). Mevcut durumun tamamına bakar; /uyarilar bunu listeler. Yazmalarda yeni bir aşım ancak
     yeni kabloyla oluşabilir ve o zaman port-dolu zaten 409 verir."""
     kod = "port-asimi"
+    kural_adi = "Port kapasitesi aşıldı"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -448,6 +466,7 @@ class TekHataNoktasi:
     doğrulama raporundaki 25 ile aynı hesap). UYARI. Neden kural? H2-K8: kablo silmenin asıl sonucu çoğu zaman
     "bu eleman artık SPOF" uyarısıdır; yanıtta yalnız YENİ SPOF'lar döner (H2-K9). Öğe: cihaz ya da bağlantı kodu."""
     kod = "SPOF"
+    kural_adi = "Tek hata noktası (SPOF)"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -471,6 +490,7 @@ class AsiriAbonelik:
     """20:1: aktif-pasif çalışmada erişim katmanı aşırı abonelik oranı 20:1'i aşan bina (Cisco 2013;
     alan/kapasite.py). UYARI; yanıtta yalnız yeni aşımlar (ör. kullanıcı sayısı artırılan bina)."""
     kod = "20:1-asimi"
+    kural_adi = "Aşırı abonelik 20:1 aşımı"
     seviye = Seviye.UYARI
 
     def ipucu(self, model):
@@ -504,14 +524,14 @@ VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli
 
 def denetle(kurallar: Iterable[Kural], once: AgModeli, sonra: AgModeli,
             degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]:
-    """Bütün kuralları çalıştırır, bulguları kural sırasıyla döndürür; her bulguya kuralının ipucunu ekler.
+    """Bütün kuralları çalıştırır, bulguları kural sırasıyla döndürür; her bulguya kuralının ipucunu ve adını ekler.
     İpucu yalnız bulgu çıkan kural için ve kural başına bir kez hesaplanır ("sonra" modelin ayarıyla)."""
     bulgular: list[Bulgu] = []
     for k in kurallar:
         bulunan = k.denetle(once, sonra, degisiklikler)
         if bulunan:
             ipucu = k.ipucu(sonra)
-            bulgular += [replace(b, ipucu=ipucu) for b in bulunan]
+            bulgular += [replace(b, ipucu=ipucu, kural_adi=k.kural_adi) for b in bulunan]
     return bulgular
 
 

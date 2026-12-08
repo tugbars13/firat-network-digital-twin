@@ -69,3 +69,53 @@ test('1024 px altında bozulmaz; en az 1024 px bilgisi görünür', async ({ pag
   await tasmaYok(page)
   await page.screenshot({ path: 'test-sonuclari/800-harita.png' })
 })
+
+// Bildirimler (P6b): sağ paneli, harita lejantını, OSM atfını ve görünümün köşe araçlarını örtmemeli.
+// Bildirim gerçek bir yoldan çıkarılır: senaryo ucu 400 döndürülür (simülasyon hatası bildirimi); hiçbir şey yazılmaz.
+// OSM karoları dış sunucudan istenmez (boş yanıt); atıf katman açıkken yine görünür.
+async function cakisanlar(page, secler) {
+  return page.evaluate((secler) => {
+    const kutular = [...document.querySelectorAll('[data-testid="bildirim"]')].map((e) => e.getBoundingClientRect())
+    const kesisir = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    const sonuc = []
+    for (const q of secler) {
+      for (const e of document.querySelectorAll(q)) {
+        const r = e.getBoundingClientRect()
+        if (r.width && r.height && kutular.some((k) => kesisir(k, r))) sonuc.push(q)
+      }
+    }
+    return { bildirim: kutular.length, sonuc }
+  }, secler)
+}
+
+for (const g of GENISLIKLER) {
+  test(`${g.w} px: bildirimler sağ paneli, lejantı ve atfı örtmez`, async ({ page }) => {
+    await page.setViewportSize({ width: g.w, height: g.h })
+    await page.route('**/api/kampusler/firat/senaryo', (r) => r.fulfill({ status: 400, json: { detail: 'Test: senaryo hesaplanamadı' } }))
+    await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204, body: '' }))
+
+    await page.goto('/firat/harita?secili=MUH')
+    const panel = page.locator('aside')
+    await panel.getByRole('button', { name: 'Arızalı yap' }).first().click()
+    await page.getByRole('button', { name: /OSM zemini/ }).click()
+    await expect(page.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap')
+    await expect(page.getByTestId('bildirim').first()).toBeVisible()
+    const harita = await cakisanlar(page, ['aside', 'header', '.lejant', '.leaflet-control-attribution', '.harita-araclari', '.harita-seridi'])
+    expect(harita.bildirim).toBeGreaterThan(0)
+    expect(harita.sonuc, 'Harita: bildirimin örttüğü öğeler').toEqual([])
+    await page.screenshot({ path: `test-sonuclari/${g.w}-bildirim-harita.png` })
+    await page.getByRole('button', { name: /OSM zemini/ }).click()           // tercih tarayıcıda kalmasın
+
+    await page.goto('/firat/mantiksal?secili=MUH-DS01')
+    await page.getByRole('complementary', { name: 'Seçili öğe' }).getByRole('button', { name: 'Arıza simüle et' }).click()
+    await expect(page.getByTestId('bildirim').first()).toBeVisible()
+    const mantiksal = await cakisanlar(page, ['aside', 'header', '.react-flow__panel', '.react-flow__controls', '.react-flow__minimap'])
+    expect(mantiksal.sonuc, 'Mantıksal: bildirimin örttüğü öğeler').toEqual([])
+    await page.screenshot({ path: `test-sonuclari/${g.w}-bildirim-mantiksal.png` })
+    // ✕ klavyeyle: odaklan, Enter → bildirim kapanır
+    const once = await page.getByTestId('bildirim').count()
+    await page.getByTestId('bildirim').first().getByRole('button', { name: /Bildirimi kapat/ }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('bildirim')).toHaveCount(once - 1)
+  })
+}

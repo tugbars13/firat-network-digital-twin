@@ -81,6 +81,7 @@ def test_sorun_giderilirse_yeni_bulgu_yok():
 class OranKurali:
     """Teste özel 20:1 kuralı (gerçeği Parça 4'te): mesajında oran SAYISI geçer, öğesi bina kodudur."""
     kod = "test-20-1"
+    kural_adi = "Test 20:1"
     seviye = Seviye.UYARI
 
     def denetle(self, once, sonra, degisiklikler):
