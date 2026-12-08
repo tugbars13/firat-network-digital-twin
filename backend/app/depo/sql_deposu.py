@@ -32,6 +32,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
 from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, hesaplanan_sutunlar
+from backend.app.alan.bina_sekli import sekli_kaydir
 from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
@@ -289,8 +290,14 @@ class SqlDeposu:
             s.add(tablo(kampus_id=self.kampus_id, **kayit))
         elif d.islem == "guncelle":
             nesne = self._bul(s, varlik, d.kod)
+            eski_konum = (nesne.enlem, nesne.boylam) if varlik == "bina" else None
             for sutun, metin in (d.veri or {}).items():
                 self._alani_guncelle(s, nesne, eslem, sutun, metin)
+            if eski_konum is not None and eski_konum != (nesne.enlem, nesne.boylam) and nesne.sekil is not None:
+                # ADR-029: taşınan binanın şekli aynı işlemde aynen ötelenir (alan/bina_sekli.py). Şekil
+                # CSV satırında değil ayrı sütunda olduğu için değişiklik listesinde değil burada uygulanır
+                # (taşımada kablo türünün yenilenmesiyle aynı yol). Şekilsiz binada yalnız nokta değişir.
+                nesne.sekil = sekli_kaydir(nesne.sekil, nesne.enlem - eski_konum[0], nesne.boylam - eski_konum[1])
             if varlik == "bina" and "tur" in (d.veri or {}):
                 nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
             if model is not None:

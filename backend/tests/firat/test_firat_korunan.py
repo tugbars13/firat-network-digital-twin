@@ -30,6 +30,7 @@ YAZMALAR = [
     ("post", f"{K}/binalar", {"kod": "YNI", "ad": "Yeni bina", "tur": "Destek binası", "kat": 2, "kullanici": 100,
                               "enlem": 38.676, "boylam": 39.201}),
     ("patch", f"{K}/binalar/KUT", {"ad": "Merkezi Kütüphane"}),
+    ("patch", f"{K}/binalar/TEK", {"enlem": 38.68, "boylam": 39.2}),          # taşıma (P5a; şekil de kayardı)
     ("delete", f"{K}/binalar/MUH?zincir=true", None),
     ("post", f"{K}/cihazlar", {"bina": "MUH", "tur": "AP", "kat": 5}),
     ("patch", f"{K}/cihazlar/MUH-AS01", {"ad": "Yeni ad"}),
@@ -62,6 +63,17 @@ def test_her_yazma_ucu_403(korunan, yontem, adres, govde):
     assert SqlDeposu(motor, "firat").surum() == 1                 # hiçbir şey yazılmadı
 
 
+def test_tasima_403_sekle_ve_noktaya_dokunmaz(korunan):
+    """P5a: korunan kampüste taşıma reddedilir; bina noktası da şekli de (ADR-029) yerinde kalır."""
+    motor, c = korunan
+    once_sekil = c.get(f"{K}/bina-sekilleri").json()
+    once_bina = c.get(f"{K}/binalar/TEK").json()
+    assert c.patch(f"{K}/binalar/TEK", json={"enlem": 38.68, "boylam": 39.2}).status_code == 403
+    assert c.get(f"{K}/bina-sekilleri").json() == once_sekil
+    assert c.get(f"{K}/binalar/TEK").json() == once_bina
+    assert SqlDeposu(motor, "firat").surum() == 1
+
+
 def test_servisin_degisiklik_listesi_yolu_da_403(korunan):
     """API'siz yol (degisiklikleri_isle; H4 taslak onayı da buradan geçecek) de korunur."""
     motor, _ = korunan
@@ -74,7 +86,7 @@ def test_servisin_degisiklik_listesi_yolu_da_403(korunan):
 def test_okuma_uclari_etkilenmez(korunan):
     _, c = korunan
     for adres in ["ozet", "binalar", "cihazlar", "baglantilar?hepsi=true", "uyarilar", "katalog/cihazlar",
-                  "katalog/kablolar", "cihazlar/MUH-AS01", "cihazlar/oneri?bina=MUH&tur=ACCESS",
+                  "katalog/kablolar", "cihazlar/MUH-AS01", "binalar/MUH", "cihazlar/oneri?bina=MUH&tur=ACCESS",
                   "baglantilar/adaylar?kaynak=MUH-DS01"]:
         assert c.get(f"{K}/{adres}").status_code == 200, adres
     assert c.post(f"{K}/senaryo", json={"arizali_cihazlar": ["MUH-DS01"]}).status_code == 200   # hesaplar, yazmaz

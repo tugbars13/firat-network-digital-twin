@@ -99,3 +99,92 @@ def test_firatta_ikinci_veri_merkezi_yazim_farkiyla_da_409(firat):
     r = c.post(ADRES, json=govde)
     assert r.status_code == 409 and [h["kural"] for h in r.json()["hatalar"]] == ["tek-veri-merkezi"] * 2
     assert c.post(ADRES, json={**govde, "tur": "Destek Binası"}).json()["kayit"]["tur"] == "Destek binası"
+
+
+# --- H3 P5a: bina detayı ve taşımada şekil kaydırma (ADR-029) -----------------------------------------------
+
+def _sekiller(c) -> dict[str, dict]:
+    return {f["properties"]["kod"]: f for f in c.get("/api/kampusler/firat/bina-sekilleri").json()["features"]}
+
+
+def _koseler(sekil: dict) -> list[list[float]]:
+    """Şeklin bütün köşeleri düz liste (geometri + 3B parçaları), karşılaştırma için."""
+    def nokta(x):
+        return isinstance(x, list) and len(x) in (2, 3) and all(isinstance(v, (int, float)) for v in x)
+
+    def gez(x):
+        if nokta(x):
+            yield x
+        elif isinstance(x, list):
+            for a in x:
+                yield from gez(a)
+    parcalar = [(p["d_poligon"], p.get("delik")) for p in sekil["properties"]["parcalar"]]
+    return list(gez(sekil["geometry"]["coordinates"])) + list(gez([list(p) for p in parcalar]))
+
+
+def test_bina_detayi_yazma_kaydiyla_ayni_yoksa_404(firat):
+    _, c = firat
+    r = c.get(f"{ADRES}/MUH")
+    assert r.status_code == 200
+    k = r.json()
+    liste = {b["kod"]: b for b in c.get(ADRES).json()}
+    assert {a: k[a] for a in liste["MUH"]} == liste["MUH"]                 # GET /binalar ile aynı alanlar
+    assert k["kritik"] is False and k["veri_merkezi"] is False and k["ap_onerilen"] > 0
+    assert c.get(f"{ADRES}/REK").json()["kritik"] is True                 # topoloji.csv: kritik
+    assert c.get(f"{ADRES}/BIDB").json()["veri_merkezi"] is True
+    assert c.get(f"{ADRES}/YOK").status_code == 404
+
+
+def test_osm_binasi_tasininca_sekli_aynen_kayar_geri_tasininca_yerine_doner(firat):
+    """TEK'in şekli OpenStreetMap'ten: taşınınca her köşe Δ kadar kayar, kaynak (atıf) korunur; diğer binaların
+    şekli değişmez. Geri taşınınca köşeler eski değerlere döner (float toplama; yaklaşık eşit)."""
+    motor, c = firat
+    once = _sekiller(c)
+    tek = next(b for b in CSV.binalar() if b["kod"] == "TEK")
+    d_enlem, d_boylam = 0.0015, -0.0020
+    r = c.patch(f"{ADRES}/TEK", json={"enlem": float(tek["enlem"]) + d_enlem, "boylam": float(tek["boylam"]) + d_boylam})
+    assert r.status_code == 200, r.text
+    sonra = _sekiller(c)
+    assert len(_koseler(sonra["TEK"])) == len(_koseler(once["TEK"])) > 4
+    for (bx, ey), (yb, ye) in zip(_koseler(once["TEK"]), _koseler(sonra["TEK"])):
+        assert yb == pytest.approx(bx + d_boylam, abs=1e-12) and ye == pytest.approx(ey + d_enlem, abs=1e-12)
+    assert sonra["TEK"]["properties"] == {**once["TEK"]["properties"], "parcalar": sonra["TEK"]["properties"]["parcalar"]}
+    assert sonra["TEK"]["properties"]["kaynak"] == "OpenStreetMap"
+    assert {k: v for k, v in sonra.items() if k != "TEK"} == {k: v for k, v in once.items() if k != "TEK"}
+    assert SqlDeposu(motor, "firat").surum() == 2                          # bina + K9 hatları + şekil: tek işlem
+
+    assert c.patch(f"{ADRES}/TEK", json={"enlem": float(tek["enlem"]), "boylam": float(tek["boylam"])}).status_code == 200
+    geri = _sekiller(c)
+    assert [pytest.approx(p, abs=1e-12) for p in _koseler(once["TEK"])] == _koseler(geri["TEK"])
+
+
+def test_konum_disi_duzenleme_sekle_dokunmaz(firat):
+    _, c = firat
+    once = _sekiller(c)
+    assert c.patch(f"{ADRES}/KUT", json={"ad": "Merkezi Kütüphane", "kat": 5}).status_code == 200
+    assert _sekiller(c) == once
+
+
+def test_sekilsiz_bina_tasininca_yalniz_nokta_degisir(firat):
+    motor, c = firat
+    govde = {"kod": "YNI", "ad": "Yeni bina", "tur": "Destek binası", "kat": 2, "kullanici": 100,
+             "enlem": 38.676, "boylam": 39.201}
+    assert c.post(ADRES, json=govde).status_code == 201
+    once = _sekiller(c)
+    r = c.patch(f"{ADRES}/YNI", json={"enlem": 38.677, "boylam": 39.202})
+    assert r.status_code == 200 and (r.json()["kayit"]["enlem"], r.json()["kayit"]["boylam"]) == (38.677, 39.202)
+    assert _sekiller(c) == once and "YNI" not in once                       # şekil yok, olmadı da
+
+
+def test_tasima_kablo_turunun_azami_uzunlugunu_asarsa_uyari_kayit_yapilir(firat):
+    """Soru (P5a): uzunluk koordinattan (K9) türediği için uzak taşıma tek modlu fiberin 10.000 m sınırını
+    aşabilir. Mevcut kural KabloMesafeSiniri UYARI'dır (ADR-022): kayıt yapılır (200), uyarı döner.
+    MUH ~0,1° (≈ 11 km) kuzeye: MUH-DS01'in çekirdek hatları ve ona bağlı bina hatları sınırı aşar."""
+    motor, c = firat
+    muh = next(b for b in CSV.binalar() if b["kod"] == "MUH")
+    r = c.patch(f"{ADRES}/MUH", json={"enlem": float(muh["enlem"]) + 0.1})
+    assert r.status_code == 200, r.text
+    mesafe_uyarilari = [u for u in r.json()["uyarilar"] if u["kural"] == "kablo-mesafe"]
+    assert {u["oge"] for u in mesafe_uyarilari} == {"L0002", "L0003", "L0048", "L0118", "L0148", "L0168", "L0195", "L0226"}
+    assert all(u["seviye"] == "UYARI" and "azami 10000 m" in u["mesaj"] for u in mesafe_uyarilari)
+    assert SqlDeposu(motor, "firat").surum() == 2

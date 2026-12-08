@@ -1,4 +1,4 @@
-"""Bina yazma uç noktaları (UC-16): POST /api/kampusler/{kod}/binalar, PATCH/DELETE .../binalar/{bina_kod}.
+"""Bina uç noktaları (UC-16): GET (detay), POST /api/kampusler/{kod}/binalar, PATCH/DELETE .../binalar/{bina_kod}.
 
 Router iş kuralı içermez (ADR-003): gövdeyi DTO ile doğrular (sınır dışı değer → 422, servise hiç
 gitmez), DTO'yu değişiklik verisine çevirir, servisi çağırır. Hatalar alan istisnası olarak gelir;
@@ -20,6 +20,15 @@ _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bina yok"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
             **VERITABANI_YOK,
             422: {"description": "Gövde geçersiz (sınır dışı değer, boş alan, bilinmeyen alan)"}}
+
+
+@router.get("/{bina_kod}", summary="Bina detayı (K2/K5 önerisi dahil)",
+            responses={404: _HATALAR[404], **VERITABANI_YOK})
+def bina_detayi(kod: str, bina_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Bina kaydı (GET /binalar ile aynı alanlar) + kritik, veri_merkezi, ap_onerilen, sw_onerilen.
+    Yazma yanıtındaki kayıtla aynıdır; arayüz seçili bina panelini bununla doldurur. Hiçbir şey yazmaz;
+    korunan kampüste de çalışır."""
+    return servis.bina_detayi(kod, bina_kod)
 
 
 @router.post("", status_code=201, response_model=YazmaYaniti, summary="Bina ekle",

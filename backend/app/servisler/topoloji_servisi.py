@@ -139,6 +139,14 @@ class TopolojiServisi:
 
     # --- bina (UC-16) ---------------------------------------------------------------------------
 
+    def bina_detayi(self, kampus_kod: str, kod: str) -> dict[str, Any]:
+        """Tek bina (okuma; yazmaz): yazma yanıtındaki kayıtla aynı (bina_kaydi). Bina yoksa 404.
+        Neden yazma kaydıyla aynı? Arayüz seçili binanın panelini ve düzenleme formunu tek biçimle doldurur;
+        PATCH yanıtı geldiğinde de aynı alanlar gelir (cihaz_detayi ile aynı desen)."""
+        ag = self.onbellek.getir(kampus_kod).ag
+        _bina_var_mi(ag, kod)
+        return bina_kaydi(ag, kod)
+
     def bina_ekle(self, kampus_kod: str, satir: Satir) -> YazmaSonucu:
         """Yeni bina. satir: saklanan sütunlar, CSV metni olarak (kod, ad, tur, kat, kullanici, enlem,
         boylam, kritik, bolge, yerleske, konum_kaynagi). Kod varsa 409; ikinci veri merkezi 409.
@@ -153,7 +161,9 @@ class TopolojiServisi:
     def bina_guncelle(self, kampus_kod: str, kod: str, alanlar: Satir) -> YazmaSonucu:
         """Binanın verilen alanlarını değiştirir (kod değişmez). Bina yoksa 404.
         Konum (enlem/boylam) değişirse binalar arası hatların uzunluğu K9 ile AYNI listede yenilenir:
-        bina ve hatlar birlikte yazılır ya da hiçbiri (ADR-017)."""
+        bina ve hatlar birlikte yazılır ya da hiçbiri (ADR-017). Şekli olan binanın şeklini depo aynı
+        işlemde öteler (ADR-029, alan/bina_sekli.py). Yeni uzunluk kablo türünün azami uzunluğunu aşarsa
+        kablo-mesafe UYARIsı döner (KabloMesafeSiniri, ADR-022); kayıt engellenmez."""
         def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
             eski = _bina_var_mi(ag, kod)
             liste: list[VarlikDegisikligi] = [("bina", Degisiklik("guncelle", kod, dict(alanlar)))]
