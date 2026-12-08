@@ -24,6 +24,7 @@ from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
+from backend.app.alan.analiz import N1_TUR_ADI, kapasite_tablosu, n1_adaylari, n1_tablosu
 from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, YazilabilirDepo
@@ -79,6 +80,31 @@ class KampusModeli:
         elle = {b["kod"]: e for b in self.binalar if (e := elle_degerleri_ayikla(b))}
         return AgModeli(self.binalar, self.cihazlar, self.baglantilar, elle_degerler=elle,
                         kablolar=tuple(self.depo.kablolar()))
+
+    @cached_property
+    def kapasite_analizi(self) -> dict[str, Any]:
+        """Bina başına 20:1 tablosu (H3 P8a; alan/analiz.py). Neden burada (cached_property)? Model önbellekte
+        tutulduğu için analiz bir kez hesaplanır; her yazma modeli önbellekten attığı için sonuç da kendiliğinden
+        temizlenir (ayrı bir önbellek ve temizleme kodu gerekmez)."""
+        return kapasite_tablosu(self.ctx, {b["kod"]: b.get("ad") or b["kod"] for b in self.binalar})
+
+    @cached_property
+    def yedeklilik_analizi(self) -> dict[str, Any]:
+        """N-1: her dağıtım, çekirdek ve sunucu switch'i TEK BAŞINA arızalı sayılır (H3 P8a). Her satır /senaryo'nun
+        aynı arızadaki sonucundan gelir (senaryo_etkisi: Ctx.impact + yedek_gecisi); kural kopyalanmaz.
+        Fırat'ta 7 senaryo (3 dağıtım + 2 çekirdek + 2 sunucu switch'i), toplam ~0,01 sn; önbellekte bir kez."""
+        satirlar = []
+        for d in n1_adaylari(self.ctx):
+            e = senaryo_etkisi(self, [d], [])
+            satirlar.append({
+                "arizali": d, "tur": self.ctx.dev[d]["device_type"], "tur_adi": N1_TUR_ADI[self.ctx.dev[d]["device_type"]],
+                "bina": self.ctx.dev[d]["building_id"],
+                "kopan_binalar": e["cevrimdisi_binalar"], "kismi_binalar": e["kismi_binalar"],
+                "yedege_gecen_binalar": e["yedege_gecen_binalar"], "devreye_giren_yedekler": e["devreye_giren_yedekler"],
+                "erisilemeyen_cihaz": len(e["kopan_cihazlar"]), "kaybedilen_ap": e["kaybedilen_ap"],
+            })
+        return {"satirlar": n1_tablosu(satirlar),
+                "siralama": "kopan bina, erişilemeyen cihaz, kısmi bina, yedeğe geçen bina (çoktan aza); eşitlikte kod"}
 
     @cached_property
     def bina_sekilleri(self) -> dict[str, Any] | None:

@@ -202,6 +202,52 @@ class KatalogModeli(BaseModel):
     kullanim: int = 0
 
 
+class KapasiteSatiri(BaseModel):
+    """Bir binanın 20:1 satırı. oran = uç port toplamı / bir bina hattı (aktif-pasif); asim = oran > eşik."""
+    bina: str
+    ad: str
+    oran: float = Field(examples=[25.1])
+    uc_port_gbps: float
+    asim: bool
+    yedek_hat: bool
+
+
+class HesaplanamayanBina(BaseModel):
+    bina: str
+    ad: str
+    neden: str = Field(examples=["veri merkezi: çekirdeğe doğrudan bağlı, bina hattı yok"])
+
+
+class KapasiteAnalizi(BaseModel):
+    """GET .../analiz/kapasite (H3 P8a). Satırlar oranı büyükten küçüğe; eşik ve dayanağı yanıtta (ekran hesaplamaz)."""
+    esik: float = Field(examples=[20])
+    esik_dayanagi: str
+    hat_gbps: float = Field(description="Bir bina hattının hızı (oranın paydası; kural ayarı, tasarım varsayımı)")
+    binalar: list[KapasiteSatiri]
+    asan_sayisi: int = Field(description="Eşiği aşan bina sayısı (/uyarilar'daki 20:1 bulgularıyla aynı)")
+    hesaplanamayan: list[HesaplanamayanBina]
+
+
+class N1Satiri(BaseModel):
+    """Bir switch tek başına arızalıyken sonuç (/senaryo ile aynı hesap)."""
+    arizali: str = Field(examples=["MUH-DS01"])
+    tur: str = Field(examples=["DISTRIBUTION"], description="DISTRIBUTION | CORE | SERVER_SWITCH")
+    tur_adi: str = Field(examples=["Dağıtım"], description="Switch türü: Dağıtım, Çekirdek ya da Sunucu")
+    bina: str
+    kopan_binalar: list[str] = Field(description="Bütün AP'leri kopan (çevrimdışı) binalar")
+    kismi_binalar: list[str]
+    yedege_gecen_binalar: list[str]
+    devreye_giren_yedekler: list[str]
+    erisilemeyen_cihaz: int = Field(description="Çekirdeğe ulaşamayan cihaz sayısı (arızalı switch hariç)")
+    kaybedilen_ap: int
+
+
+class YedeklilikAnalizi(BaseModel):
+    """GET .../analiz/yedeklilik (H3 P8a): N-1, en kötüden iyiye sıralı; sıralama ölçütü yanıtta."""
+    satirlar: list[N1Satiri]
+    siralama: str
+
+
 class KatalogModeliEkle(BaseModel):
     """POST /katalog/cihazlar gövdesi (ADR-033: yalnız ekleme). Burada yalnız TİPLER denetlenir; değer kuralları
     (tür listede, port ve hız pozitif, fiyat ≥ 0, aynı ad yok) alan/katalog.py'dedir ve bulgu + ipucu + form alanıyla

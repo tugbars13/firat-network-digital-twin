@@ -25,6 +25,7 @@ from sqlalchemy.exc import OperationalError
 
 from backend.app.alan.hatalar import AlanHatasi, Cakisma, GecersizIstek, KayitBulunamadi, KorunanKampus, SaltOkunurDepo
 from backend.app.altyapi.yapilandirma import ayarlari_getir
+from backend.app.api.analiz import router as analiz_router
 from backend.app.api.baglantilar import router as baglantilar_router
 from backend.app.api.binalar import router as binalar_router
 from backend.app.api.cihazlar import router as cihazlar_router
@@ -68,7 +69,7 @@ ETIKETLER = [
                                         "önce bellekteki modelde denetlenir; HATA varsa hiçbir şey yazılmaz."},
     {"name": "Katalog", "description": "Cihaz modelleri ve kablo türleri (genel + kampüse özel). Fiyatlar TL, "
                                        "'Kasım 2026 tasarım varsayımı'."},
-    {"name": "Analiz", "description": "Arıza senaryosu ve tasarım uyarıları (SPOF, 20:1, K kuralları, port, kablo)."},
+    {"name": "Analiz", "description": "Arıza senaryosu, tasarım uyarıları (SPOF, 20:1, K kuralları, port, kablo) ve analiz panosu (20:1 tablosu, N-1)."},
     {"name": "Eski adresler (16 Aralık'ta kalkar)", "description": "Kampüs kodsuz eski adresler; 'firat'a yönlenir "
                                                                     "(karar 9)."},
 ]
@@ -124,6 +125,7 @@ def uygulama_olustur() -> FastAPI:
     app.include_router(katalog_router)
     app.include_router(katalog_genel_router)
     app.include_router(uyarilar_router)
+    app.include_router(analiz_router)
     app.include_router(eski_router)
     return app
 

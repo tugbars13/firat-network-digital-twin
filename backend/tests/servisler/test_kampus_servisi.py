@@ -93,3 +93,39 @@ def test_senaryo_kopan_cihazlar_ve_yedege_gecen_bina(m):
 def test_senaryo_arizasizda_yedekte_bina_yok(m):
     r = servis.senaryo_etkisi(m, [], [])
     assert (r["kopan_cihazlar"], r["yedege_gecen_binalar"], r["devreye_giren_yedekler"]) == ([], [], [])
+
+
+# --- analiz panosu (H3 P8a) ------------------------------------------------------------------------------------
+
+def test_n1_ornek_ag_ve_senaryo_ile_ayni():
+    """D1 arızası: Y kopar (2 cihaz: Y-AS01, Y-AP1), X yedeğe geçer (L7). Diğerleri etkisiz. Her satır /senaryo'yla aynı."""
+    from backend.tests.alan.ornek_ag import BINALAR, CIHAZLAR, HATLAR
+    from backend.tests.sahte_depo import BellekDeposu
+    m = KampusModeli.yukle("ornek", BellekDeposu(BINALAR, CIHAZLAR, HATLAR))
+    y = m.yedeklilik_analizi
+    assert [(s["arizali"], s["tur_adi"], s["kopan_binalar"], s["yedege_gecen_binalar"], s["erisilemeyen_cihaz"])
+            for s in y["satirlar"]] == [
+        ("D1", "Dağıtım", ["Y"], ["X"], 2), ("C1", "Çekirdek", [], [], 0), ("C2", "Çekirdek", [], [], 0),
+        ("D2", "Dağıtım", [], [], 0)]
+    for s in y["satirlar"]:
+        e = servis.senaryo_etkisi(m, [s["arizali"]], [])
+        assert (s["kopan_binalar"], s["kismi_binalar"], s["yedege_gecen_binalar"], s["devreye_giren_yedekler"],
+                s["erisilemeyen_cihaz"], s["kaybedilen_ap"]) == (
+            e["cevrimdisi_binalar"], e["kismi_binalar"], e["yedege_gecen_binalar"], e["devreye_giren_yedekler"],
+            len(e["kopan_cihazlar"]), e["kaybedilen_ap"])
+
+
+def test_analiz_onbellekte_tutulur_ve_yazmada_temizlenir():
+    from backend.app.alan.fark import Degisiklik
+    from backend.app.servisler.topoloji_servisi import TopolojiServisi
+    from backend.tests.alan.ornek_ag import BINALAR, CIHAZLAR, HATLAR
+    from backend.tests.sahte_depo import BellekDeposu, BellekKampusDeposu
+    depo = BellekDeposu(BINALAR, CIHAZLAR, HATLAR)
+    onbellek = KampusOnbellegi(lambda kod: depo)
+    m = onbellek.getir("ornek")
+    assert m.kapasite_analizi is onbellek.getir("ornek").kapasite_analizi          # ikinci istekte yeniden hesaplanmaz
+    assert m.yedeklilik_analizi is onbellek.getir("ornek").yedeklilik_analizi
+    # Y'nin tek bina hattı (L11) silinir: yazma önbelleği temizler, yeni model Y'yi hesaplanamayan sayar
+    TopolojiServisi(onbellek, BellekKampusDeposu()).degisiklikleri_isle("ornek", [("baglanti", Degisiklik("sil", "L11", None))])
+    yeni = onbellek.getir("ornek").kapasite_analizi
+    assert [s["bina"] for s in yeni["binalar"]] == ["X"] and yeni["asan_sayisi"] == 0
