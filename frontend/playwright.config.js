@@ -1,8 +1,9 @@
 // Playwright: tarayıcıda uçtan uca kontroller (ADR-026 K13).
 // İki proje, her biri kendi sunucularıyla (geliştirme sunucularınız 8000/5173 açık olsa da çakışmaz):
 //   okuma : backend 8001 (DEPO_TURU=csv: data/ CSV'leri, salt okunur, veritabanına dokunmaz) + Vite 5174
-//           → genislik.spec.js, mantiksal.spec.js, uyarilar.spec.js, bildirim.spec.js
-//   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js, simulasyon.spec.js
+//           → genislik.spec.js (Katalog dahil), mantiksal.spec.js, uyarilar.spec.js, bildirim.spec.js
+//   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js, harita_yazma.spec.js,
+//           katalog_yazma.spec.js, simulasyon.spec.js
 //           YALNIZ firat-deneme kampüsüne yazar (K10); asıl firat'a dokunmaz ve sonunda bunu denetler.
 //           Docker kapalıysa ya da firat-deneme yoksa atlanır. KORUNAN_KAMPUSLER=firat açıkça verilir (ADR-031):
 //           .env'de ne yazarsa yazsın asıl firat'a yazma 403 döner; korunan kampüs testi buna dayanır.

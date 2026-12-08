@@ -44,6 +44,7 @@ export const useCihazDetay = (kampus, kod) => useQuery({
   queryKey: [...kampusAnahtari(kampus), 'cihaz', kod], enabled: !!kampus && !!kod,
 })
 export const useKatalogCihazlar = (kampus) => useQuery(kampusSorgusu(kampus, 'katalog-cihazlar', () => uclar.katalogCihazlar(kampus)))
+export const useKatalogKablolar = (kampus) => useQuery(kampusSorgusu(kampus, 'katalog-kablolar', () => uclar.katalogKablolar(kampus)))
 
 /** Adresteki kampüsün listedeki kaydı (salt_okunur, deneme_kampusu dahil; ADR-031) ya da null. */
 export function useKampusBilgisi(kampus) {

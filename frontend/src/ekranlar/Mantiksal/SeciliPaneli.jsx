@@ -63,7 +63,7 @@ function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir 
   const kaydet = async (f) => {
     const govde = degisenAlanlar(eski, f)
     if (!Object.keys(govde).length) { setForm(null); return }
-    const y = await yaz({ baslik: `${cihaz.kod} güncellendi`, istek: () => uclar.cihazGuncelle(kampus, cihaz.kod, govde),
+    const y = await yaz({ form: 'cihaz-duzenle', baslik: `${cihaz.kod} güncellendi`, istek: () => uclar.cihazGuncelle(kampus, cihaz.kod, govde),
       alanHatasi: (alanlar) => setForm((x) => x && { ...x, alanHatalari: alanlar }) })
     if (y) setForm(null)
   }

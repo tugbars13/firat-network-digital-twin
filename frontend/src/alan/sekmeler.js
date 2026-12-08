@@ -6,7 +6,7 @@ export const SEKMELER = [
   { yol: '3b', ad: '3B', hazir: true },
   { yol: 'uyarilar', ad: 'Uyarılar', hazir: true },
   { yol: 'analiz', ad: 'Analiz', parca: 'P8 (14 Aralık)' },
-  { yol: 'katalog', ad: 'Katalog', parca: 'P7 (13 Aralık)' },
+  { yol: 'katalog', ad: 'Katalog', hazir: true },
   { yol: 'taslaklar', ad: 'Taslaklar', parca: 'H4 (17–23 Aralık)' },
 ]
 export const VARSAYILAN_SEKME = '3b'   // danışmanın beklediği açılış görünümü (P1 öncesiyle aynı)

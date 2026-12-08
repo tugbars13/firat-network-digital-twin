@@ -65,7 +65,7 @@ export default function GorunumDuzeni({ gorunum }) {
   const binaKaydet = async (f) => {
     if (binaForm.bina) return binaDuzenle(binaForm.bina, f)
     const govde = binaGovdesi(f, binaForm.yer)
-    const y = await yaz({ baslik: `${govde.kod ?? 'Bina'} eklendi`, istek: () => uclar.binaEkle(kampus, govde),
+    const y = await yaz({ form: 'bina-ekle', baslik: `${govde.kod ?? 'Bina'} eklendi`, istek: () => uclar.binaEkle(kampus, govde),
       alanHatasi: (alanlar) => setBinaForm((x) => x && { ...x, alanHatalari: alanlar }) })
     if (y) { setBinaForm(null); setSecili(y.kayit.kod) }
   }
@@ -80,7 +80,7 @@ export default function GorunumDuzeni({ gorunum }) {
   const binaDuzenle = async (bina, f) => {
     const govde = binaDegisenAlanlar(bina, f)
     if (!Object.keys(govde).length) { setBinaForm(null); return }
-    const y = await yaz({ baslik: `${bina.kod} güncellendi`, istek: () => uclar.binaGuncelle(kampus, bina.kod, govde),
+    const y = await yaz({ form: 'bina-duzenle', baslik: `${bina.kod} güncellendi`, istek: () => uclar.binaGuncelle(kampus, bina.kod, govde),
       alanHatasi: (alanlar) => setBinaForm((x) => x && { ...x, alanHatalari: alanlar }) })
     if (y) setBinaForm(null)
   }

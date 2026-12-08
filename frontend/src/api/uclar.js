@@ -14,7 +14,11 @@ export const uclar = {
   cihazDetay: (kampus, kod) => istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}`),
   binaSekilleri: (kampus) => istek(`${k(kampus)}/bina-sekilleri`),
   uyarilar: (kampus) => istek(`${k(kampus)}/uyarilar`),
+  // her modelde genel (bütün kampüsler) ve kullanim (bu kampüsteki cihaz sayısı); P7a
   katalogCihazlar: (kampus) => istek(`${k(kampus)}/katalog/cihazlar`),
+  katalogKablolar: (kampus) => istek(`${k(kampus)}/katalog/kablolar`),
+  // yalnız ekleme, bu kampüse özel (ADR-033); yanıt yazma yanıtı {kayit, hatalar, uyarilar, ozet}
+  katalogModeliEkle: (kampus, veri) => istek(`${k(kampus)}/katalog/cihazlar`, { yontem: 'POST', veri }),
 
   // --- yazma (P3). Her yazma yanıtı {kayit, hatalar, uyarilar, ozet: {once, sonra}} ---
   cihazOneri: (kampus, bina, tur) =>

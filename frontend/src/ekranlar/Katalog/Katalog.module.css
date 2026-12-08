@@ -1,0 +1,44 @@
+/* Katalog ekranı (P7b). Uyarılar ekranıyla aynı düzen: ortalanmış sütun, panel kutuları, tasarım değişkenleri. */
+.ekran { overflow-y: auto; background: var(--zemin); }
+.icerik { max-width: 1100px; margin: 0 auto; padding: var(--bosluk-5); display: flex; flex-direction: column; gap: var(--bosluk-4); }
+.baslik { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--bosluk-3); flex-wrap: wrap; }
+.baslik h2 { font-family: var(--yazi-baslik); font-size: 22px; margin: 0; }
+.altBaslik { margin: 2px 0 0; color: var(--metin-2); font-size: 13px; }
+.bilgi { margin: 0; color: var(--metin-2); font-size: 13px; }
+.hataKutusu { margin: var(--bosluk-5); padding: var(--bosluk-4); border: 1px solid var(--durum-hata); border-radius: var(--kose);
+  background: rgba(248, 113, 113, 0.1); color: var(--durum-hata); max-width: 720px; }
+.hataKutusu p { color: var(--metin); margin: 6px 0 0; }
+
+.bolum { display: flex; flex-direction: column; gap: var(--bosluk-3); }
+.bolumBaslik { margin: 0; font-size: 16px; display: flex; align-items: center; gap: var(--bosluk-2); }
+.sayi { min-width: 24px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 400;
+  font-family: var(--yazi-kod); background: var(--panel-2); border: 1px solid var(--kenar); }
+
+.grup { display: flex; flex-direction: column; gap: var(--bosluk-2); }
+.grupBaslik { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--metin); display: flex; align-items: baseline; gap: var(--bosluk-2); }
+.turKod { font-family: var(--yazi-kod); font-size: 11px; font-weight: 400; color: var(--metin-2); }
+.kartlar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--bosluk-3); }
+.kart { display: flex; flex-direction: column; gap: var(--bosluk-2); padding: var(--bosluk-3); border-radius: var(--kose);
+  background: var(--panel); border: 1px solid var(--kenar); min-width: 0; }
+.kartUst { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--bosluk-2); }
+.modelAd { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.rozet { flex-shrink: 0; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--kenar); color: var(--metin-2); }
+.ozel { border-color: var(--vurgu); color: var(--vurgu); }
+.ozellikler { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.ozellikler > div { display: flex; gap: var(--bosluk-2); align-items: baseline; }
+.ozellikler dt { width: 78px; flex-shrink: 0; color: var(--metin-2); }
+.ozellikler dd { margin: 0; min-width: 0; }
+.varsayim { display: block; font-size: 11px; color: var(--metin-2); }
+.kod { font-family: var(--yazi-kod); }
+
+.tabloKutusu { overflow-x: auto; border-radius: var(--kose); border: 1px solid var(--kenar); background: var(--panel); }
+.tablo { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tablo th, .tablo td { padding: 8px var(--bosluk-3); text-align: left; border-bottom: 1px solid var(--kenar); white-space: nowrap; }
+.tablo th { color: var(--metin-2); font-weight: 500; background: var(--panel-2); }
+.tablo tbody tr:last-child td { border-bottom: none; }
+.dipnot { margin: 0; font-size: 12px; color: var(--metin-2); }
+
+.birincil { display: inline-flex; align-items: center; border-radius: var(--kose-kucuk); padding: 0 14px; min-height: 36px;
+  border: 1px solid var(--vurgu); background: var(--vurgu); color: var(--zemin); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.birincil:disabled { background: var(--panel-2); color: var(--metin-2); border-color: var(--kenar); cursor: not-allowed; }
+.birincil:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }

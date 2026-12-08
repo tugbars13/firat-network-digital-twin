@@ -41,6 +41,13 @@ for (const g of GENISLIKLER) {
     await tasmaYok(page)
     await page.screenshot({ path: `test-sonuclari/${g.w}-mantiksal.png` })
 
+    // Katalog (P7b): kart ızgarası ve kablo tablosu dar ekranda da sayfayı kaydırmaz (tablo kendi kutusunda kayar)
+    await page.goto('/firat/katalog')
+    await expect(page.getByTestId('model-karti')).toHaveCount(5)
+    await expect(page.getByRole('button', { name: '+ Yeni model' })).toBeDisabled()       // CSV: salt okunur
+    await tasmaYok(page)
+    await page.screenshot({ path: `test-sonuclari/${g.w}-katalog.png`, fullPage: true })
+
     await page.goto('/firat/3b')
     await expect(page.getByLabel('SPOF: 25')).toBeVisible()
     await expect(page.locator('canvas')).toBeVisible()

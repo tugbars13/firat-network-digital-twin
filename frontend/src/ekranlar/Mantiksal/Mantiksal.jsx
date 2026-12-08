@@ -173,7 +173,7 @@ function Tuval({ binalar, cihazlar, baglantilar, uyarilar, katalog, yazilabilir 
   const cihazKaydet = useCallback(async (f) => {
     const govde = { bina: form.bina, tur: form.tur, kod: f.kod, ad: f.ad, model: f.model,
       yonetim_ip: f.yonetim_ip.trim() === '' ? null : f.yonetim_ip.trim(), ...(f.kat !== '' ? { kat: Number(f.kat) } : {}) }
-    const y = await yaz({ baslik: `${f.kod} eklendi`, istek: () => uclar.cihazEkle(kampus, govde),
+    const y = await yaz({ form: 'cihaz-ekle', baslik: `${f.kod} eklendi`, istek: () => uclar.cihazEkle(kampus, govde),
       alanHatasi: (alanlar) => setForm((x) => x && { ...x, alanHatalari: alanlar }) })
     if (y) { setForm(null); gosterilecek.current = y.kayit.kod; setSecili(y.kayit.kod) }
   }, [form, kampus, yaz, setSecili])

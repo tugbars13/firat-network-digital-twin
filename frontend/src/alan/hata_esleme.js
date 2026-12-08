@@ -31,6 +31,24 @@ export function alanMesaji(h) {
   }
 }
 
+/**
+ * Kural bulgularından form alanı hataları (H3 P7a/P7b): backend bulgusu `alan` taşıyorsa (katalog kuralları) mesaj o
+ * alanın altına, ipucu da onun altına yazılır. Mesajın başındaki öğe adı ("Yeni model: ...") alanın altında tekrar
+ * edilmez. Kural yine backend'dedir; burada yalnız hangi metnin nereye yazılacağı seçilir.
+ * Dönüş: { alanlar: {alan: mesaj}, ipuclari: {alan: ipucu} } (aynı alanda birden çok bulgu: ilki).
+ */
+export function kuralAlanlari(hatalar) {
+  const alanlar = {}
+  const ipuclari = {}
+  for (const b of hatalar ?? []) {
+    if (!b?.alan || b.alan in alanlar) continue
+    const onek = b.oge ? `${b.oge}: ` : null
+    alanlar[b.alan] = onek && b.mesaj?.startsWith(onek) ? b.mesaj.slice(onek.length) : b.mesaj
+    if (b.ipucu) ipuclari[b.alan] = b.ipucu
+  }
+  return { alanlar, ipuclari }
+}
+
 export function hataGosterimi(hata) {
   const durum = hata?.durum ?? null
   const mesaj = hata?.message || 'Bilinmeyen hata'
@@ -59,14 +77,19 @@ export function hataGosterimi(hata) {
       const ozet = gruplar.map((g) => `${g.kodlar.length} ${g.ad}`).join(' ve ')
       return { tur: 'onay', seviye: 'uyari', baslik: 'Birlikte silinecekler var', mesaj, ozet, gruplar }
     }
-    return { tur: 'bildirim', seviye: 'hata', baslik: 'Çakışma', mesaj, ayrintilar: kuralMesajlari }
+    const k = kuralAlanlari(hata.hatalar)
+    return { tur: 'bildirim', seviye: 'hata', baslik: 'Çakışma', mesaj, ayrintilar: kuralMesajlari,
+      ...(Object.keys(k.alanlar).length ? { alanlar: k.alanlar, alanIpuclari: k.ipuclari } : {}) }
   }
   if (durum === 422) {
     // pydantic: loc = ['body', 'alan_adi'] → {alan_adi: mesaj}; forma yazılır
     const alanlar = Object.fromEntries((hata.alanHatalari ?? [])
       .filter((h) => Array.isArray(h.loc) && h.loc.length)
       .map((h) => [String(h.loc[h.loc.length - 1]), alanMesaji(h)]))
-    return { tur: 'bildirim', seviye: 'hata', baslik: 'Geçersiz istek', mesaj, ayrintilar: kuralMesajlari, alanlar }
+    // kural bulguları (alan taşıyanlar) da forma; pydantic hatası aynı alandaysa o önce gelir (tip hatası daha temel)
+    const k = kuralAlanlari(hata.hatalar)
+    return { tur: 'bildirim', seviye: 'hata', baslik: 'Geçersiz istek', mesaj, ayrintilar: kuralMesajlari,
+      alanlar: { ...k.alanlar, ...alanlar }, alanIpuclari: k.ipuclari }
   }
   if (durum === 404) {
     return { tur: 'bildirim', seviye: 'uyari', baslik: 'Kayıt bulunamadı', mesaj }

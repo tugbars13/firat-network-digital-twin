@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiHatasi } from '../api/istemci.js'
-import { alanMesaji, hataGosterimi } from './hata_esleme.js'
+import { alanMesaji, kuralAlanlari, hataGosterimi } from './hata_esleme.js'
 
 describe('hataGosterimi', () => {
   it('409 + silinecekler listesi → onay penceresi', () => {
@@ -76,5 +76,28 @@ describe('korunan kampüs (ADR-031): karar kampüs yanıtının salt_okunur alan
   it('403 → uyarı bildirimi (kimlik korunan: kampüs listesi tazelenir)', () => {
     expect(hataGosterimi(new ApiHatasi(403, 'Bu örnek kampüs salt okunur'))).toMatchObject(
       { tur: 'bildirim', seviye: 'uyari', kimlik: 'korunan', baslik: 'Salt okunur örnek kampüs' })
+  })
+})
+
+describe('kural bulgularından alan hataları (katalog, P7b)', () => {
+  const bulgu = (kural, alan, mesaj, seviye = 'GECERSIZ') => ({ kural, seviye, alan, oge: 'Yeni model', mesaj: `Yeni model: ${mesaj}`, ipucu: `${kural} ipucu` })
+  it('422: alan taşıyan bulgu alanın altına (öğe adı önekisiz), ipucu ayrı; pydantic hatası aynı alanda önce gelir', () => {
+    const h = new ApiHatasi(422, 'Model geçersiz', {
+      hatalar: [bulgu('katalog-fiyat', 'birim_fiyat', 'birim fiyat 0 ya da pozitif olmalı (TL)'), bulgu('katalog-hiz', 'port_hizi_gbps', 'port hızı pozitif olmalı')],
+    })
+    const g = hataGosterimi(h)
+    expect(g.alanlar).toEqual({ birim_fiyat: 'birim fiyat 0 ya da pozitif olmalı (TL)', port_hizi_gbps: 'port hızı pozitif olmalı' })
+    expect(g.alanIpuclari).toEqual({ birim_fiyat: 'katalog-fiyat ipucu', port_hizi_gbps: 'katalog-hiz ipucu' })
+    const tip = new ApiHatasi(422, 'x', { detail: [{ loc: ['body', 'port_sayisi'], type: 'int_parsing', msg: '...' }] })
+    expect(hataGosterimi(tip).alanlar).toEqual({ port_sayisi: 'Sayı olmalı' })
+  })
+  it('409 (aynı ad): alan hatası da döner; alansız 409 eskisi gibi', () => {
+    const g = hataGosterimi(new ApiHatasi(409, 'Çakışıyor', { hatalar: [bulgu('katalog-model-tekrari', 'model', 'katalogda bu adda bir model zaten var', 'CAKISMA')] }))
+    expect(g).toMatchObject({ tur: 'bildirim', alanlar: { model: 'katalogda bu adda bir model zaten var' } })
+    expect(hataGosterimi(new ApiHatasi(409, 'Kod var', { hatalar: [{ kural: 'x', mesaj: 'y' }] })).alanlar).toBeUndefined()
+  })
+  it('kuralAlanlari: alansız bulgu atlanır, aynı alanda ilki kalır', () => {
+    expect(kuralAlanlari([{ mesaj: 'a' }, { alan: 'm', mesaj: 'b' }, { alan: 'm', mesaj: 'c' }]))
+      .toEqual({ alanlar: { m: 'b' }, ipuclari: {} })
   })
 })
