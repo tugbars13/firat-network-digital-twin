@@ -24,7 +24,7 @@ Bu dosya, modeldeki hangi bilginin hangi kaynağa dayandığını ve kaynağın 
 |---|---|---|---|
 | Okumura & Fujimura (2023) | K1, K1b, AP sayısı karşılaştırması | Ders günlerinde ~12.000 günlük öğrenci kullanıcı; 9:00–18:00 arasında aynı anda 4.000–7.000 kullanıcı (%33–58); kullanıcı başına 1,2–1,3 cihaz; merkezi Wi-Fi'de 630 AP | Tam metin okundu |
 | Mohottige vd. (2022) | K1; doluluk–Wi-Fi ilişkisi (telemetri simülatörü için; gelecek çalışma) | Derse gelen öğrencilerin ortalama %18'i Wi-Fi'ye bağlanmıyor; kayıtlı öğrenci sayısı derse gelenden belirgin şekilde fazla | Tam metin okundu |
-| Florwick & Whiteaker (2013), Cisco | K2, K1b, K8 | Tipik ofiste AP hücresi başına en fazla 20–30 kullanıcı; kullanıcılar birincil cihazın yanında ikinci bir cihaz taşır; erişim katmanı 20:1 aşırı abonelikle tasarlanır | Rehberin web sürümü okundu |
+| Florwick & Whiteaker (2013), Cisco | K2, K1b, K8 | Tipik ofiste AP hücresi başına en fazla 20–30 kullanıcı; kullanıcılar birincil cihazın yanında ikinci bir cihaz taşır; erişim katmanı 20:1 aşırı abonelikle tasarlanır | Rehberin web sürümü okundu. K2'de kaynak yalnız 20–30 aralığını verir; kullanılan 25 bu aralıktan seçilmiş tasarım değeridir (bölüm 5) |
 | Teare & Paquet (2006) | Üç katmanlı hiyerarşik yapı | Erişim, dağıtım ve çekirdek katmanlarından oluşan hiyerarşik model | **Yalnızca Google Akademik özeti görüldü; tam metin okunmadı.** Rapordan önce ilgili bölüm okunmalıdır. |
 | Paguigan vd. (2022) | Üç katman yerine iki katman tartışması | Tek binalı, ~45 personel ve ~600 öğrencili yerleşkede maliyet gerekçesiyle iki katmanlı (collapsed-core) yapı önerilmiş | Tam metin okundu. Not: "iki katman daha ucuz" iddiası makalede bir firma web sayfasına dayanır; yalnızca örnek olarak kullanılmalıdır. |
 | Swapna vd. (2025) | Benzer çalışma | Üç binalı ana kampüs ve şube kampüste hiyerarşik tasarım, bölüm başına VLAN, dağıtım katmanında yedeklilik | Tam metin okundu. Not: yazım kalitesi düşüktür; yalnızca destekleyici örnek olarak kullanılmalıdır. |
@@ -44,6 +44,7 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 
 | Değer | Nerede | Not |
 |---|---|---|
+| AP başına 25 eşzamanlı cihaz (K2) | `KampusAyarlari.ap_basina_cihaz` (önceden `topoloji_uret.py`) | **Aralık kaynaklı, değer tasarım varsayımı:** Florwick & Whiteaker (2013, Cisco) AP hücresi başına 20–30 kullanıcı verir; 25 bu aralıktan seçilmiş tasarım değeridir. "Nasıl düzeltirim?" ipucunda da böyle yazılır (`K2-ap-eksik`, H3 P6a) |
 | Kablolu uç oranı %15 (K3) | `topoloji_uret.py` | Kaynak taraması sürüyor |
 | %20 büyüme payı (K4) | `topoloji_uret.py` | Kaynak taraması sürüyor |
 | 48 portlu switch, kat başına en az bir switch (K5) | `topoloji_uret.py` | Kaynak taraması sürüyor |

@@ -36,8 +36,8 @@ KENDI_BINASI = "Kendi binası (dağıtım burada)"
 SW_TURLERI = ("ACCESS", "SERVER_SWITCH")   # T11: binanın switch sayısı = erişim + sunucu switch'i
 
 
-def _binlik(n: int) -> str:
-    """1500 → '1.500' (Türkçe binlik ayıracı; kural_yedek metni)."""
+def binlik(n: int) -> str:
+    """1500 → '1.500' (Türkçe binlik ayıracı; kural_yedek metni ve kural ipuçları, alan/kurallar.py)."""
     return f"{n:,}".replace(",", ".")
 
 
@@ -68,7 +68,7 @@ def kural_yedek_metni(kullanici: int, kritik: bool, veri_merkezi_mi: bool, ayar:
     """K7 nedeni: yedek hat neden gerekli / gereksiz (topoloji_uret.py ile aynı metinler)."""
     if veri_merkezi_mi:
         return "Çekirdek katmanı"
-    esik = _binlik(ayar.yedek_hat_esigi)
+    esik = binlik(ayar.yedek_hat_esigi)
     if kullanici >= ayar.yedek_hat_esigi:
         return f"kullanıcı ≥ {esik}"
     if kritik:

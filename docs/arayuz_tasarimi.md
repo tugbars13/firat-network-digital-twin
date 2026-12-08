@@ -122,6 +122,7 @@ SPOF olan cihaz ya da kablo **kırmızı halka** ile işaretlenir.
 - `/uyarilar` listesi; kurala göre gruplu ve filtreli.
 - "Göster" ile ilgili cihaza gidilir.
 - Seçili uyarının açıklaması + "Nasıl düzeltirim?" ipucu.
+- Açıklama = bulgunun `mesaj`ı, önem = `seviye`; ipucu kuralın kendisinden gelir (`alan/kurallar.py: Kural.ipucu`, P6a). Arayüz ipucunu yalnız gösterir.
 
 ### 4.4 Katalog (H3)
 
@@ -255,7 +256,8 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P3 ✅ 8 Ara | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
 | P4 ✅ 8 Ara | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | `/senaryo` yanıtında kopan cihazlar, yedeğe geçen binalar, devreye giren yedek hatlar (ADR-032) |
 | P5 ✅ 8 Ara | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu; koyu zemin + isteğe bağlı OSM (K14) | Taşımada şekil kaydırma; `GET binalar/{kod}` (P5a) |
-| P6 | 12 Ara | Uyarılar ekranı | — |
+| P6a ✅ 8 Ara | 12 Ara | Uyarılar (backend): her kural (Strategy, 16 kural) kendi "Nasıl düzeltirim?" ipucunu taşır (`Kural.ipucu(model)`); `/uyarilar` ve yazma yanıtlarındaki her bulguda `kural`, `seviye` (önem), `oge`, `mesaj` (açıklama), `ipucu`. İpucundaki sınırlar ayardan/katalogdan okunur, tasarım varsayımı ibaresi korunur. Kuralların davranışı değişmedi | `BulguDTO.ipucu` |
+| P6b | 12 Ara | Uyarılar (arayüz): kurala göre gruplu liste (grup başlığında sayı); filtreler (kural, bina, seviye) ve kod araması; her satırda "Göster" (cihaz/kablo → `/mantiksal?secili=…`, bina → `/harita?secili=…`); açılır "Nasıl düzeltirim?" ipucu; uyarı yoksa olumlu boş durum; simülasyon açıkken listenin gerçek durumu gösterdiği belirtilir; bildirimler sağ paneli, harita lejantını ve OSM atfını örtmeyecek yere taşınır (öneri: üst çubuğun altı, ortada), Playwright genişlik testinde çakışma denetlenir | — |
 | P7 | 13 Ara | Katalog + "Yeni model" formu | `POST katalog/cihazlar`; kullanım sayısı |
 | P8 | 14 Ara | Analiz panosu | `GET /kapasite`, `GET /yedeklilik` |
 | P9 | 15 Ara | Canlı durum düğmesi | Cihaz PATCH'te `durum` |

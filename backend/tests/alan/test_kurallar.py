@@ -88,6 +88,9 @@ class OranKurali:
         return [Bulgu(self.kod, self.seviye, f"{x['bina']}: {x['oran_aktif_pasif']}:1 (eşik 20:1)", x["bina"])
                 for x in capacity_ext(sonra.ctx)["binalar"] if x["oran_aktif_pasif"] > 20]
 
+    def ipucu(self, model):
+        return "test ipucu"
+
 
 def y_kablolu(model, kablolu):
     """Y: 1 AP + kablolu uç = uç port Gbps; bina hattı 10 Gbps → oran = (1 + kablolu) / 10."""

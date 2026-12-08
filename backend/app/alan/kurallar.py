@@ -17,17 +17,24 @@ edilmez ve önceden var olan bir sorun, ilgisiz bir yazmayı engellemez.
 
 Kural adlarındaki T numaraları doğrulayıcıdaki testlerdir (docs/dogrulama_raporu.md); plan
 bölüm 2.3 hangi testin genel kural olduğunu listeler.
+
+"Nasıl düzeltirim?" ipucu (H3 P6a, 8 Aralık): her kural kendi ipucunu ipucu(model) ile verir.
+Neden kuralın içinde? Kuralı bilen tek yer orasıdır: yeni kural eklenince ipucu da aynı sınıfta yazılır,
+ayrı bir tabloda unutulmaz (Protocol bunu zorunlu kılar). İpucundaki sayısal sınırlar elle yazılmaz;
+kuralın kullandığı kaynaktan (KampusAyarlari, kablo kataloğu) okunur: ayar değişince ipucu da değişir.
+Kaynağı olmayan sınırlarda "tasarım varsayımı" ibaresi korunur (docs/kaynaklar.md). Mesaj "ne oldu"yu
+(bulguya özgü), ipucu "ne yapmalı"yı (kurala özgü) söyler. Arayüz ipucunu yalnız gösterir, hesaplamaz.
 """
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from ipaddress import ip_address
 from typing import Protocol
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.baglanti_turu import ust_hat_grubu
-from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, kural_yedek_metni, yedek_gerekli_mi
+from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, binlik, kural_yedek_metni, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import VarlikDegisikligi
 from backend.app.alan.graf import uplinks
 
@@ -45,11 +52,14 @@ class Seviye(str, Enum):
 @dataclass(frozen=True)
 class Bulgu:
     """Bir kuralın tek bir tespiti. oge: ilgili cihaz/bağlantı/bina kodu (arayüz oraya odaklanır).
-    (kural, oge) çifti bulgunun kimliğidir: önce/sonra farkı buna göre alınır."""
+    (kural, oge) çifti bulgunun kimliğidir: önce/sonra farkı buna göre alınır.
+    ipucu: kuralın "Nasıl düzeltirim?" metni (H3 P6a); denetle() doldurur. Eşitliğe katılmaz
+    (compare=False): ipucu kurala aittir, bulguyu ayırt etmez."""
     kural: str
     seviye: Seviye
     mesaj: str
     oge: str | None = None
+    ipucu: str = field(default="", compare=False)
 
     @property
     def kimlik(self) -> tuple[str, str | None]:
@@ -60,12 +70,15 @@ class Kural(Protocol):
     """Bütün kuralların sözleşmesi.
     kod: kısa ad (ör. 'T4-kendine-baglanti'); seviye: ürettiği bulguların seviyesi.
     denetle: 'sonra' modeldeki ihlalleri döndürür. 'once' ve 'degisiklikler', yalnız değişikliğe
-    bakması gereken kurallar için (ör. "yeni eklenen kablo dolu porta mı?") verilir."""
+    bakması gereken kurallar için (ör. "yeni eklenen kablo dolu porta mı?") verilir.
+    ipucu: somut bir düzeltme adımı; sınır değerleri modelin ayarından/kataloğundan okunur."""
     kod: str
     seviye: Seviye
 
     def denetle(self, once: AgModeli, sonra: AgModeli,
                 degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]: ...
+
+    def ipucu(self, model: AgModeli) -> str: ...
 
 
 # --- kurallar ----------------------------------------------------------------------------------
@@ -76,6 +89,10 @@ class KendineBaglantiYok:
     kural, hatayı veritabanına gitmeden ve okunur bir mesajla yakalar."""
     kod = "T4-kendine-baglanti"
     seviye = Seviye.GECERSIZ
+
+    def ipucu(self, model):
+        return ("Kablonun iki ucuna farklı cihazlar seçin: bir cihaz kendi portuna bağlanmaz. "
+                "Yedeklilik isteniyorsa hattı başka bir cihaza çekin.")
 
     def denetle(self, once, sonra, degisiklikler):
         return [Bulgu(self.kod, self.seviye, f"{l['link_id']}: iki ucu da {l['source_device']} (kendine bağlantı)",
@@ -88,6 +105,11 @@ class IzoleCihazYok:
     henüz çekilmemiş), bu yüzden HATA değil UYARI: kayıt yapılır, kullanıcı hatırlatılır."""
     kod = "T6-izole-cihaz"
     seviye = Seviye.UYARI
+
+    def ipucu(self, model):
+        return ("Cihazı ağa bağlayın: Mantıksal ekranda cihazın kenarından aynı binadaki bir switch'e kablo çekin "
+                "(AP → erişim switch'i; erişim switch'i → binanın diğer switch'i ya da dağıtım switch'i). "
+                "Cihaz gereksizse silin.")
 
     def denetle(self, once, sonra, degisiklikler):
         bagli = {l[u] for l in sonra.baglantilar for u in ("source_device", "target_device")}
@@ -103,6 +125,10 @@ class TekVeriMerkezi:
     hangi binaların çakıştığını söyleyerek yakalar; indeks son savunma hattıdır."""
     kod = "tek-veri-merkezi"
     seviye = Seviye.CAKISMA
+
+    def ipucu(self, model):
+        return (f"Binalardan yalnız biri '{VERI_MERKEZI_TURU}' türünde olabilir: yeni binaya başka bir tür seçin "
+                "ya da eski veri merkezinin türünü değiştirin.")
 
     def denetle(self, once, sonra, degisiklikler):
         vm = [b["kod"] for b in sonra.binalar if b.get("tur") == VERI_MERKEZI_TURU]
@@ -121,6 +147,14 @@ class YedekGerekenBinaYedeksiz:
     Ağ mühendisliğindeki karşılığı: tek hatlı bina, o hattın (ya da karşı ucun) arızasında tamamen kopar."""
     kod = "K7-yedek-hat-eksik"
     seviye = Seviye.UYARI
+
+    def ipucu(self, model):
+        esik = binlik(model.kural_ayari.yedek_hat_esigi)
+        return ("Binadan, birincil hattın bağlı olduğundan farklı bir dağıtım switch'ine ikinci bir bina hattı (yedek) "
+                "ekleyin; binanın hiç hattı yoksa önce birincil hattı çekin. K7: tepe kullanıcısı "
+                f"{esik} ve üstü olan ya da kritik hizmet veren binada iki hat gerekir (eşik tasarım varsayımı). "
+                "Yedek hat mümkünse birincil hattan farklı bir güzergâhtan (kanal) geçmeli; aynı kanaldaki iki hat "
+                "bir kazıda birlikte kopar.")
 
     def denetle(self, once, sonra, degisiklikler):
         ayar = sonra.kural_ayari
@@ -162,10 +196,27 @@ class ApOnerininAltinda(_OnerininAltinda):
     """K2: AP önerisi = max(⌈eşzamanlı cihaz / AP başına cihaz⌉, kat); her katta en az bir AP."""
     kod, sayilan, onerilen, ad, kural = "K2-ap-eksik", "ap", "ap_onerilen", "AP", "K2"
 
+    # Cisco (Florwick & Whiteaker 2013): AP hücresi başına 20–30 kullanıcı (docs/kaynaklar.md). Ayardaki değer
+    # bu aralıktaysa "aralıktan seçilmiş tasarım değeri" denir; dışındaysa kaynağa dayandırılmaz.
+    KAYNAK_ARALIGI = (20, 30)
+
+    def ipucu(self, model):
+        deger = model.kural_ayari.ap_basina_cihaz
+        alt, ust = self.KAYNAK_ARALIGI
+        dayanak = (f"Cisco'nun {alt}–{ust} aralığından seçilmiş tasarım değeri" if alt <= deger <= ust
+                   else "tasarım varsayımı")
+        return ("Binaya AP ekleyin: Mantıksal ekranda paletten AP'yi binaya sürükleyin. K2: bir AP en fazla "
+                f"{deger} eşzamanlı cihaz taşır ({dayanak}) ve her katta en az bir AP olur.")
+
 
 class SwitchOnerininAltinda(_OnerininAltinda):
     """K5: switch önerisi = max(kat, ⌈port / switch portu⌉); sayılan = erişim + sunucu switch'i (T11)."""
     kod, sayilan, onerilen, ad, kural = "K5-switch-eksik", "sw", "sw_onerilen", "switch", "K5"
+
+    def ipucu(self, model):
+        return ("Binaya erişim switch'i ekleyin: Mantıksal ekranda paletten switch'i binaya sürükleyin ve katlar "
+                "arası halkaya bağlayın. K5: her katta en az bir switch olur ve switch sayısı, port ihtiyacının "
+                f"switch başına {model.kural_ayari.switch_port} porta bölümünden az olamaz (tasarım varsayımı).")
 
 
 class YonetimIpGecerli:
@@ -174,6 +225,13 @@ class YonetimIpGecerli:
     başına geçersiz → GECERSIZ (422). IP'siz cihaz (boş adres; H2-K12) bu kuralın konusu değildir."""
     kod = "T8-ip-gecersiz"
     seviye = Seviye.GECERSIZ
+
+    def ipucu(self, model):
+        a = model.kural_ayari
+        plan = ", ".join(s.replace("{b}", "<bina no>") for s in
+                         (a.yonetim_altyapi_agi, a.yonetim_erisim_sablonu, a.yonetim_ap_sablonu))
+        return ("Cihazı düzenleyip yönetim IP'sini kampüsün yönetim planından bir adresle değiştirin ya da alanı "
+                f"boş bırakın. Plan (tasarım varsayımı): {plan}; cihaz formundaki IP önerisi bu plana uyar.")
 
     def denetle(self, once, sonra, degisiklikler):
         bulgular = []
@@ -203,6 +261,10 @@ class YonetimIpBenzersiz:
     kod = "T8-ip-cakisma"
     seviye = Seviye.CAKISMA
 
+    def ipucu(self, model):
+        return ("Cihazlardan birine başka bir yönetim IP'si verin: cihaz formundaki IP önerisi kampüste "
+                "kullanılmayan bir adres verir.")
+
     def denetle(self, once, sonra, degisiklikler):
         gruplar: dict[object, list[str]] = defaultdict(list)
         for d in sonra.cihazlar:
@@ -223,6 +285,10 @@ class CihazBinadaVeKatta:
     çalışır: önce cihazlar taşınmalı ya da silinmeli."""
     kod = "cihaz-bina-kat"
     seviye = Seviye.GECERSIZ
+
+    def ipucu(self, model):
+        return ("Cihazı bu kampüsteki bir binaya taşıyın ya da katını 1 ile binanın kat sayısı arasında seçin. "
+                "Binanın kat sayısını düşürüyorsanız önce üst katlardaki cihazları taşıyın ya da silin.")
 
     def denetle(self, once, sonra, degisiklikler):
         katlar = {b["kod"]: b.get("kat", "") for b in sonra.binalar}
@@ -251,6 +317,10 @@ class PortDolu:
     kod = "port-dolu"
     seviye = Seviye.CAKISMA
 
+    def ipucu(self, model):
+        return ("Kabloyu boş portu olan başka bir cihaza çekin ya da bu cihazın modelini daha çok portlu bir "
+                "modelle değiştirin (Katalog'daki port sayıları).")
+
     def denetle(self, once, sonra, degisiklikler):
         etkilenen: list[str] = []
         for varlik, d in degisiklikler:
@@ -278,6 +348,10 @@ class AyniKabloTekrari:
     kod = "T5-ayni-kablo"
     seviye = Seviye.CAKISMA
 
+    def ipucu(self, model):
+        return ("Aynı iki cihaz arasına aynı türde ikinci kablo çekmeyin (bu proje bağlantı birleştirmeyi "
+                "modellemez). Yedeklilik için ikinci hattı farklı bir cihaza, ör. başka bir dağıtım switch'ine çekin.")
+
     def denetle(self, once, sonra, degisiklikler):
         gruplar: dict[tuple, list[str]] = defaultdict(list)
         for l in sonra.baglantilar:
@@ -295,6 +369,10 @@ class UstHatSiniri:
     verilen rolün ve PATCH'in son denetimidir."""
     kod = "ust-hat-siniri"
     seviye = Seviye.CAKISMA
+
+    def ipucu(self, model):
+        return ("Fazla hattı silin ya da rolünü değiştirin: her binada (ve her dağıtım/sunucu switch'inde) en fazla "
+                "bir birincil ve bir yedek üst hat olur.")
 
     def denetle(self, once, sonra, degisiklikler):
         cihaz_binasi = {d["device_id"]: d["building_id"] for d in sonra.cihazlar}
@@ -323,6 +401,16 @@ class KabloMesafeSiniri:
     kod = "kablo-mesafe"
     seviye = Seviye.UYARI
 
+    def ipucu(self, model):
+        ilk = ("Kablo türünü daha uzun mesafeyi destekleyen bir türle değiştirin (ör. çok modlu fiber yerine tek "
+               "modlu fiber")
+        sinirli = [k for k in model.kablolar if k.get("azami_uzunluk_m")]
+        if sinirli:
+            en_uzun = max(sinirli, key=lambda k: int(k["azami_uzunluk_m"]))
+            ilk += f"; en uzunu {en_uzun['ad']}: {binlik(int(en_uzun['azami_uzunluk_m']))} m, tasarım varsayımı"
+        return (ilk + "). Bu yetmezse hattı araya bir aktif cihaz (ör. aradaki binanın switch'i) koyarak ikiye "
+                "bölün. Uzunluk beklenmedikse binanın konumunu denetleyin: yanlış yere taşınmış olabilir.")
+
     def denetle(self, once, sonra, degisiklikler):
         bulgular = []
         for l in sonra.baglantilar:
@@ -346,6 +434,10 @@ class PortAsimi:
     kod = "port-asimi"
     seviye = Seviye.UYARI
 
+    def ipucu(self, model):
+        return ("Cihazın modelini daha çok portlu bir modelle değiştirin ya da binaya ikinci bir switch ekleyip "
+                "kabloların bir kısmını silip ona yeniden çekin.")
+
     def denetle(self, once, sonra, degisiklikler):
         return [Bulgu(self.kod, self.seviye, f"{k}: {p.kullanilan} kablo, {p.kapasite} port (kapasite aşıldı)", k)
                 for k, p in sonra.port_durumu.items() if p.asildi_mi]
@@ -357,6 +449,11 @@ class TekHataNoktasi:
     "bu eleman artık SPOF" uyarısıdır; yanıtta yalnız YENİ SPOF'lar döner (H2-K9). Öğe: cihaz ya da bağlantı kodu."""
     kod = "SPOF"
     seviye = Seviye.UYARI
+
+    def ipucu(self, model):
+        return ("Kopan binalara bu elemanı atlayan ikinci bir yol ekleyin: çoğu zaman binadan farklı bir dağıtım "
+                "switch'ine yedek bina hattı çekmek yeter; eleman binanın tek switch'iyse binaya ikinci bir switch "
+                "ve ona ikinci bir bina hattı ekleyin. Sonucu seçili panelde \"Arıza simüle et\" ile görün.")
 
     def denetle(self, once, sonra, degisiklikler):
         bulgular = []
@@ -375,6 +472,18 @@ class AsiriAbonelik:
     alan/kapasite.py). UYARI; yanıtta yalnız yeni aşımlar (ör. kullanıcı sayısı artırılan bina)."""
     kod = "20:1-asimi"
     seviye = Seviye.UYARI
+
+    def ipucu(self, model):
+        a = model.kural_ayari
+        hat = a.bina_hatti_gbps
+        # Örnek hız kablo kataloğundan: bina hattından hızlı ilk kablo türü (Fırat: 10G → 40G). Yoksa örnek verilmez.
+        hizli = sorted({int(k["hiz_gbps"]) for k in model.kablolar if k.get("hiz_gbps") and int(k["hiz_gbps"]) > hat})
+        ornek = f" (ör. {hat}G → {hizli[0]}G)" if hizli else ""
+        return ("Oran, binadaki uç portların toplam hızının birincil bina hattına "
+                f"({hat} Gbps, K8) bölümüdür; hedef en fazla {a.asiri_abonelik_hedefi}:1 (Cisco 2013). "
+                "Binanın kablolu uç sayısını gözden geçirin. Gerçek tasarımda bina hattının hızı artırılır"
+                f"{ornek} ya da iki hat birleştirilerek (link aggregation) kapasite büyütülür; bu araçta hat hızı "
+                "şimdilik kural ayarından gelir (tasarım varsayımı).")
 
     def denetle(self, once, sonra, degisiklikler):
         esik = sonra.kural_ayari.asiri_abonelik_hedefi
@@ -395,8 +504,15 @@ VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli
 
 def denetle(kurallar: Iterable[Kural], once: AgModeli, sonra: AgModeli,
             degisiklikler: Sequence[VarlikDegisikligi]) -> list[Bulgu]:
-    """Bütün kuralları çalıştırır, bulguları kural sırasıyla döndürür."""
-    return [b for k in kurallar for b in k.denetle(once, sonra, degisiklikler)]
+    """Bütün kuralları çalıştırır, bulguları kural sırasıyla döndürür; her bulguya kuralının ipucunu ekler.
+    İpucu yalnız bulgu çıkan kural için ve kural başına bir kez hesaplanır ("sonra" modelin ayarıyla)."""
+    bulgular: list[Bulgu] = []
+    for k in kurallar:
+        bulunan = k.denetle(once, sonra, degisiklikler)
+        if bulunan:
+            ipucu = k.ipucu(sonra)
+            bulgular += [replace(b, ipucu=ipucu) for b in bulunan]
+    return bulgular
 
 
 def yeni_bulgular(kurallar: Sequence[Kural], once: AgModeli, sonra: AgModeli,

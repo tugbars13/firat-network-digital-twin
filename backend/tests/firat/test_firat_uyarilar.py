@@ -35,6 +35,18 @@ def test_csv_uyarilari_dogrulama_raporuyla_ayni():
     assert c.get("/api/kampusler/yok/uyarilar").status_code == 404
 
 
+def test_uyarilarda_ipucu_var_ve_semada_tanimli():
+    """H3 P6a: her bulguda kural, seviye (önem), öğe, mesaj (açıklama) ve kuralının "Nasıl düzeltirim?" ipucu."""
+    c = api_istemcisi(depo_fabrikasi(Ayarlar(depo_turu="csv")))
+    g = c.get("/api/kampusler/firat/uyarilar").json()
+    assert g["uyarilar"] and all(u["ipucu"].strip() for u in g["uyarilar"])
+    assert all({"kural", "seviye", "oge", "mesaj", "ipucu"} <= u.keys() for u in g["uyarilar"])
+    ipuclari = {u["kural"]: u["ipucu"] for u in g["uyarilar"]}
+    assert "1.500" not in ipuclari["SPOF"] and "20:1 (Cisco 2013)" in ipuclari["20:1-asimi"]
+    sema = c.get("/openapi.json").json()["components"]["schemas"]["BulguDTO"]
+    assert "ipucu" in sema["properties"]
+
+
 def test_sql_uyarilari_csv_ile_ayni_ve_yazmadan_sonra_guncel(firat):
     motor, c = firat
     csv = api_istemcisi(depo_fabrikasi(Ayarlar(depo_turu="csv"))).get("/api/kampusler/firat/uyarilar").json()
