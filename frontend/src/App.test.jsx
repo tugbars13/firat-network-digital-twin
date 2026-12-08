@@ -63,6 +63,19 @@ describe('ortak iskelet', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Salt okunur (CSV deposu)')
   })
 
+  it('korunan kampüs (salt_okunur) → bilgi şeridi ve deneme kampüsüne aynı sekmede geçiş; ad ekranda sabit değil', async () => {
+    const ornek = { kod: 'ornek', ad: 'Örnek', sentetik: true, surum: 1, salt_okunur: true, deneme_kampusu: 'ornek-deneme' }
+    sahteApi({
+      '/api/saglik': [200, { depo: 'sql', veritabani: 'erişilebilir' }],
+      '/api/kampusler/ornek/uyarilar': [200, { uyarilar: [], sayilar: {}, ozet: OZET }],
+      '/api/kampusler': [200, [ornek, { ...ornek, kod: 'ornek-deneme', salt_okunur: false, deneme_kampusu: null }]],
+    })
+    ac('/ornek/uyarilar')
+    const serit = await screen.findByTestId('serit-korunan')
+    expect(serit).toHaveTextContent('Salt okunur örnek kampüs · denemeler için ornek-deneme')
+    expect(within(serit).getByRole('link', { name: 'ornek-deneme' })).toHaveAttribute('href', '/ornek-deneme/uyarilar')
+  })
+
   it('/ → ilk kampüsün 3B sekmesine yönlendirir; kampüs yoksa açıklama', async () => {
     sahteApi({ '/api/kampusler': [200, []], '/api/saglik': [200, { depo: 'sql', veritabani: 'erişilebilir' }] })
     ac('/')

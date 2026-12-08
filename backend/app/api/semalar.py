@@ -291,6 +291,9 @@ class KampusBilgisi(BaseModel):
     aciklama: str | None = None
     sentetik: bool = True
     surum: int
+    salt_okunur: bool = Field(False, description="Korunan örnek kampüs (ADR-031): yazmalar 403; ekran düzenlemeyi kapatır")
+    deneme_kampusu: str | None = Field(None, examples=["firat-deneme"],
+                                       description="Korunan kampüste denemelerin yapılacağı kampüs (varsa)")
 
 
 class BulguDTO(BaseModel):

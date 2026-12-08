@@ -10,6 +10,7 @@ Eşleme (karar H2-K10, 1 Aralık 2026):
     Cakisma         → 409  mevcut durumla çakışma (kod/IP zaten var, dolu port, yinelenen kablo,
                            onay gerektiren silme)
     SaltOkunurDepo  → 405  veri salt okunur bir depodan geliyor (DEPO_TURU=csv)
+    KorunanKampus   → 403  kampüs korunuyor: örnek kampüse yazılmaz (ADR-031, KORUNAN_KAMPUSLER)
 """
 from typing import Any
 
@@ -43,3 +44,8 @@ class Cakisma(AlanHatasi):
 
 class SaltOkunurDepo(AlanHatasi):
     """Yazma istendi ama depo yazmayı desteklemiyor (CsvDeposu; ADR-017)."""
+
+
+class KorunanKampus(AlanHatasi):
+    """Yazma istendi ama kampüs korunuyor (alan/kampus_korumasi.py, ADR-031). 405'ten farkı: depo yazabilir,
+    yasak bu kampüse özeldir; 403 "istek anlaşıldı ama izin yok" demektir."""

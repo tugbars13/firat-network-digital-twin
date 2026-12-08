@@ -20,6 +20,10 @@ export function hataGosterimi(hata) {
   if (durum === 503) {
     return { tur: 'serit', seviye: 'hata', kimlik: 'veritabani', baslik: 'Veritabanına ulaşılamadı', mesaj }
   }
+  if (durum === 403) {
+    // korunan örnek kampüs (ADR-031): ekran düğmeleri zaten kapalıdır; buraya ancak eski bir sayfadan gelinir
+    return { tur: 'bildirim', seviye: 'uyari', kimlik: 'korunan', baslik: 'Salt okunur örnek kampüs', mesaj }
+  }
   if (durum === 405) {
     return { tur: 'serit', seviye: 'uyari', kimlik: 'salt-okunur', baslik: 'Salt okunur (CSV deposu)', mesaj }
   }
@@ -53,8 +57,10 @@ export function hataGosterimi(hata) {
  * - backend'e ulaşılamıyor / 503 → kırmızı şerit (hataGosterimi ile aynı)
  * - veritabanı erişilemiyor → kırmızı şerit (Docker kapalı; okuma da 503 döner)
  * - CSV deposu → sarı şerit: okuma çalışır, yazma 405 döner (CLAUDE.md "Çalıştırma")
+ * - korunan kampüs (kampüs yanıtında salt_okunur, ADR-031) → mavi bilgi şeridi; deneme kampüsü varsa geçiş
+ *   bağlantısı (gecis). Hangi kampüsün korunduğunu ekran bilmez: backend'in kampüs yanıtı söyler.
  */
-export function saglikSeridi(saglik, hata) {
+export function saglikSeridi(saglik, hata, kampus = null) {
   if (hata) {
     const g = hataGosterimi(hata)
     return g.tur === 'serit' ? g : null
@@ -68,5 +74,18 @@ export function saglikSeridi(saglik, hata) {
     return { tur: 'serit', seviye: 'uyari', kimlik: 'salt-okunur', baslik: 'Salt okunur (CSV deposu)',
       mesaj: 'Veriler data/ klasöründeki CSV dosyalarından okunuyor; düzenleme kapalı (.env: DEPO_TURU=sql).' }
   }
+  if (kampus?.salt_okunur) {
+    const gecis = kampus.deneme_kampusu ?? null
+    return { tur: 'serit', seviye: 'bilgi', kimlik: 'korunan', baslik: 'Salt okunur örnek kampüs',
+      mesaj: gecis ? 'denemeler için' : 'bu kampüste düzenleme kapalı', gecis }
+  }
   return null
+}
+
+/**
+ * Bu kampüste yazma düğmeleri açık mı? Veritabanı deposu erişilebilir VE kampüs korunmuyor (salt_okunur değil).
+ * Kampüs bilgisi henüz gelmediyse kapalı (düğme önce görünüp sonra kaybolmasın). Backend yine son sözü söyler.
+ */
+export function yazilabilirMi(saglik, kampus) {
+  return saglik?.depo === 'sql' && saglik?.veritabani === 'erişilebilir' && !!kampus && !kampus.salt_okunur
 }

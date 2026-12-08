@@ -4,3 +4,6 @@
 .serit span { color: var(--metin); }
 .serit button { margin-left: auto; min-height: 32px; padding: 0 var(--bosluk-3); border-radius: var(--kose-kucuk);
   border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+/* korunan örnek kampüs (ADR-031): hata değil, bilgi; mavi */
+.bilgi { background: rgba(56, 189, 248, 0.10); color: var(--vurgu); }
+.bilgi a { color: var(--vurgu); font-weight: 600; }

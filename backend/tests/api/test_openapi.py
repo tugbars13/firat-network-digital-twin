@@ -1,5 +1,5 @@
 """/docs (OpenAPI) jüriye gösterilir: her uç noktada Türkçe özet + açıklama, kampüs uçlarında 404 ve 503,
-yazma uçlarında 405/409/422 belgeli; etiketler tanımlı ve bölünmemiş (H2 kapanışı, 2 Aralık).
+yazma uçlarında 403/405/409/422 belgeli; etiketler tanımlı ve bölünmemiş (H2 kapanışı, 2 Aralık).
 
 Neden test? Belge, yeni bir uç eklenince kolayca eksik kalır; eski adreslerin etiketi bir hata yüzünden harf
 harf bölünüyordu (tags = "Eski..." metni, liste değil) ve hiçbir test yakalamamıştı. Yalnız belge sınanır."""
@@ -30,5 +30,7 @@ def test_yazma_uclarinda_hata_kodlari():
     for y, yol, d in UCLAR:
         if y in ("POST", "PATCH", "DELETE") and yol.startswith("/api/kampusler") and not yol.endswith("/senaryo"):
             assert {"405", "422"} <= set(d["responses"]), (y, yol)
+            if yol.startswith("/api/kampusler/{kod}"):                # korunan kampüs (ADR-031)
+                assert "403" in d["responses"], (y, yol)
             if y != "DELETE" or "baglantilar" not in yol:          # kablo silmede çakışma yok
                 assert "409" in d["responses"], (y, yol)

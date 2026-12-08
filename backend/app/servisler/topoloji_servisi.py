@@ -5,6 +5,7 @@ modele değişikliği uygulama ve kurallar (alan), kalıcı kayıt (depo). Bunla
 birleştiren yer burasıdır; API yalnız isteği değişiklik listesine çevirip bunu çağırır (ADR-003).
 
 Boru hattı (degisiklikleri_isle):
+    0. kampüs korunuyorsa 403 (ADR-031)
     1. önbellekten kampüs modeli ("önce")         5. HATA varsa → GecersizIstek (422) / Cakisma (409);
     2. depo yazılabilir mi? değilse 405              hiçbir şey yazılmaz
     3. sonra = önce.uygula(liste)  (bellekte)     6. depo.uygula(liste)  (tek işlem, surum + 1)
@@ -31,6 +32,7 @@ from backend.app.alan.cihaz_tasima import beklenen_srlg, hat_ozellikleri, tasima
 from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi, YazilabilirDepo
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
+from backend.app.alan.kampus_korumasi import KampusKorumasi
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Kural, Seviye, yeni_bulgular
 from backend.app.servisler.kampus_servisi import KampusOnbellegi, baglanti_gorunumu, bina_gorunumu
 
@@ -57,18 +59,28 @@ class TopolojiServisi:
     onbellek      : kampüs modelleri (okuma API'siyle aynı önbellek; yazınca temizlenir)
     kampus_deposu : kampüs listesi/ekleme (SqlKampusDeposu ya da CsvKampusDeposu)
     kurallar      : Strategy listesi (varsayılan alan/kurallar.py: VARSAYILAN_KURALLAR)
+    koruma        : korunan kampüsler (ADR-031; API'de yapılandırmadan, KORUNAN_KAMPUSLER). Varsayılan boş:
+                    servisi doğrudan kuran testler ve komutlar hiçbir kampüsü korumaz.
     """
 
     def __init__(self, onbellek: KampusOnbellegi, kampus_deposu: KampusDeposu,
-                 kurallar: Sequence[Kural] = VARSAYILAN_KURALLAR):
+                 kurallar: Sequence[Kural] = VARSAYILAN_KURALLAR, koruma: KampusKorumasi = KampusKorumasi()):
         self.onbellek = onbellek
         self.kampus_deposu = kampus_deposu
         self.kurallar = tuple(kurallar)
+        self.koruma = koruma
 
     # --- kampüs (UC-15) ---------------------------------------------------------------------
 
     def kampusleri_listele(self) -> list[dict[str, Any]]:
-        return self.kampus_deposu.kampusler()
+        """Kampüsler + salt_okunur (korunan mı, ADR-031) + korunanlarda deneme_kampusu (varsa).
+        Neden yanıtta? Ekran yazma düğmelerini buna göre kapatır; hangi kampüsün korunduğunu arayüze
+        yazmak gerekmez (kural tek yerde: yapılandırma + servis)."""
+        liste = self.kampus_deposu.kampusler()
+        kodlar = {k["kod"] for k in liste}
+        deneme = self.koruma.deneme if self.koruma.deneme in kodlar else None
+        return [{**k, "salt_okunur": self.koruma.salt_okunur_mu(k["kod"]),
+                 "deneme_kampusu": deneme if self.koruma.salt_okunur_mu(k["kod"]) else None} for k in liste]
 
     def kampus_ekle(self, kod: str, ad: str, aciklama: str | None = None) -> YazmaSonucu:
         """Boş kampüs ekler. Kod varsa Cakisma (409); CSV deposunda SaltOkunurDepo (405)."""
@@ -84,7 +96,7 @@ class TopolojiServisi:
 
         Örnek: servis.degisiklikleri_isle("firat", [("baglanti", Degisiklik("sil", "L0047", None))])
                → YazmaSonucu(uyarilar=[...yeni SPOF/izole cihaz...], ozet={"once": {...}, "sonra": {...}})
-        Hatalar: KampusBulunamadi (404), SaltOkunurDepo (405), GecersizIstek (422), Cakisma (409).
+        Hatalar: KorunanKampus (403), KampusBulunamadi (404), SaltOkunurDepo (405), GecersizIstek (422), Cakisma (409).
         """
         liste = list(degisiklikler)
         return self._isle(kampus_kod, lambda ag: liste)
@@ -93,6 +105,9 @@ class TopolojiServisi:
         """Boru hattının kendisi (yukarıdaki 1–7). Liste, kilit içinde "önce" modeline bakılarak üretilir.
         Neden fonksiyon alıyor? Bina silme (bağlı cihazlar) ve taşıma (K9 uzunlukları) listesi mevcut
         modele bağlıdır; liste kilidin dışında üretilseydi arada yapılan bir yazma onu bayatlatabilirdi."""
+        # Bütün bina/cihaz/bağlantı yazmaları buradan geçer: koruma tek yerde denetlenir (ADR-031).
+        # Önbellekten okumadan önce: korunan kampüse yazma isteği veritabanına hiç gitmez.
+        self.koruma.denetle(kampus_kod)
         with _YAZMA_KILIDI:
             m = self.onbellek.getir(kampus_kod)
             if not isinstance(m.depo, YazilabilirDepo):

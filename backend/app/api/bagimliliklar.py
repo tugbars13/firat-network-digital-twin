@@ -8,6 +8,7 @@ uygulama kodu değişmez.
 
 Zincir:  kampus_modeli(kod) ← kampus_onbellegi() ← depo_fabrikasi(ayarlar) ← CsvDeposu | SqlDeposu
 Yazma:   topoloji_servisi ← kampus_onbellegi() + kampus_deposu() ← CsvKampusDeposu | SqlKampusDeposu
+                          + kampus_korumasi() ← KORUNAN_KAMPUSLER, DENEME_KAMPUSU (ADR-031)
 """
 from collections.abc import Callable
 from functools import lru_cache
@@ -15,6 +16,7 @@ from functools import lru_cache
 from fastapi import Depends
 
 from backend.app.alan.depo_arayuzu import DepoArayuzu, KampusBulunamadi, KampusDeposu
+from backend.app.alan.kampus_korumasi import KampusKorumasi, korunan_listesi
 from backend.app.altyapi.yapilandirma import Ayarlar, ayarlari_getir
 from backend.app.servisler.kampus_servisi import KampusModeli, KampusOnbellegi
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
@@ -61,11 +63,20 @@ def kampus_deposu() -> KampusDeposu:
     return SqlKampusDeposu(motor())
 
 
+@lru_cache
+def kampus_korumasi() -> KampusKorumasi:
+    """Korunan kampüsler, yapılandırmadan (ADR-031). Testler bunu boş korumayla geçersiz kılar
+    (conftest.api_istemcisi): test veritabanındaki Fırat kopyasına yazan testler etkilenmez."""
+    ayar = ayarlari_getir()
+    return KampusKorumasi(korunan_listesi(ayar.korunan_kampusler), ayar.deneme_kampusu or None)
+
+
 def topoloji_servisi(onbellek: KampusOnbellegi = Depends(kampus_onbellegi),
-                     kd: KampusDeposu = Depends(kampus_deposu)) -> TopolojiServisi:
+                     kd: KampusDeposu = Depends(kampus_deposu),
+                     koruma: KampusKorumasi = Depends(kampus_korumasi)) -> TopolojiServisi:
     """Yazma servisi. Okuma API'siyle AYNI önbelleği kullanır: yazma onu temizleyince bir sonraki
     okuma taze veriyi görür."""
-    return TopolojiServisi(onbellek, kd)
+    return TopolojiServisi(onbellek, kd, koruma=koruma)
 
 
 def kampus_modeli(kod: str, onbellek: KampusOnbellegi = Depends(kampus_onbellegi)) -> KampusModeli:

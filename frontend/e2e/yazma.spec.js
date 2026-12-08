@@ -6,6 +6,8 @@
 //       ("Boş port yok (1/1 dolu)", adaylar ucunun kaynak_dolu + kaynak_port bilgisinden), kablo eklenmez
 //   3. yeni switch silinir → 409 + onay penceresi ("1 bağlantı") → Hepsini sil → cihaz ve kablosu gider
 //   4. firat-deneme başlangıç sayılarına döner; asıl firat'ın sürümü değişmemiştir
+// İkinci test (P3c, ADR-031): korunan /firat/mantiksal salt okunur: şerit + firat-deneme bağlantısı, palet ve kablo
+// uçları kapalı, Düzenle/Sil yok; API'den yazma 403 ve firat'ın sürümü değişmez.
 // Test yarıda kalırsa afterAll yalnız bu testin eklediği cihazı (kablolarıyla) siler.
 import { expect, test } from '@playwright/test'
 
@@ -105,4 +107,35 @@ test('sürükle-bırak ile cihaz, adaylarla kablo, onaylı silme (firat-deneme)'
   // 4. başlangıca döndü; asıl firat'a yazılmadı
   expect(await sayilar(request, KAMPUS)).toEqual(baslangic.deneme)
   expect(await surum(request, 'firat')).toBe(baslangic.firatSurum)
+})
+
+test('korunan örnek kampüs salt okunur: şerit, kapalı palet ve uçlar, API 403 (firat, ADR-031)', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/firat/mantiksal?secili=MUH-AS01')
+  const serit = page.getByTestId('serit-korunan')
+  await expect(serit).toContainText('Salt okunur örnek kampüs')
+  await expect(serit).toContainText('denemeler için firat-deneme')
+  await expect(page.getByTestId('palet-kapali')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Erişim switch 48×1G + 4×10G' })).toHaveCount(0)
+  // kablo uçları bağlanamaz (React Flow: connectable sınıfı yok) ve seçili panelde Düzenle/Sil yok
+  const cihaz = page.locator('.react-flow__node[data-id="MUH-AS01"]')
+  await expect(cihaz).toBeVisible()
+  await expect(cihaz.locator('.react-flow__handle.connectable')).toHaveCount(0)
+  const panel = page.getByRole('complementary', { name: 'Seçili öğe' })
+  await expect(panel.getByRole('heading', { name: 'MUH-AS01' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Sil' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Düzenle' })).toHaveCount(0)
+
+  // API: korunan kampüse yazma 403. Güvenli istek: MUH-AS01 ↔ MUH-DS01 kablosu (L0047) zaten var; koruma
+  // olmasaydı bile 409 döner ve hiçbir şey yazılmazdı (asıl firat'a silme/ekleme denemesi yapılmaz)
+  const r = await request.post(`${API}/kampusler/firat/baglantilar`, { data: { uclar: ['MUH-AS01', 'MUH-DS01'] } })
+  expect(r.status()).toBe(403)
+  expect((await r.json()).detail).toBe('Bu örnek kampüs salt okunur; denemeler için firat-deneme kullanın.')
+  expect(await surum(request, 'firat')).toBe(baslangic.firatSurum)
+
+  // geçiş bağlantısı aynı sekmede deneme kampüsünü açar; orada palet açık, şerit yok
+  await serit.getByRole('link', { name: 'firat-deneme' }).click()
+  await expect(page).toHaveURL(/\/firat-deneme\/mantiksal/)
+  await expect(page.getByTestId('serit-korunan')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Erişim switch 48×1G + 4×10G' })).toBeVisible()
 })

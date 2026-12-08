@@ -536,3 +536,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Olay günlüğüne yazılması H4'tedir (`arayuz_tasarimi.md` 4.7).
 - **Gerekçe:** Çalışmayan bir cihazın sayaçları değiştirmemesi dijital ikizin amacına aykırı olurdu. Fırat'ta bütün cihazlar `up` olduğu için golden master değişmez.
 - **Bedeli:** Analiz bir girdi daha alır; testlere "down cihazlı" senaryolar eklenir. Otomatik telemetri gelecek çalışmadır. Uygulama P9'da.
+
+## ADR-031 · Korunan kampüs: örnek kampüse yazma 403 (H3 P3c, 8 Aralık)
+
+- **Bağlam:** 8 Aralık'taki elle denemede `/firat/` adresinde yanlışlıkla L0577 silindi (`firat` sürüm 2 oldu; `ice --yeniden` ile geri alındı). Arayüz SQL deposundaki her kampüse yazabiliyordu; "asıl firat'a yazma, firat-deneme'yi kullan" kuralı yalnız alışkanlıkla korunuyordu. Fırat örnek kampüsü doğrulayıcının (22/22), mutasyon testinin (13/13) ve golden master'ın dayandığı veridir.
+- **Seçenekler:**
+  - (a) Yalnız ekranda düğmeleri kapatmak.
+  - (b) API katmanında (router'larda ya da bir ara katmanda) kampüs koduna bakıp reddetmek.
+  - (c) Depo katmanında (`SqlDeposu.uygula`) reddetmek.
+  - (d) Servis katmanında: yazma boru hattının başında alan kuralı (`alan/kampus_korumasi.py: KampusKorumasi.denetle`).
+- **Karar:** (d) ve ekranda (a) yalnız kolaylık olarak.
+  - Ayar: `KORUNAN_KAMPUSLER` (virgüllü, varsayılan `firat`) ve `DENEME_KAMPUSU` (varsayılan `firat-deneme`), `altyapi/yapilandirma.py`, ortam değişkeniyle değişir.
+  - `TopolojiServisi._isle` her bina/cihaz/bağlantı yazmasından ve `degisiklikleri_isle`'den (H4 taslak onayı da buradan geçecek) önce denetler; korunan kampüste `KorunanKampus` (alan hatası) fırlatılır, `main.py: HATA_KODLARI` onu **403**'e çevirir: "Bu örnek kampüs salt okunur; denemeler için firat-deneme kullanın." Önbellekten okumadan önce denetlendiği için istek veritabanına gitmez.
+  - Okuma uçları (aday, öneri, senaryo dahil), katalog ve yeni kampüs ekleme etkilenmez.
+  - `GET /api/kampusler` her kampüste `salt_okunur` ve korunanda `deneme_kampusu` (o kampüs varsa) döner. Ekran yazma düğmelerini (palet, kablo uçları, Düzenle/Sil) buna göre kapatır ve "Salt okunur örnek kampüs · denemeler için firat-deneme" şeridini geçiş bağlantısıyla gösterir; arayüz kodunda kampüs adı yazılı değildir.
+- **Gerekçe:**
+  - Neden servis? Bütün yazmalar zaten tek boru hattından geçer (ADR-017); denetim tek yerde ve API'den, komut satırından ya da H4 taslak onayından gelen her yazmayı kapsar. API'ye konsaydı iş kuralı router'a girerdi (ADR-003'e aykırı) ve yeni bir uç unutulabilirdi.
+  - Neden depo değil? İçe aktarma (`ice --yeniden`) depoya doğrudan yazar; örnek kampüsü bilerek yenilemenin yolu odur ve çalışmaya devam etmelidir. Depo ayrıca "kimin yazdığını" değil "nasıl saklanacağını" bilir.
+  - Neden 403? İstek geçerli ve anlaşıldı, ama bu kampüse yazma izni yok. 405 (salt okunur depo: CSV) depo türünü, 403 kampüse özel yasağı anlatır; ikisi ayrı çözümlere işaret eder (`.env` değiştir / deneme kampüsünü kullan). Kullanıcı girişi olmadığı için 401 uygun değildir.
+  - Neden ekran da kapatıyor? Kullanıcı düğmeye basıp 403 almasın, baştan salt okunur olduğunu görsün; son söz yine backend'dedir.
+- **Bedeli:** Bir ayar ve bir alan hatası daha. Testlerin kendi Fırat kopyası (test veritabanı) bundan etkilenmesin diye `conftest.api_istemcisi` korumayı varsayılan olarak boş verir; korumanın kendisini sınayan test (`tests/firat/test_firat_korunan.py`) açıkça verir. Playwright'ın SQL sunucusu `KORUNAN_KAMPUSLER=firat` ile açılır. Korunan kampüste arayüzden deneme yapılamaz; denemeler `firat-deneme`'dedir.

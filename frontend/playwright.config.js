@@ -4,12 +4,13 @@
 //           → genislik.spec.js, mantiksal.spec.js
 //   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js
 //           YALNIZ firat-deneme kampüsüne yazar (K10); asıl firat'a dokunmaz ve sonunda bunu denetler.
-//           Docker kapalıysa ya da firat-deneme yoksa atlanır.
+//           Docker kapalıysa ya da firat-deneme yoksa atlanır. KORUNAN_KAMPUSLER=firat açıkça verilir (ADR-031):
+//           .env'de ne yazarsa yazsın asıl firat'a yazma 403 döner; korunan kampüs testi buna dayanır.
 import { defineConfig } from '@playwright/test'
 
 const sunucu = (port, depo) => ({
   command: `.venv/bin/uvicorn backend.app.main:app --port ${port}`,
-  cwd: '..', env: { DEPO_TURU: depo }, url: `http://127.0.0.1:${port}/api/saglik`, reuseExistingServer: false, timeout: 60_000,
+  cwd: '..', env: { DEPO_TURU: depo, KORUNAN_KAMPUSLER: 'firat', DENEME_KAMPUSU: 'firat-deneme' }, url: `http://127.0.0.1:${port}/api/saglik`, reuseExistingServer: false, timeout: 60_000,
 })
 const vite = (port, api) => ({
   command: `npx vite --port ${port} --strictPort`, env: { API_HEDEF: api }, url: `http://127.0.0.1:${port}`,

@@ -6,6 +6,7 @@
 // sağlık sayaçları da böylece her yazmadan sonra güncellenir.
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { uclar } from './uclar.js'
+import { yazilabilirMi } from '../alan/hata_esleme.js'
 
 export function sorguIstemcisiKur() {
   return new QueryClient({
@@ -44,13 +45,19 @@ export const useCihazDetay = (kampus, kod) => useQuery({
 })
 export const useKatalogCihazlar = (kampus) => useQuery(kampusSorgusu(kampus, 'katalog-cihazlar', () => uclar.katalogCihazlar(kampus)))
 
+/** Adresteki kampüsün listedeki kaydı (salt_okunur, deneme_kampusu dahil; ADR-031) ya da null. */
+export function useKampusBilgisi(kampus) {
+  const { data } = useKampusler()
+  return data?.find((k) => k.kod === kampus) ?? null
+}
+
 /**
- * Yazılabilir mi? Yalnız veritabanı deposu erişilebilirken (CSV deposu salt okunur: 405; Docker kapalı: 503).
- * Arayüz yazma düğmelerini buna göre gösterir; yine de backend son sözü söyler (hata eşlemesi).
+ * Yazılabilir mi? Veritabanı deposu erişilebilirken (CSV deposu salt okunur: 405; Docker kapalı: 503) ve kampüs
+ * korunmuyorken (403, ADR-031). Arayüz yazma düğmelerini buna göre gösterir; yine de backend son sözü söyler.
  */
-export function useYazilabilir() {
+export function useYazilabilir(kampus) {
   const { data } = useSaglik()
-  return data?.depo === 'sql' && data?.veritabani === 'erişilebilir'
+  return yazilabilirMi(data, useKampusBilgisi(kampus))
 }
 
 export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))

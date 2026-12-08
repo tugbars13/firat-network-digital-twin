@@ -18,6 +18,7 @@ from backend.app.servisler.topoloji_servisi import TopolojiServisi
 router = APIRouter(prefix="/api/kampusler/{kod}/baglantilar", tags=["Topoloji"])
 
 _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bağlantı yok"},
+            403: {"model": HataYaniti, "description": "Korunan örnek kampüs: salt okunur (ADR-031, KORUNAN_KAMPUSLER)"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
             **VERITABANI_YOK,
             422: {"model": HataYaniti, "description": "Gövde geçersiz; uç yok; tanımsız bağlantı türü (H2-K4)"}}
@@ -55,7 +56,7 @@ def baglanti_guncelle(kod: str, baglanti_kod: str, govde: BaglantiGuncelle,
 
 
 @router.delete("/{baglanti_kod}", response_model=YazmaYaniti, summary="Kabloyu sil",
-               responses={404: _HATALAR[404], 405: _HATALAR[405], **VERITABANI_YOK})
+               responses={403: _HATALAR[403], 404: _HATALAR[404], 405: _HATALAR[405], **VERITABANI_YOK})
 def baglanti_sil(kod: str, baglanti_kod: str, servis: TopolojiServisi = Depends(topoloji_servisi)):
     """200 + gövde (204 değil; H2-K8): kablo silmenin asıl sonucu çoğu zaman yeni bir SPOF ya da yedeksiz bina
     uyarısıdır; yanıtta bu silmenin getirdiği uyarılar ve önce/sonra özet döner."""

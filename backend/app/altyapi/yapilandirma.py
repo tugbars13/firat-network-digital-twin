@@ -41,6 +41,11 @@ class Ayarlar(BaseSettings):
     csv_kampus_kodu: str = "firat"
     csv_kampus_adi: str = "Fırat Üniversitesi (örnek kampüs, sentetik veri)"   # GET /api/kampusler (CSV)
 
+    # Korunan kampüsler (ADR-031): API'den yazılamaz (403), ekranda salt okunur. Virgülle ayrılır;
+    # boş bırakılırsa hiçbiri korunmaz. İçe aktarma komutu (ice --yeniden) bundan etkilenmez.
+    korunan_kampusler: str = "firat"
+    deneme_kampusu: str = "firat-deneme"     # korunan kampüste "denemeler için ..." önerisi
+
     def _adres(self, veritabani: str) -> str:
         return (f"postgresql+psycopg://{self.postgres_user}:{self.postgres_password}"
                 f"@{self.postgres_host}:{self.postgres_port}/{veritabani}")

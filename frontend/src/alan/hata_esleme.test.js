@@ -28,7 +28,7 @@ describe('hataGosterimi', () => {
   })
 })
 
-import { saglikSeridi } from './hata_esleme.js'
+import { saglikSeridi, yazilabilirMi } from './hata_esleme.js'
 
 describe('saglikSeridi', () => {
   it('her şey yolundaysa şerit yok', () => {
@@ -40,5 +40,29 @@ describe('saglikSeridi', () => {
   })
   it('backend kapalı → bağlantı şeridi', () => {
     expect(saglikSeridi(undefined, new ApiHatasi(null, 'yok'))).toMatchObject({ kimlik: 'baglanti' })
+  })
+})
+
+describe('korunan kampüs (ADR-031): karar kampüs yanıtının salt_okunur alanından', () => {
+  const SQL = { depo: 'sql', veritabani: 'erişilebilir' }
+  const KORUNAN = { kod: 'ornek', salt_okunur: true, deneme_kampusu: 'ornek-deneme' }
+  it('korunan kampüste mavi bilgi şeridi + deneme kampüsüne geçiş', () => {
+    expect(saglikSeridi(SQL, null, KORUNAN)).toMatchObject(
+      { seviye: 'bilgi', kimlik: 'korunan', baslik: 'Salt okunur örnek kampüs', mesaj: 'denemeler için', gecis: 'ornek-deneme' })
+    expect(saglikSeridi(SQL, null, { ...KORUNAN, deneme_kampusu: null })).toMatchObject({ gecis: null })
+    expect(saglikSeridi(SQL, null, { kod: 'x', salt_okunur: false })).toBeNull()
+  })
+  it('veritabanı sorunu korunan şeridinden önce gelir', () => {
+    expect(saglikSeridi({ depo: 'sql', veritabani: 'erişilemiyor' }, null, KORUNAN)).toMatchObject({ kimlik: 'veritabani' })
+  })
+  it('yazma düğmeleri: SQL + erişilebilir + korunmayan kampüs', () => {
+    expect(yazilabilirMi(SQL, { kod: 'x', salt_okunur: false })).toBe(true)
+    expect(yazilabilirMi(SQL, KORUNAN)).toBe(false)
+    expect(yazilabilirMi(SQL, null)).toBe(false)                       // kampüs bilgisi henüz yok
+    expect(yazilabilirMi({ depo: 'csv' }, { kod: 'x', salt_okunur: false })).toBe(false)
+  })
+  it('403 → uyarı bildirimi (kimlik korunan: kampüs listesi tazelenir)', () => {
+    expect(hataGosterimi(new ApiHatasi(403, 'Bu örnek kampüs salt okunur'))).toMatchObject(
+      { tur: 'bildirim', seviye: 'uyari', kimlik: 'korunan', baslik: 'Salt okunur örnek kampüs' })
   })
 })

@@ -327,7 +327,7 @@ function Tuval({ binalar, cihazlar, baglantilar, uyarilar, katalog, yazilabilir 
 export default function Mantiksal() {
   const kampus = useKampus()
   const [panelAcik, setPanelAcik] = useState(true)
-  const yazilabilir = useYazilabilir()
+  const yazilabilir = useYazilabilir(kampus)
   const sorgular = [useBinalar(kampus), useCihazlar(kampus), useTumBaglantilar(kampus), useUyarilar(kampus), useKatalogCihazlar(kampus)]
   const hata = sorgular.find((q) => q.error)?.error
   if (hata) {

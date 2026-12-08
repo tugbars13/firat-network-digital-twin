@@ -16,6 +16,7 @@ from backend.app.servisler.topoloji_servisi import TopolojiServisi
 router = APIRouter(prefix="/api/kampusler/{kod}/binalar", tags=["Topoloji"])
 
 _HATALAR = {404: {"model": HataYaniti, "description": "Kampüs ya da bina yok"},
+            403: {"model": HataYaniti, "description": "Korunan örnek kampüs: salt okunur (ADR-031, KORUNAN_KAMPUSLER)"},
             405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
             **VERITABANI_YOK,
             422: {"description": "Gövde geçersiz (sınır dışı değer, boş alan, bilinmeyen alan)"}}

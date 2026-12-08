@@ -5,7 +5,8 @@
 //     2. başarılıysa: o kampüsün bütün sorguları geçersiz kılınır (ekranlar ve sağlık sayaçları yeniden çeker;
 //        backend'deki "yazınca önbelleği temizle" ilkesinin karşılığı) + bildirim (yeni uyarılar, SPOF 25 → 26)
 //     3. 409 + silinecekler listesi: onay penceresi; "Hepsini sil" → zincirIstek()
-//     4. diğer hatalar: bildirim (422'de alan hataları da döner, form işaretler); 503/405'te sağlık yeniden sorulur
+//     4. diğer hatalar: bildirim (422'de alan hataları da döner, form işaretler); 503/405'te sağlık, 403'te kampüs
+//        listesi (salt_okunur) yeniden sorulur
 //   Dönüş: yanıt (başarı) ya da null (vazgeçildi / hata). Hata olsa da fırlatmaz: çağıran yalnız sonucu kontrol eder.
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -35,6 +36,7 @@ export function useYazma() {
         return null
       }
       if (g.tur === 'serit') qc.invalidateQueries({ queryKey: ['saglik'] })
+      if (g.kimlik === 'korunan') qc.invalidateQueries({ queryKey: ['kampusler'] })   // 403: salt_okunur'u tazele
       if (g.alanlar && alanHatasi) alanHatasi(g.alanlar)
       bildir({ seviye: g.seviye, baslik: g.baslik, mesaj: ` ${g.mesaj}`, ayrintilar: g.ayrintilar })
       return null

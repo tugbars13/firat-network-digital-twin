@@ -13,7 +13,7 @@ export default function Palet({ katalog, yazilabilir, seciliBina, onSec }) {
     <details className={s.palet} open={genis} aria-label="Cihaz kataloğu">
       <summary>Cihaz kataloğu</summary>
       {!yazilabilir ? (
-        <p className={s.paletNot}>Salt okunur: düzenleme için veritabanı deposu gerekir (.env: DEPO_TURU=sql, Docker açık).</p>
+        <p className={s.paletNot} data-testid="palet-kapali">Salt okunur: bu kampüste ya da bu depoda düzenleme kapalı (nedeni üstteki şeritte).</p>
       ) : (
         <>
           <p className={s.paletNot}>

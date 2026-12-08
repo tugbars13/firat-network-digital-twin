@@ -23,7 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
-from backend.app.alan.hatalar import AlanHatasi, Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
+from backend.app.alan.hatalar import AlanHatasi, Cakisma, GecersizIstek, KayitBulunamadi, KorunanKampus, SaltOkunurDepo
 from backend.app.altyapi.yapilandirma import ayarlari_getir
 from backend.app.api.baglantilar import router as baglantilar_router
 from backend.app.api.binalar import router as binalar_router
@@ -41,6 +41,7 @@ VERITABANI_YOK = ("Veritabanına ulaşılamadı. Docker Desktop'ı açıp 'docke
 HATA_KODLARI: dict[type[AlanHatasi], int] = {
     KayitBulunamadi: 404,   # adresteki kayıt yok
     SaltOkunurDepo: 405,    # CSV deposuna yazma
+    KorunanKampus: 403,     # korunan örnek kampüse yazma (ADR-031)
     Cakisma: 409,           # mevcut durumla çakışma (kod var, dolu port, onay gerektiren silme)
     GecersizIstek: 422,     # gövde tek başına geçersiz
 }
@@ -56,7 +57,7 @@ Bütün kampüs işleri `/api/kampusler/{kod}/...` altındadır (örnek: `firat`
 getirdiği yeni bulgulardır; `ozet` önce → sonra: tek hata noktası (SPOF), yedeksiz bina, 20:1 aşan bina,
 çevrimdışı bina.
 
-**Hata kodları:** 404 adresteki kayıt yok · 405 veri salt okunur depodan (CSV) · 409 mevcut durumla çakışma
+**Hata kodları:** 403 korunan örnek kampüs (salt okunur, KORUNAN_KAMPUSLER; kampüs listesinde `salt_okunur`) · 404 adresteki kayıt yok · 405 veri salt okunur depodan (CSV) · 409 mevcut durumla çakışma
 (kod/IP var, dolu port, aynı kablo, onay gerektiren silme) · 422 istek geçersiz (sınır dışı değer, tanımsız
 bağlantı türü, başka kampüsün kaydı) · 503 veritabanına ulaşılamadı."""
 
