@@ -571,3 +571,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Ekran (`frontend/src/alan/simulasyon.js`) yalnız eşleme yapar: `binaDurumu` ayakta + `yedege_gecen_binalar` → "yedekte"; `simulasyonGorunumu` düğüm/kenar sınıfları; `simKenarStili` durum renkleri.
 - **Gerekçe:** Hesap tek yerde kalır ve test edilir (örnek ağda D1 arızası → X yedekte, Y'nin cihazları kopuk). Golden master, 22/22 ve 13/13 değişmez. Fırat örneği: MUH-DS01 arızası → 5 bina çevrimdışı (AKM, ECZ, ILH, MIM, MUZ), MUH yedekte (L0048), 116 cihaz erişilemez.
 - **Bedeli:** Yedek hattı olan her bina için bir ulaşılabilirlik hesabı daha (Fırat'ta 8 bina; istek başına milisaniyeler). "Yedekte" tanımı bina hattına (BUILDING_UPLINK, BACKUP) dayanır; dağıtım–çekirdek arasındaki çift hatlar "yedeğe geçti" olarak gösterilmez (ikisi de birincil sayılır).
+
+## ADR-033 · Katalogda yalnız ekleme; yeni model kampüse özel (H3 P7a, 8 Aralık)
+
+- **Bağlam:** Danışmanın ilk isteği "parçaları kendimiz ekleyebilelim" (cihaz kataloğu koda dokunmadan genişlesin). Katalog tabloları ikili yapıdadır (H2-K13): `kampus_id` boş kayıt **genel** (bütün kampüsler; bugünkü 5 model tohumdur), dolu kayıt **o kampüse özel**. Cihazlar modele `katalog_id` ile bağlıdır; Fırat'ın 733 cihazının hepsi genel modellerdedir.
+- **Seçenekler:**
+  - (a) Ekleme + düzenleme + silme, yeni model genel.
+  - (b) Yalnız ekleme, yeni model genel.
+  - (c) Yalnız ekleme, yeni model adresteki kampüse özel.
+- **Karar:** (c).
+  - `POST /api/kampusler/{kod}/katalog/cihazlar` bu kampüse özel model ekler; genel tohum ve başka kampüsler değişmez. Kampüs sürümü artmaz (katalog topoloji değildir; SPOF/20:1 özeti değişmez).
+  - Kurallar alan katmanında, topoloji kurallarıyla aynı sözleşmede (Strategy; `alan/katalog.py: KATALOG_KURALLARI`): model adı boş (422), tür listede değil (422), port sayısı (switch ≥ 1, AP ≥ 0, toplam ≥ 1; 422), hız pozitif ve uplink varsa uplink hızı (422), fiyat verilmeli ve ≥ 0 (422), aynı ad genel ya da kampüse özel katalogda varsa (büyük/küçük harf, boşluk ve Türkçe i farkı sayılmaz; 409). Her bulguda Türkçe kural adı, ipucu ve form alanı (`Bulgu.alan`) var.
+  - Fiyat kaynağı istemciden alınmaz: her zaman "Kasım 2026 tasarım varsayımı".
+  - Korunan kampüse ekleme 403 (ADR-031; koruma aynı servis yolunda). CSV deposunda 405.
+  - `GET .../katalog/cihazlar` her modelde `genel` ve `kullanim` (bu kampüsteki cihaz sayısı; model kaydı olmayan cihaz türünün varsayılanından sayılır, CSV = SQL) döner.
+- **Gerekçe:**
+  - Neden düzenleme/silme yok? Genel bir modeli değiştirmek ya da silmek onu kullanan bütün kampüsleri, korunan örnek kampüs dahil, dolaylı olarak değiştirirdi (Fırat'ta 733 cihaz genel modellerde; port kapasitesi değişirse port uyarıları da değişir). Ekleme hiçbir mevcut cihazı etkilemez.
+  - Neden kampüse özel? Adres zaten kampüsün altında (H2-K13). Genel ekleme silinemeyeceği için `firat-deneme`'deki her deneme ve her uçtan uca test korunan `firat`'ın kataloğuna geri alınamaz kayıt bırakırdı. Kampüse özel ekleme korumayı da sade tutar: korunan kampüse yazma 403, istisna yok.
+  - Neden ayrı kural listesi? Katalog kuralları yalnız katalog yazmasında çalışmalı; topoloji yazmalarını ve `/uyarilar`'ı etkilememeli (Fırat'ın 16 kuralı ve uyarıları aynı kalır).
+- **Bedeli:** Bir kampüste eklenen model başka kampüste görünmez; ortak bir modele ihtiyaç olursa her kampüste ayrı eklenir. Yanlış eklenen model API'den geri alınamaz (deneme kampüsünde birikir). Bulgu bir alan daha taşır (`alan`; topoloji kurallarında boş).
+- **Gelecek çalışma:** Model düzenleme ve silme (kullanılmayan, kampüse özel modelle sınırlı olabilir), genel modele terfi, modelin kampüse kopyalanması.

@@ -10,7 +10,7 @@ from sqlmodel import Session
 from backend.app.alan.fark import Degisiklik
 from backend.app.depo.csv_deposu import CsvDeposu, CsvKampusDeposu
 from backend.app.depo.sql_deposu import SqlDeposu, SqlKampusDeposu
-from backend.app.depo.sql_modelleri import Cihaz, CihazKatalogu, Kampus
+from backend.app.depo.sql_modelleri import Cihaz, CihazKatalogu
 from backend.tests.conftest import KOK, api_istemcisi, tablolari_bosalt
 
 ADRES = "/api/kampusler/ornek-b/cihazlar"
@@ -131,11 +131,12 @@ def test_katalog_kampusun_altinda_genel_ve_kampuse_ozel(c, motor):
     assert all(m["para_birimi"] == "TRY" and m["fiyat_kaynagi"] == "Kasım 2026 tasarım varsayımı" for m in genel)
     # Kampüse özel bir model: yalnız o kampüsün kataloğunda görünür
     c.post("/api/kampusler", json={"kod": "ornek-c", "ad": "Örnek C (kurgusal)"})
-    with Session(motor) as s:
-        kid = s.scalar(select(Kampus.id).where(Kampus.kod == "ornek-b"))
-        s.add(CihazKatalogu(kampus_id=kid, model="Erişim switch 24×1G + 4×10G", tur="ACCESS", port_sayisi=24,
-                            port_hizi_gbps=1, uplink_sayisi=4, uplink_hizi_gbps=10, birim_fiyat=32000))
-        s.commit()
+    # P7a'dan beri API'den eklenir (ADR-033). Önceden doğrudan veritabanına yazılıyordu; GET katalog artık önbelleği
+    # doldurduğu için önbelleği atlayan yazma, bayat katalogla 422'ye düşerdi (servis yolu önbelleği temizler).
+    r = c.post("/api/kampusler/ornek-b/katalog/cihazlar", json={
+        "model": "Erişim switch 24×1G + 4×10G", "tur": "ACCESS", "port_sayisi": 24, "port_hizi_gbps": 1,
+        "uplink_sayisi": 4, "uplink_hizi_gbps": 10, "birim_fiyat": 32000})
+    assert r.status_code == 201, r.text
     b = c.get("/api/kampusler/ornek-b/katalog/cihazlar").json()
     assert [m["model"] for m in b] == [m["model"] for m in genel] + ["Erişim switch 24×1G + 4×10G"]
     assert c.get("/api/kampusler/ornek-c/katalog/cihazlar").json() == genel

@@ -186,7 +186,9 @@ class CihazGuncelle(_CihazAlanlari):
 
 
 class KatalogModeli(BaseModel):
-    """Cihaz kataloğu kaydı. Fiyatlar TL ve sentetik: 'Kasım 2026 tasarım varsayımı' (docs/kaynaklar.md)."""
+    """Cihaz kataloğu kaydı. Fiyatlar TL ve sentetik: 'Kasım 2026 tasarım varsayımı' (docs/kaynaklar.md).
+    genel: bütün kampüslerde (tohum) mı, yalnız bu kampüse özel mi (ADR-033). kullanim: bu kampüste o modeldeki
+    cihaz sayısı (model kaydı yoksa türün varsayılanı sayılır; H3 P7a)."""
     model: str
     tur: str
     port_sayisi: int
@@ -196,6 +198,22 @@ class KatalogModeli(BaseModel):
     birim_fiyat: float | None = None
     para_birimi: str
     fiyat_kaynagi: str
+    genel: bool = True
+    kullanim: int = 0
+
+
+class KatalogModeliEkle(BaseModel):
+    """POST /katalog/cihazlar gövdesi (ADR-033: yalnız ekleme). Burada yalnız TİPLER denetlenir; değer kuralları
+    (tür listede, port ve hız pozitif, fiyat ≥ 0, aynı ad yok) alan/katalog.py'dedir ve bulgu + ipucu + form alanıyla
+    döner. Fiyat kaynağı gönderilmez: her zaman 'Kasım 2026 tasarım varsayımı'. Marka ve gerçek ürün adı kullanmayın."""
+    model_config = ConfigDict(extra="forbid")
+    model: str = Field(examples=["48 port erişim switch'i, 10G uplink"])
+    tur: str = Field(examples=["ACCESS"], description="CORE | DISTRIBUTION | ACCESS | SERVER_SWITCH | AP")
+    port_sayisi: int = Field(examples=[48], description="Erişim portu (AP'de 0 olabilir)")
+    port_hizi_gbps: float = Field(examples=[1])
+    uplink_sayisi: int = Field(0, examples=[4])
+    uplink_hizi_gbps: float | None = Field(None, examples=[10], description="Uplink varsa zorunlu")
+    birim_fiyat: float | None = Field(None, examples=[60000], description="TL; tasarım varsayımı (Kasım 2026)")
 
 
 class KabloTuruDTO(BaseModel):
@@ -302,6 +320,7 @@ class BulguDTO(BaseModel):
     kural_adi: kuralın Türkçe adı (Uyarılar ekranındaki grup başlığı, H3 P6b)."""
     kural: str
     kural_adi: str = Field("", description="Kuralın Türkçe adı, ör. 'Tek hata noktası (SPOF)'")
+    alan: str | None = Field(None, description="Hatanın gösterileceği form alanı (katalog kuralları; H3 P7a)")
     seviye: str
     mesaj: str
     oge: str | None = None
@@ -343,7 +362,7 @@ OKUMA_HATALARI = {**KAMPUS_YOK, **VERITABANI_YOK}
 
 def bulgu_dto(b) -> BulguDTO:
     """alan.kurallar.Bulgu → DTO (api, alan nesnesini olduğu gibi dışarı vermez)."""
-    return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge, ipucu=b.ipucu, kural_adi=b.kural_adi)
+    return BulguDTO(kural=b.kural, seviye=b.seviye.value, mesaj=b.mesaj, oge=b.oge, ipucu=b.ipucu, kural_adi=b.kural_adi, alan=b.alan)
 
 
 def yazma_yaniti(sonuc, cevir: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> YazmaYaniti:

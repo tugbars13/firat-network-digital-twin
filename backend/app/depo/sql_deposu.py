@@ -22,6 +22,7 @@ tamamını TEK işlemde yazar; servis işlem sınırını düşünmek zorunda ka
     depo.cihazlar()[0] → {"device_id": "BIDB-CS01", "device_name": "Çekirdek switch'i 1", ...}
 """
 import logging
+from decimal import Decimal
 from collections.abc import Sequence
 from typing import Any
 
@@ -231,6 +232,27 @@ class SqlDeposu:
             return [katalog_kaydi(k) for k in s.scalars(select(CihazKatalogu).where(
                 or_(CihazKatalogu.kampus_id.is_(None), CihazKatalogu.kampus_id == self.kampus_id))
                 .order_by(CihazKatalogu.id))]
+
+    def katalog_ekle(self, kayit: dict[str, Any]) -> dict[str, Any]:
+        """Bu kampüse özel cihaz modeli (ADR-033). Sürüm artmaz (katalog topoloji değildir). Kurallar serviste
+        çalışmış olmalı; benzersizlik kısıtı (uq_cihaz_katalogu_model) son savunma hattıdır → 409."""
+        alanlar = ("model", "tur", "port_sayisi", "port_hizi_gbps", "uplink_sayisi", "uplink_hizi_gbps", "birim_fiyat")
+        with Session(self.motor) as s:
+            ondalik = ("port_hizi_gbps", "uplink_hizi_gbps", "birim_fiyat")   # float → Decimal metinden (2.5 kayıpsız)
+            nesne = CihazKatalogu(kampus_id=self.kampus_id, fiyat_kaynagi=kayit["fiyat_kaynagi"],
+                                  **{a: (Decimal(str(kayit[a])) if a in ondalik and kayit[a] is not None else kayit[a])
+                                     for a in alanlar})
+            s.add(nesne)
+            try:
+                s.commit()
+            except IntegrityError as h:
+                s.rollback()
+                hata = _veritabani_hatasi(h, "ekle")
+                if hata is None:
+                    raise
+                raise hata from None
+            s.refresh(nesne)
+            return katalog_kaydi(nesne)
 
     def cihaz_modelleri(self) -> dict[str, str]:
         """Cihaz kodu → katalog modeli (cihaz.katalog_id üzerinden)."""

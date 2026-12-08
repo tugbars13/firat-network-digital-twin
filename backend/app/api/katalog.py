@@ -9,15 +9,21 @@ Bina türleri (3 Aralık): GET /api/bina-turleri. Neden kampüsün altında DEĞ
 (alan/bina_turu.py), kampüse ve veritabanına bağlı değildir; adres de bunu söylemeli. Veritabanı kapalıyken de
 çalışır (açılır liste boş kalmaz).
 
-Ekleme/düzenleme (POST/PATCH) kırpma listesinde 4. sırada (plan 11.2); şimdilik tohum veri + okuma
-yeterli (YAGNI). Fiyatlar sentetiktir ("Kasım 2026 tasarım varsayımı").
+Ekleme (H3 P7a, ADR-033): POST .../katalog/cihazlar bu kampüse ÖZEL model ekler; genel tohum modelleri değişmez.
+Düzenleme ve silme yok (gelecek çalışma): genel bir modeli değiştirmek onu kullanan bütün kampüsleri, korunan örnek
+kampüs dahil, dolaylı olarak değiştirirdi. Korunan kampüse ekleme 403 (ADR-031). Fiyatlar sentetiktir ("Kasım 2026
+tasarım varsayımı"). GET yanıtında her modelin bu kampüsteki kullanım sayısı (kullanim) ve genel/özel bilgisi var.
 """
 from fastapi import APIRouter, Depends
 
 from backend.app.alan.bina_turu import ACIKLAMALAR, BinaTuru
 from backend.app.alan.depo_arayuzu import KampusDeposu
-from backend.app.api.bagimliliklar import kampus_deposu
-from backend.app.api.semalar import OKUMA_HATALARI, BinaTuruDTO, KabloTuruDTO, KatalogModeli
+from backend.app.api.bagimliliklar import kampus_deposu, kampus_modeli, topoloji_servisi
+from backend.app.api.semalar import (OKUMA_HATALARI, VERITABANI_YOK, BinaTuruDTO, HataYaniti, KabloTuruDTO,
+                                     KatalogModeli, KatalogModeliEkle, YazmaYaniti, yazma_yaniti)
+from backend.app.servisler import kampus_servisi
+from backend.app.servisler.kampus_servisi import KampusModeli
+from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 router = APIRouter(prefix="/api/kampusler/{kod}/katalog", tags=["Katalog"])
 genel_router = APIRouter(prefix="/api", tags=["Katalog"])
@@ -33,9 +39,32 @@ def bina_turleri():
 
 @router.get("/cihazlar", response_model=list[KatalogModeli], summary="Cihaz kataloğu (genel + kampüse özel)",
             responses=OKUMA_HATALARI)
-def katalog_cihazlar(kod: str, kd: KampusDeposu = Depends(kampus_deposu)):
-    """Kimlik sırasıyla; bir türün ilk modeli o türün varsayılanıdır (model verilmeden eklenen cihaz bunu alır)."""
-    return kd.katalog(kod)
+def katalog_cihazlar(kod: str, kd: KampusDeposu = Depends(kampus_deposu), m: KampusModeli = Depends(kampus_modeli)):
+    """Kimlik sırasıyla; bir türün ilk modeli o türün varsayılanıdır (model verilmeden eklenen cihaz bunu alır).
+    Her kayıtta: genel (tohum, bütün kampüslerde) ya da bu kampüse özel; kullanim = bu kampüste o modeldeki cihaz
+    sayısı (modeli kaydedilmemiş cihaz türünün varsayılanından sayılır). Fiyat: 'Kasım 2026 tasarım varsayımı'."""
+    return kampus_servisi.katalog_gorunumu(kd.katalog(kod), m)
+
+
+_YAZMA_HATALARI = {
+    403: {"model": HataYaniti, "description": "Korunan örnek kampüs: salt okunur (ADR-031, KORUNAN_KAMPUSLER)"},
+    404: {"model": HataYaniti, "description": "Kampüs yok"},
+    405: {"model": HataYaniti, "description": "CSV deposu salt okunur (DEPO_TURU=csv)"},
+    409: {"model": HataYaniti, "description": "Bu adda model var (genel ya da bu kampüse özel; büyük/küçük harf farkı "
+                                              "sayılmaz)"},
+    422: {"model": HataYaniti, "description": "Tür listede değil; port/hız pozitif değil; fiyat eksik ya da negatif. "
+                                              "hatalar[].alan formdaki alanı, ipucu düzeltmeyi söyler"},
+    **VERITABANI_YOK,
+}
+
+
+@router.post("/cihazlar", status_code=201, response_model=YazmaYaniti, summary="Kataloğa yeni cihaz modeli ekle",
+             responses=_YAZMA_HATALARI)
+def katalog_modeli_ekle(kod: str, govde: KatalogModeliEkle, servis: TopolojiServisi = Depends(topoloji_servisi)):
+    """Bu kampüse ÖZEL model ekler (ADR-033); genel modeller ve başka kampüsler değişmez. Yalnız ekleme var:
+    düzenleme ve silme gelecek çalışmadır. Kampüs sürümü artmaz (katalog topoloji değildir). Fiyat kaynağı her zaman
+    'Kasım 2026 tasarım varsayımı'. Yanıtta yeni kayıt (kullanim = 0). Marka ve gerçek ürün adı kullanmayın."""
+    return yazma_yaniti(servis.katalog_modeli_ekle(kod, govde.model_dump()))
 
 
 @router.get("/kablolar", response_model=list[KabloTuruDTO], summary="Kablo türleri (genel + kampüse özel)",

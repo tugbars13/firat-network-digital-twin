@@ -351,3 +351,33 @@ def test_baglanti_sil_200_govdeli_uyari(tam_servis):
     assert s.kayit == {"silinen": {"baglanti": "L11"}} and s.ozet["sonra"]["cevrimdisi_bina"] == 1
     with pytest.raises(KayitBulunamadi):
         tam_servis.baglanti_sil("ornek", "L11")
+
+
+# --- katalog (H3 P7a, ADR-033): Docker'sız servis yolu; SQL ile aynısı tests/firat/test_firat_katalog.py ---------
+
+KATALOG_YENI = {"model": "48 port erişim switch'i, 10G uplink", "tur": "ACCESS", "port_sayisi": 48,
+                "port_hizi_gbps": 1, "uplink_sayisi": 4, "uplink_hizi_gbps": 10, "birim_fiyat": 60000}
+
+
+def test_katalog_modeli_ekle_onbellegi_temizler_surum_artmaz(servis, depo):
+    onceki = servis.onbellek.getir("ornek")
+    s = servis.katalog_modeli_ekle("ornek", KATALOG_YENI)
+    assert s.kayit["model"] == KATALOG_YENI["model"] and s.kayit["kullanim"] == 0 and s.kayit["genel"] is False
+    assert depo.surum == 1 and depo.uygulanan == []                       # katalog topoloji değil
+    assert servis.onbellek.getir("ornek") is not onceki
+    assert servis.onbellek.getir("ornek").ag.katalog[-1]["model"] == KATALOG_YENI["model"]
+
+
+def test_katalog_hatalari_422_409_ve_hicbir_sey_yazilmaz(servis, depo):
+    with pytest.raises(GecersizIstek) as h:
+        servis.katalog_modeli_ekle("ornek", {**KATALOG_YENI, "birim_fiyat": -1})
+    assert [(b.kural, b.alan) for b in h.value.hatalar] == [("katalog-fiyat", "birim_fiyat")]
+    with pytest.raises(Cakisma):
+        servis.katalog_modeli_ekle("ornek", {**KATALOG_YENI, "model": "erişim switch 48×1G + 4×10G"})
+    assert len(depo.katalog()) == 5
+
+
+def test_katalog_ekleme_csv_deposunda_405():
+    s = TopolojiServisi(KampusOnbellegi(lambda kod: CsvDeposu(VERI)), CsvKampusDeposu("firat", "Fırat"))
+    with pytest.raises(SaltOkunurDepo):
+        s.katalog_modeli_ekle("firat", KATALOG_YENI)

@@ -55,13 +55,16 @@ class Bulgu:
     """Bir kuralın tek bir tespiti. oge: ilgili cihaz/bağlantı/bina kodu (arayüz oraya odaklanır).
     (kural, oge) çifti bulgunun kimliğidir: önce/sonra farkı buna göre alınır.
     ipucu, kural_adi: kuralın "Nasıl düzeltirim?" metni ve Türkçe adı (H3 P6a/P6b); denetle() doldurur.
-    Eşitliğe katılmazlar (compare=False): ikisi de kurala aittir, bulguyu ayırt etmez."""
+    Eşitliğe katılmazlar (compare=False): ikisi de kurala aittir, bulguyu ayırt etmez.
+    alan: bulgunun ilgili olduğu form alanı (ör. 'birim_fiyat'; H3 P7a katalog kuralları). Arayüz hatayı o alanın
+    altında gösterir; verilmezse (topoloji kuralları) hata formun genel listesinde kalır."""
     kural: str
     seviye: Seviye
     mesaj: str
     oge: str | None = None
     ipucu: str = field(default="", compare=False)
     kural_adi: str = field(default="", compare=False)
+    alan: str | None = field(default=None, compare=False)
 
     @property
     def kimlik(self) -> tuple[str, str | None]:

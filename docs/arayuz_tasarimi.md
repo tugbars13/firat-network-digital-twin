@@ -128,7 +128,7 @@ SPOF olan cihaz ya da kablo **kırmızı halka** ile işaretlenir.
 
 - Cihaz modeli kartları: port, fiyat ("Kasım 2026 tasarım varsayımı"), kullanım sayısı.
 - Kablo türleri tablosu (azami uzunluk "tasarım varsayımı").
-- "Yeni model" formu (backend'de katalog yazma ucu gerekir).
+- "Yeni model" formu: `POST katalog/cihazlar` (P7a, ADR-033). Yalnız ekleme; yeni model o kampüse özel; korunan kampüste kapalı. Düzenleme ve silme gelecek çalışma.
 
 ### 4.5 Analiz panosu (H3 sonu / H4)
 
@@ -226,7 +226,7 @@ Bazı ekranlar bugünkü API'de olmayan bir uca ya da veriye dayanıyor. Bu böl
 
 | Ekran / özellik | Gereken | Bugün |
 | --- | --- | --- |
-| Katalog → "Yeni model" | Katalog yazma ucu | `katalog/cihazlar` ve `katalog/kablolar` yalnız okuma (GET) |
+| Katalog → "Yeni model" | Katalog yazma ucu | **P7a'da eklendi** (ADR-033): `POST katalog/cihazlar`, kampüse özel, yalnız ekleme |
 | Mantıksal → Canlı durum düğmesi | Cihazın `durum` alanını değiştiren yazma | Cihaz PATCH gövdesi (`CihazGuncelle`) `durum` almıyor |
 | Taslaklar → Geçmiş | Olay günlüğü tablosu (4.7'deki karar) ve her yazmada aynı işlemde kayıt | `kampus.surum` yalnız bir sayaç; günlük tablosu yok. Önce → sonra özetin dört alanı her yazmada zaten hesaplanıyor (`alan/ag_modeli.py`) |
 
@@ -258,7 +258,8 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P5 ✅ 8 Ara | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu; koyu zemin + isteğe bağlı OSM (K14) | Taşımada şekil kaydırma; `GET binalar/{kod}` (P5a) |
 | P6a ✅ 8 Ara | 12 Ara | Uyarılar (backend): her kural (Strategy, 16 kural) kendi "Nasıl düzeltirim?" ipucunu taşır (`Kural.ipucu(model)`); `/uyarilar` ve yazma yanıtlarındaki her bulguda `kural`, `seviye` (önem), `oge`, `mesaj` (açıklama), `ipucu`. İpucundaki sınırlar ayardan/katalogdan okunur, tasarım varsayımı ibaresi korunur. Kuralların davranışı değişmedi | `BulguDTO.ipucu` |
 | P6b ✅ 8 Ara | 12 Ara | Uyarılar (arayüz): kurala göre gruplu liste (grup başlığında sayı); filtreler (kural, bina, seviye) ve kod araması; her satırda "Göster" (cihaz/kablo → `/mantiksal?secili=…`, bina → `/harita?secili=…`); açılır "Nasıl düzeltirim?" ipucu; uyarı yoksa olumlu boş durum; simülasyon açıkken listenin gerçek durumu gösterdiği belirtilir; bildirimler sağ paneli, harita lejantını ve OSM atfını örtmeyecek yere taşınır (öneri: üst çubuğun altı, ortada), Playwright genişlik testinde çakışma denetlenir. **Uygulandı:** `ekranlar/Uyarilar/` + `alan/uyarilar.js` (gruplama, filtre, "Göster" adresi; kural hesabı yok); grup başlığı backend'den: her kural Türkçe adını taşır (`Kural.kural_adi`, yanıtta `kural_adi`); bildirim süresi başarı 4 sn, uyarı/hata listesi 8 sn, diğer 7 sn, ✕ klavyeyle; bildirimler `<main>` içinde, sağ panelin solundaki görünümün üst ortasında (`top: 96px`; genişlik iki yanda 236 px bırakır); `e2e/genislik.spec.js` 5 genişlikte Harita (panel, lejant, OSM atfı, araçlar) ve Mantıksal (panel, React Flow panelleri, kontroller, mini harita) ile kesişme olmadığını ölçer | — |
-| P7 | 13 Ara | Katalog + "Yeni model" formu | `POST katalog/cihazlar`; kullanım sayısı |
+| P7a ✅ 8 Ara | 13 Ara | Katalog (backend, ADR-033): yalnız ekleme, yeni model adresteki kampüse özel; kurallar `alan/katalog.py` (ad, tür, port, hız, fiyat: 422; aynı ad: 409; bulguda kural adı, ipucu, form alanı); `GET katalog/cihazlar`'da `genel` ve `kullanim`; korunan kampüse 403 | `POST katalog/cihazlar`; kullanım sayısı |
+| P7b | 13 Ara | Katalog (arayüz): türe göre gruplu model kartları (port, hız, fiyat "tasarım varsayımı", kullanım sayısı), kablo türleri tablosu, "Yeni model" formu (hatalar alanın altında, korunan kampüste kapalı) | — |
 | P8 | 14 Ara | Analiz panosu | `GET /kapasite`, `GET /yedeklilik` |
 | P9 | 15 Ara | Canlı durum düğmesi | Cihaz PATCH'te `durum` |
 | P10 | 15–16 Ara | 3B eklemeleri (kırpılabilir; **3B'de cihaz ekleme formu kırpıldı**, 8 Aralık: düzenleme yalnız 2B'de, bölüm 4.6) | — |

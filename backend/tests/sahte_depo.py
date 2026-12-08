@@ -56,6 +56,13 @@ class BellekDeposu:
         self.uygulanan.append(list(degisiklikler))
         self.surum += 1
 
+    def katalog_ekle(self, kayit):
+        """Kampüse özel model (ADR-033); sürüm artmaz (SqlDeposu.katalog_ekle gibi)."""
+        from dataclasses import replace
+        self._katalog = (*self._katalog, dict(kayit))
+        self.model = replace(self.model, katalog=self._katalog)
+        return dict(kayit)
+
 
 class BellekKampusDeposu:
     def __init__(self):

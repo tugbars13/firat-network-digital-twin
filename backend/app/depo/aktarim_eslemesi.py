@@ -194,6 +194,7 @@ def katalog_kaydi(k: Any) -> dict[str, Any]:
         kayit[a] = None if kayit[a] is None else float(kayit[a])
     kayit["para_birimi"] = kayit["para_birimi"] or "TRY"
     kayit["fiyat_kaynagi"] = kayit["fiyat_kaynagi"] or FIYAT_KAYNAGI
+    kayit["genel"] = al("kampus_id") is None      # tohum sözlüğünde kampus_id yok: genel (H3 P7a)
     return kayit
 
 

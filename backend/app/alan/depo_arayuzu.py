@@ -70,6 +70,12 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
         Hata olursa hiçbir şey yazılmaz (GecersizIstek, Cakisma ya da KayitBulunamadi)."""
         ...
 
+    def katalog_ekle(self, kayit: dict[str, Any]) -> dict[str, Any]:
+        """Bu kampüse ÖZEL yeni cihaz modeli ekler (ADR-033; genel modeller tohumdur, API'den eklenmez) ve kaydı
+        katalog() biçiminde döndürür. Kampüs sürümü artmaz: katalog topoloji değildir. Değerler servisteki katalog
+        kurallarından geçmiş olmalı (alan/katalog.py); aynı ad yarışta yine de gelirse Cakisma (409)."""
+        ...
+
     def ayarlar(self) -> Any:
         """Kampüsün KampusAyarlari nesnesi (K1–K9 katsayıları). Yazmada "sonra" modelinin hesaplanan
         bina sütunları, K7/K2/K5 uyarıları ve K9 uzunlukları bununla hesaplanır (2 Aralık, H2 2b)."""

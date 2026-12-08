@@ -24,6 +24,7 @@ from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
+from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, YazilabilirDepo
 from backend.app.alan.graf import Ctx
@@ -205,6 +206,14 @@ def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantil
         "bina_durumu": durum,
         **yedek_gecisi(m.ctx, set(arizali_cihazlar), set(kopan_baglantilar)),
     }
+
+
+def katalog_gorunumu(katalog: list[dict[str, Any]], m: KampusModeli) -> list[dict[str, Any]]:
+    """Katalog + seçili kampüsteki kullanım sayısı (H3 P7a). Sayım alan/katalog.py: kullanim_sayilari; cihazın
+    modeli kayıtlıysa o, yoksa türünün varsayılanı (CSV = SQL). Neden kampüs modelinden (önbellek)? Cihaz listesi
+    ve model eşlemesi zaten orada; her katalog isteğinde 733 cihaz yeniden okunmaz."""
+    sayilar = kullanim_sayilari(katalog, m.cihazlar, m.ag.cihaz_modelleri)
+    return [{**k, "kullanim": sayilar[k["model"]]} for k in katalog]
 
 
 def uyarilar(m: KampusModeli) -> dict[str, Any]:

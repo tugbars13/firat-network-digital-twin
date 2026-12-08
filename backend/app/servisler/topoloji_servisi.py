@@ -19,7 +19,7 @@ yeterli ve basit; çok kullanıcıda kampus.surum ile iyimser kilit gerekir (H4'
 """
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from threading import Lock
 from typing import Any
 
@@ -33,6 +33,7 @@ from backend.app.alan.depo_arayuzu import KampusDeposu, Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik, KodYok, KodZatenVar
 from backend.app.alan.hatalar import Cakisma, GecersizIstek, KayitBulunamadi, SaltOkunurDepo
 from backend.app.alan.kampus_korumasi import KampusKorumasi
+from backend.app.alan.katalog import KATALOG_KURALLARI, yeni_katalog_kaydi
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Kural, Seviye, yeni_bulgular
 from backend.app.servisler.kampus_servisi import KampusOnbellegi, baglanti_gorunumu, bina_gorunumu
 
@@ -136,6 +137,35 @@ class TopolojiServisi:
             return YazmaSonucu(kayit=kayit(sonra) if kayit else None,
                                uyarilar=[b for b in bulgular if not b.seviye.hata_mi],
                                ozet={"once": once.ozet, "sonra": sonra.ozet})
+
+    # --- katalog (H3 P7a, ADR-033) ----------------------------------------------------------------
+
+    def katalog_modeli_ekle(self, kampus_kod: str, veri: dict[str, Any]) -> YazmaSonucu:
+        """Kampüse özel yeni cihaz modeli. Topoloji yazmasıyla aynı sıra: koruma (403) → salt okunur depo (405) →
+        kurallar (alan/katalog.py: KATALOG_KURALLARI; 422/409, bulgularda ipucu ve form alanı) → kayıt → önbellek.
+
+        Neden _isle'den geçmiyor? _isle bina/cihaz/bağlantı değişiklik listesi (Command) uygular ve kampüs sürümünü
+        artırır; katalog topoloji değildir, sürüm artmaz, SPOF/20:1 özeti değişmez. Koruma ve kilit aynıdır.
+        Örnek: servis.katalog_modeli_ekle("firat-deneme", {"model": "48 port erişim switch'i, 10G uplink", "tur":
+        "ACCESS", "port_sayisi": 48, "port_hizi_gbps": 1, "uplink_sayisi": 4, "uplink_hizi_gbps": 10,
+        "birim_fiyat": 60000}) → YazmaSonucu(kayit={..., "kullanim": 0, "genel": False})."""
+        self.koruma.denetle(kampus_kod)
+        with _YAZMA_KILIDI:
+            m = self.onbellek.getir(kampus_kod)
+            if not isinstance(m.depo, YazilabilirDepo):
+                raise SaltOkunurDepo("Bu kampüsün verisi salt okunur bir depodan geliyor (DEPO_TURU=csv); "
+                                     "katalog için .env'de DEPO_TURU=sql yapın ve Docker'ı açın")
+            once = m.ag
+            yeni = yeni_katalog_kaydi(veri)
+            sonra = replace(once, katalog=(*once.katalog, yeni))
+            hatalar = [b for b in yeni_bulgular(KATALOG_KURALLARI, once, sonra, []) if b.seviye.hata_mi]
+            if any(b.seviye is Seviye.GECERSIZ for b in hatalar):
+                raise GecersizIstek("Model geçersiz; katalog değişmedi", hatalar=hatalar)
+            if hatalar:
+                raise Cakisma("Model katalogla çakışıyor; katalog değişmedi", hatalar=hatalar)
+            kayit = m.depo.katalog_ekle(yeni)
+            self.onbellek.temizle(kampus_kod)
+            return YazmaSonucu(kayit={**kayit, "kullanim": 0}, ozet={"once": once.ozet, "sonra": once.ozet})
 
     # --- bina (UC-16) ---------------------------------------------------------------------------
 
