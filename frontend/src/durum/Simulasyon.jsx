@@ -13,18 +13,19 @@ export function SimulasyonSaglayici({ children }) {
   const [durum, gonder] = useReducer(simulasyonIndirgeyici, BOS_SIMULASYON)
   useEffect(() => { gonder({ tur: 'sifirla' }) }, [kampus])
 
-  const { data: sonuc, error: hata } = useSenaryo(kampus, durum.arizali, durum.kopan)
+  // yerTutucu: sonuç önceki isteğinki (yeni sonuç gelene kadar ekranda kalır); bildirim kararı bunu ayırt eder
+  const { data: sonuc, error: hata, isPlaceholderData: yerTutucu } = useSenaryo(kampus, durum.arizali, durum.kopan)
   // useCallback: 3B bina geometrisi bu fonksiyona bağlı; kararsız referans her çizimde yeniden hesap yaptırırdı
   const binaDurumuFn = useCallback((kod) => binaDurumu(sonuc, kod), [sonuc])
 
   const deger = useMemo(() => ({
-    ...durum, sonuc, hata,
+    ...durum, sonuc, hata, yerTutucu,
     binaDurumu: binaDurumuFn,
     cihazDegistir: (kod) => gonder({ tur: 'cihaz', kod }),
     hatDegistir: (kod) => gonder({ tur: 'hat', kod }),
     senaryoUygula: (s) => gonder({ tur: 'senaryo', cihaz: s.cihaz, hat: s.hat }),
     sifirla: () => gonder({ tur: 'sifirla' }),
-  }), [durum, sonuc, hata, binaDurumuFn])
+  }), [durum, sonuc, hata, yerTutucu, binaDurumuFn])
 
   return <SimulasyonBaglami.Provider value={deger}>{children}</SimulasyonBaglami.Provider>
 }

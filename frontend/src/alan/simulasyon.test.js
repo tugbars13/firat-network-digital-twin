@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { BOS_SIMULASYON, binaDurumu, simKenarStili, simulasyonAktif, simulasyonGorunumu, simulasyonIndirgeyici as f, simulasyonOzeti } from './simulasyon.js'
+import { describe, expect, it } from 'vitest'
+import { BOS_SIMULASYON, binaDurumu, simKenarStili, simulasyonAktif, simulasyonGorunumu, simulasyonIndirgeyici as f, simulasyonOzeti, senaryoHataBildirimi, senaryoHataKarari } from './simulasyon.js'
 import { DURUM_RENK } from '../tasarim/renkler.js'
 
 it('cihaz ve hat aç/kapa; hazır senaryo; sıfırla', () => {
@@ -77,4 +77,55 @@ it('şerit özeti: sıfır olanlar yazılmaz', () => {
   expect(simulasyonOzeti(SONUC)).toBe('1 bina koptu · 1 bina kısmi etkilendi · 1 bina yedeğe geçti · 3 cihaz erişilemiyor')
   expect(simulasyonOzeti({ cevrimdisi_binalar: [], kopan_cihazlar: [] })).toBe('etkisi yok (yedekli yollar taşıyor)')
   expect(simulasyonOzeti(undefined)).toBe('hesaplanıyor…')
+})
+
+describe('senaryo hata bildirimi (8 Aralık)', () => {
+  const hata = Object.assign(new Error('MUH-DS01 bu kampüste yok'), { durum: 400 })
+
+  it('simülasyon kapalıyken: temel bina durumu hatası, kendi mesajıyla (simülasyon hatası denmez)', () => {
+    const b = senaryoHataBildirimi(hata, false)
+    expect(b).toMatchObject({ seviye: 'uyari', baslik: 'Bina durumları hesaplanamadı' })
+    expect(b.mesaj).toContain('Harita renkleri güncel olmayabilir.')
+  })
+
+  it('simülasyon açıkken: backend mesajıyla simülasyon hatası', () => {
+    const b = senaryoHataBildirimi(hata, true)
+    expect(b.baslik).not.toBe('Bina durumları hesaplanamadı')
+    expect(`${b.baslik} ${b.mesaj}`).toContain('MUH-DS01 bu kampüste yok')
+  })
+})
+
+describe('senaryo hatası kaç kez bildirilir (8 Aralık)', () => {
+  const BOS = { hata: null, temel: false }
+  const h1 = new Error('1'); const h2 = new Error('2'); const h3 = new Error('3')
+  const adim = (d, girdi) => senaryoHataKarari(d, { gercekSonuc: false, ...girdi })
+
+  it('temel hata: ilk kez bildirilir; yeniden denemenin yeni hatası bildirilmez', () => {
+    let k = adim(BOS, { hata: h1, aktif: false })
+    expect(k.bildir).toBe(true)
+    k = adim(k.durum, { hata: h2, aktif: false })
+    expect(k.bildir).toBe(false)
+  })
+
+  it('aynı hata nesnesi (sekme değişti) hiç tekrar edilmez', () => {
+    const k = adim(BOS, { hata: h1, aktif: true })
+    expect(adim(k.durum, { hata: h1, aktif: true }).bildir).toBe(false)
+  })
+
+  it('simülasyon hatası her denemede bir kez; temel uyarıyı tekrarlatmaz', () => {
+    let k = adim(BOS, { hata: h1, aktif: false })                     // temel uyarı
+    k = adim(k.durum, { hata: h2, aktif: true })
+    expect(k.bildir).toBe(true)
+    k = adim(k.durum, { hata: h3, aktif: true })
+    expect(k.bildir).toBe(true)
+    expect(adim(k.durum, { hata: new Error('4'), aktif: false }).bildir).toBe(false)   // çıkınca temel yine sessiz
+  })
+
+  it('temel istek GERÇEKTEN düzelince sonraki temel hata yeniden bildirilir; yer tutucu sonuç düzelme sayılmaz', () => {
+    let k = adim(BOS, { hata: h1, aktif: false })
+    k = adim(k.durum, { hata: null, aktif: false, gercekSonuc: false })   // yer tutucu (önceki isteğin sonucu)
+    expect(adim(k.durum, { hata: h2, aktif: false }).bildir).toBe(false)
+    k = adim(k.durum, { hata: null, aktif: false, gercekSonuc: true })    // gerçek başarılı yanıt
+    expect(adim(k.durum, { hata: h2, aktif: false }).bildir).toBe(true)
+  })
 })

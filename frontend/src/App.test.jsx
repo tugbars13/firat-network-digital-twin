@@ -76,6 +76,25 @@ describe('ortak iskelet', () => {
     expect(within(serit).getByRole('link', { name: 'ornek-deneme' })).toHaveAttribute('href', '/ornek-deneme/uyarilar')
   })
 
+  it('simülasyon kapalıyken temel senaryo hatası bir kez, kendi mesajıyla bildirilir (simülasyon hatası denmez)', async () => {
+    // Temel /senaryo isteği (boş arıza listesi) simülasyon yokken de gider: Harita/3B binaların temel durumunu ondan boyar.
+    // Önceden hatası "simülasyon hatası" diye bildiriliyordu; simülasyon başlayınca ikinci bildirim geliyordu.
+    sahteApi({
+      '/api/saglik': [200, { depo: 'sql', veritabani: 'erişilebilir' }],
+      '/api/kampusler/firat/uyarilar': [200, { uyarilar: [], sayilar: {}, ozet: OZET }],
+      '/api/kampusler/firat/senaryo': [400, { detail: 'Test: senaryo hesaplanamadı' }],
+      '/api/kampusler': [200, [FIRAT]],
+    })
+    ac('/firat/analiz')
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/senaryo'))).toBe(true))
+    await new Promise((r) => setTimeout(r, 50))                     // yanıt işlensin, etkiler çalışsın
+    const bildirimler = await screen.findAllByTestId('bildirim')
+    expect(bildirimler).toHaveLength(1)
+    expect(bildirimler[0]).toHaveTextContent('Bina durumları hesaplanamadı')
+    expect(bildirimler[0]).toHaveTextContent('Harita renkleri güncel olmayabilir.')
+    expect(bildirimler[0]).not.toHaveTextContent('Test: senaryo hesaplanamadı')
+  })
+
   it('/ → ilk kampüsün 3B sekmesine yönlendirir; kampüs yoksa açıklama', async () => {
     sahteApi({ '/api/kampusler': [200, []], '/api/saglik': [200, { depo: 'sql', veritabani: 'erişilebilir' }] })
     ac('/')

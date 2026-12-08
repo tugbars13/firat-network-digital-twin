@@ -3,6 +3,8 @@
 // tutar; etkisini backend POST /senaryo hesaplar (alan/graf.py: Ctx.impact, doğrulayıcıyla aynı hesap).
 // Neden indirgeyici (useReducer)? Durum değişikliklerinin hepsi tek yerde ve test edilebilir (ADR-026 K5).
 
+import { hataGosterimi } from './hata_esleme.js'
+
 export const BOS_SIMULASYON = { arizali: [], kopan: [] }
 
 const degistir = (liste, kod) => (liste.includes(kod) ? liste.filter((x) => x !== kod) : [...liste, kod])
@@ -108,4 +110,37 @@ export function simulasyonOzeti(sonuc) {
     [sonuc.kopan_cihazlar?.length, 'cihaz erişilemiyor'],
   ].filter(([n]) => n > 0).map(([n, metin]) => `${n} ${metin}`)
   return parcalar.length ? parcalar.join(' · ') : 'etkisi yok (yedekli yollar taşıyor)'
+}
+
+/**
+ * /senaryo hatasının bildirimi (8 Aralık). Aynı istek iki iş görür, hatası da iki ayrı şey anlatır:
+ *  - simülasyon AÇIK: senaryo hesaplanamadı → backend'in mesajıyla simülasyon hatası (hataGosterimi).
+ *  - simülasyon KAPALI: temel istek (boş arıza listesi) Harita/3B'nin bina renklerini verir; hatası "simülasyon
+ *    hatası" değildir ama sessiz de kalmamalı: renkler varsayılan "ayakta"ya düşer ve kullanıcı yanılabilir.
+ * Kaç kez bildirileceğine bileşen karar verir (bkz. bilesenler/SimulasyonSeridi.jsx); burada yalnız metin seçilir.
+ */
+export function senaryoHataBildirimi(hata, aktif) {
+  if (aktif) return hataGosterimi(hata)
+  return { seviye: 'uyari', baslik: 'Bina durumları hesaplanamadı', mesaj: ' Harita renkleri güncel olmayabilir.' }
+}
+
+/**
+ * Senaryo hatası bildirilsin mi? (8 Aralık) Saf karar fonksiyonu; durum bileşende (useRef) tutulur.
+ * Girdi: onceki {hata, temel} (son bildirilen hata nesnesi; temel hata bildirildi mi), {hata, aktif, gercekSonuc}
+ *   gercekSonuc: bu isteğin kendi sonucu var (yer tutucu, yani önceki isteğin sonucu değil).
+ * Çıktı: {bildir: bool, durum: yeni onceki}.
+ * Kurallar:
+ *  - simülasyon kapalıyken temel hata, temel istek yeniden başarılı olana kadar BİR KEZ (sorgu kendini yeniden dener;
+ *    her başarısız deneme yeni bir hata nesnesidir, hepsini bildirmek gürültü olurdu);
+ *  - simülasyon açıkken her yeni hata nesnesi bir kez (kullanıcının her arıza seçimi yeni bir denemedir);
+ *  - aynı hata nesnesi (sekme değişti, ekran yeniden çizildi) hiç tekrar bildirilmez.
+ */
+export function senaryoHataKarari(onceki, { hata, aktif, gercekSonuc }) {
+  let durum = onceki
+  if (!aktif && !hata && gercekSonuc && durum.temel) durum = { ...durum, temel: false }   // temel istek düzeldi
+  if (!hata || durum.hata === hata) return { bildir: false, durum }
+  durum = { ...durum, hata }
+  if (aktif) return { bildir: true, durum }
+  if (durum.temel) return { bildir: false, durum }
+  return { bildir: true, durum: { ...durum, temel: true } }
 }
