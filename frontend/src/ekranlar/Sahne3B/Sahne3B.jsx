@@ -12,6 +12,7 @@ import Pencereler from './Pencereler.jsx'
 import Etiketler from './Etiketler.jsx'
 import { DURUM_RENK_3B, CEPHE_STILLERI } from '../../tasarim/renkler.js'
 import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
+import { kutuSekli } from '../../alan/bina_kutusu.js'
 import { OMURGA_RENK } from '../../alan/kampus_turetme.js'
 
 // Okunabilirlik için binalar görsel olarak büyütülür (taban + yükseklik); konumlar gerçek kalır.
@@ -136,8 +137,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
     // 1. geçiş: ölçeksiz (gerçek) taban verisi + anchor (OSM binalarında şeklin kendi ağırlık
     // merkezi — topoloji.csv noktası gerçek şekilden onlarca metre uzakta olabiliyor)
     const taslaklar = binalar.map((b) => {
-      const f = sekilByKod[b.kod]
-      if (!f) return null
+      // Şekli olmayan bina (API'den eklenen) basit kutu olarak çizilir (ADR-029, alan/bina_kutusu.js)
+      const f = sekilByKod[b.kod] ?? kutuSekli(b)
       const parcalarHam = f.properties.parcalar.map((pp) => ({
         disYerel: halkaYerelMetre(pp.d_poligon, merkez),
         yukseklik: pp.yukseklik_m, cam: pp.cam,
@@ -200,7 +201,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       }
       const tur = turByKod[t.b.kod]
       // Fakülte ve idari binalar kiremit, tonoz şablonu tonoz, diğerleri (veri merkezi, destek binaları) düz çatı
-      const catiTuru = t.f.properties.sablon === 'TONOZ' ? 'tonoz'
+      const catiTuru = t.f.properties.sablon === 'TONOZ' ? 'tonoz' : t.f.properties.sablon === 'KUTU' ? 'duz'
         : (tur === 'Fakülte' || tur === 'İdari') ? 'kiremit' : 'duz'
       // Etiket/hat gibi şeylerin çatıya gömülmemesi için çatı dahil en üst nokta
       const catiPayi = (p) => {
@@ -393,7 +394,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
         {veriMerkezi && <div><span className="nokta" style={{ background: OMURGA_RENK.veriMerkezi }} />Veri merkezi ({veriMerkezi})</div>}
         <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>
-        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; yükseklikler kat sayısından tahminidir. Binalar okunabilirlik için büyütülmüştür, konumlar gerçektir.</div>
+        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; şekli olmayan binalar basit kutu; yükseklikler kat sayısından tahminidir. Binalar okunabilirlik için büyütülmüştür, konumlar gerçektir.</div>
       </div>
     </div>
   )

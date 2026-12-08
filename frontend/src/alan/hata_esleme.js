@@ -9,6 +9,28 @@
 
 const ZINCIR_ALANLARI = [['cihazlar', 'cihaz'], ['baglantilar', 'bağlantı']]
 
+/**
+ * pydantic alan hatası → formda alanın altına yazılacak Türkçe metin. Backend'in mesajları İngilizcedir
+ * ("Field required"); kural yine backend'dedir, burada yalnız sık türlerin metni çevrilir, bilinmeyen tür olduğu gibi kalır.
+ * Örnek: {type: 'greater_than_equal', ctx: {ge: 1}} → "En az 1 olmalı"
+ */
+export function alanMesaji(h) {
+  const c = h?.ctx ?? {}
+  // Düzenlemede boşaltılan sayı alanı "" olarak gider; pydantic onu "sayı değil" sayar, kullanıcıya asıl anlamı söylenir
+  if (h?.input === '' && ['int_parsing', 'float_parsing', 'enum'].includes(h?.type)) return 'Boş bırakılamaz'
+  switch (h?.type) {
+    case 'missing': return 'Zorunlu alan'
+    case 'string_pattern_mismatch': return 'Biçim uygun değil'
+    case 'string_too_short': return 'Boş bırakılamaz'
+    case 'string_too_long': return `En fazla ${c.max_length} karakter`
+    case 'greater_than_equal': return `En az ${c.ge} olmalı`
+    case 'less_than_equal': return `En fazla ${c.le} olmalı`
+    case 'int_parsing': case 'int_from_float': case 'float_parsing': return 'Sayı olmalı'
+    case 'enum': return 'Listeden seçin'
+    default: return h?.msg ?? 'Geçersiz değer'
+  }
+}
+
 export function hataGosterimi(hata) {
   const durum = hata?.durum ?? null
   const mesaj = hata?.message || 'Bilinmeyen hata'
@@ -43,7 +65,7 @@ export function hataGosterimi(hata) {
     // pydantic: loc = ['body', 'alan_adi'] → {alan_adi: mesaj}; forma yazılır
     const alanlar = Object.fromEntries((hata.alanHatalari ?? [])
       .filter((h) => Array.isArray(h.loc) && h.loc.length)
-      .map((h) => [String(h.loc[h.loc.length - 1]), h.msg]))
+      .map((h) => [String(h.loc[h.loc.length - 1]), alanMesaji(h)]))
     return { tur: 'bildirim', seviye: 'hata', baslik: 'Geçersiz istek', mesaj, ayrintilar: kuralMesajlari, alanlar }
   }
   if (durum === 404) {

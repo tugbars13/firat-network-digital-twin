@@ -1,7 +1,43 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import L from 'leaflet'
 import '../gorunum.css'
-import { MapContainer, TileLayer, CircleMarker, Polyline, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { DURUM_RENK, ETKISIZ_RENK } from '../../tasarim/renkler.js'
+import { konum, zeminTercihiOku, zeminTercihiYaz } from '../../alan/harita_duzenleme.js'
+
+// Zemin (K14, 7 Aralık): varsayılan karosuz koyu zemin. OSM karosu isteğe bağlı bir katmandır; CSS filtresiyle
+// koyulaştırılır (gorunum.css: .osm-koyu) ve açıkken atıf görünür. Google Maps verisi kullanılmaz.
+// Neden varsayılan kapalı? Karo dış sunucudan gelir (OSM karo kullanım kuralları); ağ şeması için zemin şart değil.
+const OSM_KARO = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const OSM_ATIF = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları'
+// Şekilsiz bina (API'den eklenen; 3B'de kutu) işareti: kesikli halka
+const SEKILSIZ_RENK = '#A78BFA'
+// Koyu zemin renkleri (P5; açık karo için seçilen #2F4B7C ve #111 koyu zeminde kayboluyordu). Binalar arası hatlar
+// tek modlu fiberdir: Mantıksal'daki kablo dili gibi mavi (tasarim/degiskenler.css --vurgu); bina hattı gri.
+const HAT_RENK = { cekirdek: '#38BDF8', bina: '#8B9BB8', secili: '#E6EDF7', kenar: '#0B1220' }
+// Taşınan binanın sürüklenebilir işareti (Leaflet DivIcon: görünüm CSS'te, .tasima-isaret)
+const TASIMA_IKONU = L.divIcon({ className: 'tasima-isaret', iconSize: [26, 26] })
+
+// Taşınan binanın sürüklenebilir işareti. Konum dizisi DEĞERLERE göre sabitlenir (useMemo): react-leaflet konumu nesne
+// kimliğiyle karşılaştırır; her çizimde yeni dizi verilseydi, sürükleme sürerken gelen herhangi bir yeniden çizim (bildirimin
+// kapanması, sorgu yenilenmesi) setLatLng ile işareti eski yerine geri sıçratırdı ve dragend eski konumu bildirirdi
+// (8 Aralık, e2e'de ~%20 görülen hata; tanı: Kaydet anında "oynadı" ama konum = binanın eski konumu).
+function TasimaIsareti({ tasima, onSurukle }) {
+  const { enlem, boylam } = tasima.yer
+  const yer = useMemo(() => [enlem, boylam], [enlem, boylam])
+  return (
+    <Marker position={yer} icon={TASIMA_IKONU} draggable autoPan
+      eventHandlers={{ dragend: (e) => onSurukle(konum(e.target.getLatLng())) }}>
+      <Tooltip direction="top" offset={[0, -14]} permanent className="etiket">{tasima.kod}</Tooltip>
+    </Marker>
+  )
+}
+
+// Ekleme modunda haritaya tıklanınca noktayı verir (yalnız mod açıkken dinler)
+function TiklamaDinle({ aktif, onTik }) {
+  useMapEvents({ click: (e) => { if (aktif) onTik(konum(e.latlng)) } })
+  return null
+}
 
 // Aynı iki bina arasındaki yedek hat, birincilin üstüne binmesin diye biraz kaydırılır
 function kaydir([a, b], miktar) {
@@ -11,11 +47,16 @@ function kaydir([a, b], miktar) {
   return [[a[0] + oy, a[1] + ox], [b[0] + oy, b[1] + ox]]
 }
 
-// Harita açılınca bütün binalar ekrana sığacak şekilde yakınlaşır
+// Harita açılınca bütün binalar ekrana sığacak şekilde yakınlaşır. Yalnız BİR kez (bina listesi ilk geldiğinde):
+// P5'ten beri her yazma listeyi yeniler; her seferinde yeniden sığdırmak, bina ekleyen/taşıyan kullanıcının baktığı
+// yeri değiştirir (ve animasyon sürerken taşıma işareti tutulamazdı). Kampüs değişince MapContainer yeniden kurulur.
 function Sigdir({ binalar }) {
   const map = useMap()
+  const sigdi = useRef(false)
   useEffect(() => {
-    if (binalar.length) map.fitBounds(binalar.map((b) => [b.enlem, b.boylam]), { padding: [40, 40] })
+    if (sigdi.current || !binalar.length) return
+    map.fitBounds(binalar.map((b) => [b.enlem, b.boylam]), { padding: [40, 40] })
+    sigdi.current = true
   }, [binalar, map])
   return null
 }
@@ -35,17 +76,22 @@ function BoyutIzle() {
 
 // Simülasyon (P4): simAktif iken etkilenmeyen (ayakta) binalar sönük gri, yedeğe geçenler yeşil + kalın kenar,
 // devreye giren yedek hatlar (yedekHatlar, /senaryo yanıtından) yeşil ve kalın. Hesap yok: durum() yanıttan okur.
+//
+// Düzenleme (P5): duzen = {yazilabilir, ekleModu, tasima: {kod, yer} | null, ekleBasla, noktaSecildi, tasimaSurukle,
+// tasimaKaydet, vazgec} (durum GorunumDuzeni'nde). Taşırken yalnız bina noktası sürüklenir; Kaydet'e kadar gerçek veri
+// değişmez (eski yer soluk kalır, hatlar yerinde). sekilsiz: şekli olmayan binaların kodları (Set).
 export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
-  simAktif = false, yedekHatlar = [] }) {
+  simAktif = false, yedekHatlar = [], sekilsiz = new Set(), duzen = null }) {
+  const [osm, setOsm] = useState(() => zeminTercihiOku(globalThis.localStorage))
+  const osmDegistir = () => { zeminTercihiYaz(globalThis.localStorage, !osm); setOsm(!osm) }
+  const tasima = duzen?.tasima ?? null
   return (
-    <div className="harita">
+    <div className={`harita ${duzen?.ekleModu ? 'ekle-modu' : ''}`}>
       <MapContainer center={merkez} zoom={16} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-        />
+        {osm && <TileLayer className="osm-koyu" attribution={OSM_ATIF} url={OSM_KARO} maxZoom={19} />}
         <Sigdir binalar={binalar} />
         <BoyutIzle />
+        <TiklamaDinle aktif={!!duzen?.ekleModu} onTik={(yer) => duzen.noktaSecildi(yer)} />
         {hatlar.map((l) => {
           const k = kopan.includes(l.kod)
           const yedek = l.yedek
@@ -55,7 +101,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           return (
             <Polyline key={l.kod} positions={yol}
               pathOptions={{
-                color: k ? '#D9534F' : devrede ? DURUM_RENK.yedekte : cekirdek ? '#2F4B7C' : '#6B7A8F',
+                color: k ? '#D9534F' : devrede ? DURUM_RENK.yedekte : cekirdek ? HAT_RENK.cekirdek : HAT_RENK.bina,
                 weight: devrede ? 5 : cekirdek ? 4 : 2.5, opacity: k || devrede ? 0.95 : simAktif ? 0.35 : 0.75,
                 dashArray: k ? '2 7' : yedek ? '7 6' : null,
               }}
@@ -69,9 +115,14 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
             </Polyline>
           )
         })}
+        {binalar.filter((b) => sekilsiz.has(b.kod)).map((b) => (
+          <CircleMarker key={`sekilsiz-${b.kod}`} center={[b.enlem, b.boylam]} radius={Math.min(7 + b.ap / 8, 15) + 6}
+            className={`sekilsiz-isaret sekilsiz-${b.kod}`} interactive={false}
+            pathOptions={{ color: SEKILSIZ_RENK, weight: 2, dashArray: '4 4', fill: false }} />
+        ))}
         {binalar.map((b) => {
           const d = durum(b.kod)
-          const etkisiz = simAktif && d === 'ayakta'
+          const etkisiz = (simAktif && d === 'ayakta') || tasima?.kod === b.kod
           // className oluşturmada verilir (react-leaflet pathOptions'ı setStyle ile uygular, o da sınıfı değiştirmez);
           // bu yüzden key durumla değişir ve işaret yeni sınıfla yeniden kurulur
           return (
@@ -79,8 +130,8 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
               radius={Math.min(7 + b.ap / 8, 15)}
               className={`bina-isaret bina-${b.kod} durum-${etkisiz ? 'etkisiz' : d}`}
               pathOptions={{
-                color: secili === b.kod ? '#111' : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? '#2F4B7C' : '#fff',
-                weight: secili === b.kod ? 3 : d === 'yedekte' ? 4 : 2,
+                color: secili === b.kod ? HAT_RENK.secili : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? HAT_RENK.cekirdek : HAT_RENK.kenar,
+                weight: secili === b.kod ? 3.5 : d === 'yedekte' ? 4 : b.kod === veriMerkezi ? 3 : 1.5,
                 fillColor: etkisiz ? ETKISIZ_RENK : DURUM_RENK[d], fillOpacity: etkisiz ? 0.45 : 0.95,
               }}
               eventHandlers={{ click: () => setSecili(b.kod) }}>
@@ -88,7 +139,33 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
             </CircleMarker>
           )
         })}
+        {tasima && <TasimaIsareti tasima={tasima} onSurukle={duzen.tasimaSurukle} />}
       </MapContainer>
+      <div className="harita-araclari">
+        {duzen?.yazilabilir && !duzen.ekleModu && !tasima && (
+          <button onClick={duzen.ekleBasla}>+ Bina ekle</button>
+        )}
+        <button onClick={osmDegistir} aria-pressed={osm} title="OpenStreetMap karolarını koyulaştırılmış olarak göster">
+          OSM zemini: {osm ? 'açık' : 'kapalı'}
+        </button>
+      </div>
+      {duzen?.ekleModu && (
+        <div className="harita-seridi" role="status">
+          <span>Yeni binanın yerine haritada tıklayın</span>
+          <button onClick={duzen.vazgec}>Vazgeç</button>
+        </div>
+      )}
+      {tasima && (
+        <div className="harita-seridi" role="status">
+          <span>
+            <b>{tasima.kod}</b> taşınıyor: {tasima.oynadi
+              ? <>yeni konum <code data-testid="tasima-konumu">{tasima.yer.enlem.toFixed(5)}, {tasima.yer.boylam.toFixed(5)}</code></>
+              : 'işareti sürükleyin'}. Kaydedene kadar veri değişmez.
+          </span>
+          <button className="birincil" onClick={duzen.tasimaKaydet}>Kaydet</button>
+          <button onClick={duzen.vazgec}>Vazgeç</button>
+        </div>
+      )}
       <div className="lejant">
         <div><span className="nokta" style={{ background: DURUM_RENK.ayakta }} />Ayakta</div>
         <div><span className="nokta" style={{ background: DURUM_RENK.kismi }} />Kısmi</div>
@@ -98,6 +175,9 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         <div><span className="cizgi kalin" />Dağıtım–çekirdek</div>
         <div><span className="cizgi" />Bina hattı (birincil)</div>
         <div><span className="cizgi kesik" />Yedek hat</div>
+        {sekilsiz.size > 0 && (
+          <div><span className="nokta" style={{ outline: `2px dashed ${SEKILSIZ_RENK}`, outlineOffset: 2 }} />Şekilsiz bina (3B'de kutu)</div>
+        )}
       </div>
     </div>
   )

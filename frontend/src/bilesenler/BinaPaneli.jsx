@@ -2,13 +2,21 @@
 // arıza senaryosu özeti, hazır senaryolar (artık veriden: alan/kampus_turetme.js), seçili binanın bilgisi
 // ve cihazları ("Arızalı yap"). Simülasyon gerçek veriyi değiştirmez (durum/Simulasyon.jsx).
 import { useMemo } from 'react'
+import { Link } from 'react-router'
 import { hazirSenaryolar } from '../alan/kampus_turetme.js'
 import { DURUM_AD, TUR_AD } from '../alan/etiketler.js'
+import { useKampus } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import s from './BinaPaneli.module.css'
 
-export default function BinaPaneli({ binalar, cihazlar, gorunum, secili }) {
+// P5: yazilabilir iken seçili binada "Düzenle" (ad, tür, kat, kullanıcı), "Taşı" (sürükleme) ve "Sil" (boşsa kısa onay,
+// içi doluysa 409 → silinecekler listesiyle onay). Proje kuralı (Tuğba, 8 Aralık): düzenleme yalnız 2B'de, 3B görüntülemedir.
+// 3B'de yazma düğmeleri yoktur; yerine aynı seçimle Harita'yı açan "Harita'da düzenle" bağlantısı vardır. ("Arızalı yap"
+// yazma değil simülasyondur, 3B'de de kalır.)
+export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, yazilabilir = false, tasiniyor = null,
+  onTasi = () => {}, onSil = () => {}, onDuzenle = () => {} }) {
   const sim = useSimulasyon()
+  const kampus = useKampus()
   const { sonuc, arizali, kopan } = sim
   const hazirlar = useMemo(() => hazirSenaryolar(cihazlar), [cihazlar])
   const bina = binalar.find((b) => b.kod === secili)
@@ -51,6 +59,21 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili }) {
         <section>
           <h2>{bina.ad}</h2>
           <p className={`${s.durum} ${s[sim.binaDurumu(bina.kod)]}`}>● {DURUM_AD[sim.binaDurumu(bina.kod)]}</p>
+          {/* Eylemler başlığın altında: yazmadan sonra sağ alttaki bildirim (uyarı listesiyle uzun) onları örtmesin */}
+          {yazilabilir && gorunum === '3B' && (
+            <p className={s.eylemler}>
+              <Link className={s.ikincil} to={`/${kampus}/harita?secili=${encodeURIComponent(bina.kod)}`}>Harita'da düzenle</Link>
+            </p>
+          )}
+          {yazilabilir && gorunum !== '3B' && (
+            <div className={s.eylemler}>
+              <button className={s.ikincil} onClick={() => onDuzenle(bina.kod)}>Düzenle</button>
+              <button className={s.ikincil} onClick={() => onTasi(bina.kod)} disabled={tasiniyor === bina.kod}>
+                {tasiniyor === bina.kod ? 'Taşınıyor…' : 'Taşı'}
+              </button>
+              <button className={`${s.ikincil} ${s.tehlike}`} onClick={() => onSil(bina.kod)}>Sil</button>
+            </div>
+          )}
           <dl className={s.bilgi}>
             <dt>Kod</dt><dd><code>{bina.kod}</code></dd>
             <dt>Bölge</dt><dd>{bina.bolge}</dd>

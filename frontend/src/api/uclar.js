@@ -30,6 +30,14 @@ export const uclar = {
   baglantiGuncelle: (kampus, kod, veri) => istek(`${k(kampus)}/baglantilar/${encodeURIComponent(kod)}`, { yontem: 'PATCH', veri }),
   baglantiSil: (kampus, kod) => istek(`${k(kampus)}/baglantilar/${encodeURIComponent(kod)}`, { yontem: 'DELETE' }),
 
+  // --- bina (P5): ekle (haritaya tıklanan nokta), düzenle/taşı (PATCH enlem/boylam; şekil backend'de kayar, ADR-029), sil ---
+  binaTurleri: () => istek('/api/bina-turleri'),
+  binaEkle: (kampus, veri) => istek(`${k(kampus)}/binalar`, { yontem: 'POST', veri }),
+  binaGuncelle: (kampus, kod, veri) => istek(`${k(kampus)}/binalar/${encodeURIComponent(kod)}`, { yontem: 'PATCH', veri }),
+  // zincir=true: binanın cihaz ve bağlantılarıyla birlikte sil (önce 409 + liste gelir, kullanıcı onaylarsa)
+  binaSil: (kampus, kod, zincir = false) =>
+    istek(`${k(kampus)}/binalar/${encodeURIComponent(kod)}${zincir ? '?zincir=true' : ''}`, { yontem: 'DELETE' }),
+
   senaryo: (kampus, arizali_cihazlar, kopan_baglantilar) =>
     istek(`${k(kampus)}/senaryo`, { yontem: 'POST', veri: { arizali_cihazlar, kopan_baglantilar } }),
 }

@@ -24,3 +24,13 @@ it('öneriyle dolu açılır, değiştirilen değerle kaydeder; backend alan hat
   expect(screen.getByLabelText('Kat')).toHaveAttribute('aria-invalid', 'true')
   expect(screen.getByText('Binanın kat sayısını aşamaz')).toBeInTheDocument()
 })
+
+it('yeniden çizimde aynı değerlerle YENİ baslangic nesnesi gelse de kullanıcının yazdığı korunur', () => {
+  const baslangic = () => ({ kod: 'MUH-AS11', ad: 'Erişim switch 11', yonetim_ip: '10.1.3.11', model: MODELLER[0].model })
+  const { rerender } = render(<CihazFormu baslik="Cihaz ekle" tur="ACCESS" bina="MUH" kodVar modeller={MODELLER}
+    baslangic={baslangic()} onKaydet={() => {}} onVazgec={() => {}} />)
+  fireEvent.change(screen.getByLabelText('Ad'), { target: { value: 'Kat 2 switch' } })
+  rerender(<CihazFormu baslik="Cihaz ekle" tur="ACCESS" bina="MUH" kodVar modeller={[...MODELLER]}
+    baslangic={baslangic()} onKaydet={() => {}} onVazgec={() => {}} />)
+  expect(screen.getByLabelText('Ad')).toHaveValue('Kat 2 switch')
+})

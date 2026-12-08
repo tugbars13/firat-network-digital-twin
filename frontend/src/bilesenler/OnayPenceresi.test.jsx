@@ -15,3 +15,15 @@ it('listeyi gösterir; Vazgeç odakta; Esc ve Vazgeç iptal, "Hepsini sil" onay'
   expect(hayir).toHaveBeenCalledTimes(1)
   expect(evet).toHaveBeenCalledTimes(1)
 })
+
+it('boş bina silme: kısa mesaj, liste yok, düğme "Sil"; odak Vazgeç\'te', () => {
+  const evet = vi.fn()
+  render(<OnayPenceresi baslik="Bina silinsin mi?" mesaj="SPR binası silinecek. Bu işlem geri alınamaz." evetMetni="Sil"
+    onEvet={evet} onHayir={() => {}} />)
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('SPR binası silinecek. Bu işlem geri alınamaz.')
+  expect(screen.queryByText(/Birlikte silinecek/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Vazgeç' })).toHaveFocus()
+  expect(screen.queryByRole('button', { name: 'Hepsini sil' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Sil' }))
+  expect(evet).toHaveBeenCalledTimes(1)
+})

@@ -140,7 +140,8 @@ SPOF olan cihaz ya da kablo **kırmızı halka** ile işaretlenir.
 ### 4.6 3B (H3, kırpılabilir)
 
 - Mevcut Three.js sahnesi korunur (gerçek bina şekilleri).
-- Eklenecekler: durum renkleri, arızada kırmızı, binaya tıkla → yan panel + basit cihaz ekleme formu.
+- Eklenecekler: durum renkleri, arızada kırmızı, binaya tıkla → yan panel ~~+ basit cihaz ekleme formu~~.
+- **Kırpıldı (8 Aralık, Tuğba): 3B'de basit cihaz ekleme formu.** Proje kuralı: **düzenleme yalnız 2B'de (Mantıksal, Harita); 3B görüntülemedir.** 3B yan panelinde yazma düğmesi (Düzenle / Taşı / Sil, cihaz ekleme) yoktur; yerine aynı seçimle Harita'yı açan "Harita'da düzenle" bağlantısı vardır. Gerekçe: tek düzenleme yeri kullanıcıya ve teste sadelik getirir; 3B sahnesi ağır (başsız tarayıcıda yazılımla çizilen WebGL ana iş parçacığını meşgul ediyor, P5b'de 3B'deki düzenleme e2e adımı zamanlamaya bağlı düştü). Simülasyon ("Arızalı yap") yazma değildir, 3B'de kalır.
 - Katlara ayırma: zaman kalırsa.
 
 ### 4.7 Taslaklar (H4)
@@ -253,12 +254,12 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P2 ✅ | 9 Ara (7 Ara’da bitti) | Mantıksal topoloji (okuma): React Flow, katmanlı yerleşim, gruplar, kablo çizim dili, seçili öğe paneli, port çubuğu | — |
 | P3 ✅ 8 Ara | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
 | P4 ✅ 8 Ara | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | `/senaryo` yanıtında kopan cihazlar, yedeğe geçen binalar, devreye giren yedek hatlar (ADR-032) |
-| P5 | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu | Taşımada şekil kaydırma; `GET binalar/{kod}` |
+| P5 ✅ 8 Ara | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu; koyu zemin + isteğe bağlı OSM (K14) | Taşımada şekil kaydırma; `GET binalar/{kod}` (P5a) |
 | P6 | 12 Ara | Uyarılar ekranı | — |
 | P7 | 13 Ara | Katalog + "Yeni model" formu | `POST katalog/cihazlar`; kullanım sayısı |
 | P8 | 14 Ara | Analiz panosu | `GET /kapasite`, `GET /yedeklilik` |
 | P9 | 15 Ara | Canlı durum düğmesi | Cihaz PATCH'te `durum` |
-| P10 | 15–16 Ara | 3B eklemeleri (kırpılabilir) | — |
+| P10 | 15–16 Ara | 3B eklemeleri (kırpılabilir; **3B'de cihaz ekleme formu kırpıldı**, 8 Aralık: düzenleme yalnız 2B'de, bölüm 4.6) | — |
 | P11 | 16 Ara | Tampon: eski `/api` adreslerinin kaldırılması, uçtan uca deneme, danışmana gösterim | Eski router silinir |
 
 **Takvim kontrolü:** 10 Aralık akşamı (P4 sonu) plan ile gerçek karşılaştırılır ve raporlanır.
@@ -292,7 +293,7 @@ Sonuç: H3 planın 2 gün önünde. Kırpma gerekmiyor; P5 (11 Ara) 9 Aralık'ta
 | K11 | Fontlar | `@fontsource` paketleri (yerel; demoda internet gerekmez) | 026 |
 | K12 | Analiz grafikleri | Elle SVG | 026 |
 | K13 | Frontend testleri | Vitest + Testing Library; Playwright duman testi H5'te | 026 |
-| K14 | 2B harita karosu | ~~CARTO koyu karo~~ → **güncellendi (7 Aralık):** varsayılan karosuz koyu zemin; OSM karosu CSS filtresiyle koyulaştırılmış, isteğe bağlı katman (atıf görünür, OSM karo kullanım kurallarına uyulur). P5'te uygulanır | 026 |
+| K14 | 2B harita karosu | ~~CARTO koyu karo~~ → **güncellendi (7 Aralık):** varsayılan karosuz koyu zemin; OSM karosu CSS filtresiyle koyulaştırılmış, isteğe bağlı katman (atıf görünür, OSM karo kullanım kurallarına uyulur). P5'te uygulanır. **Uygulandı (8 Aralık, P5b):** `Harita2B`: karo yok, `--zemin`; "OSM zemini" düğmesi `tile.openstreetmap.org` karosunu `.osm-koyu` filtresiyle açar, atıf "© OpenStreetMap katkıcıları"; tercih tarayıcıda (`harita.osm`, okunamazsa kapalı) | 026 |
 
 ### Kırpma sırası (H3)
 

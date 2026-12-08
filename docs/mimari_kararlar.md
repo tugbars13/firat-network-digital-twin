@@ -525,6 +525,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Gerekçe:** Harita, Mantıksal ve 3B aynı veriyi gösterir; taşıma üçünde de görünmeli. (b) gerçek şekli kaybettirirdi.
 - **Bedeli:** Kaydırma döndürmez, yalnız öteler (bina yönü aynı kalır). Uygulama P5'te; şekilsiz kutu 3B eklemeleri kırpılsa da yapılır.
 - **Uygulama (P5a, 8 Aralık):** `alan/bina_sekli.py: sekli_kaydir` (saf; `geometry.coordinates` ile 3B `parcalar[*].d_poligon` ve `delik` halkalarını öteler, girdiyi değiştirmez, şekilsiz binada `None`). `SqlDeposu._uygula_bir` bina güncellemesinde konum değiştiyse aynı işlemde uygular. Taşıma sonrası K9 uzunluğu kablo türünün azami uzunluğunu aşarsa yeni kural gerekmez: mevcut `KabloMesafeSiniri` **UYARI** verir, kayıt yapılır (ADR-022). Testler: `tests/alan/test_bina_sekli.py` (köşe sayısı ve alan aynı, Fırat'ın 20 şekli), `tests/firat/test_firat_bina_yazma.py` (OSM binası TEK kayar ve geri döner; şekilsiz bina; ~11 km taşımada `kablo-mesafe`), `tests/firat/test_firat_korunan.py` (taşıma 403, şekil yerinde).
+- **Uygulama (P5b, 8 Aralık):** şekilsiz bina 3B'de `frontend/src/alan/bina_kutusu.js: kutuSekli` ile 24 m kare tabanlı (tasarım varsayımı), kat × 3,5 m kutu; düz çatı, kaynak "şekilsiz (kutu)". Harita'da mor kesikli halka + lejant. Harita'da taşırken yalnız nokta sürüklenir (Tuğba, 8 Aralık); Kaydet'e kadar veri değişmez.
 
 ## ADR-030 · Cihaz durumu (canlı durum) ve analize etkisi (H3, 7 Aralık)
 

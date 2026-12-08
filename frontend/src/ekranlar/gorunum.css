@@ -18,9 +18,9 @@
 .lejant div { display: flex; align-items: center; gap: 8px; }
 .lejant-kaynak { font-size: 10.5px; color: var(--metin-2); max-width: 190px; line-height: 1.4; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--kenar); }
 .nokta { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-.cizgi { width: 22px; border-top: 2.5px solid #6B7A8F; display: inline-block; }
-.cizgi.kalin { border-top: 4px solid #2F4B7C; }
-.cizgi.kesik { border-top: 2.5px dashed #6B7A8F; }
+.cizgi { width: 22px; border-top: 2.5px solid #8B9BB8; display: inline-block; }
+.cizgi.kalin { border-top: 4px solid #38BDF8; }
+.cizgi.kesik { border-top: 2.5px dashed #8B9BB8; }
 
 .sahne-kontrolleri { position: absolute; left: 12px; bottom: 12px; z-index: 1000; display: flex; gap: 6px; }
 .sahne-kontrolleri button { font-size: 12.5px; font-weight: 600; padding: 0 14px; min-height: var(--tiklanir); border-radius: 8px; cursor: pointer; }
@@ -32,6 +32,29 @@
 .bolge-kameralari button:hover { color: var(--metin); background: var(--panel-2); }
 .bolge-kameralari button.aktif { background: var(--vurgu); color: var(--zemin); }
 
-/* 2B harita karosu P5'e kadar açık renk; bina etiketleri karonun üstünde koyu yazılır */
-.leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: #252525; padding: 0; font-family: var(--yazi-kod); }
+/* 2B zemin (K14, P5): varsayılan karosuz koyu zemin; isteğe bağlı OSM katmanı filtreyle koyulaştırılır.
+   Filtre yalnız karo katmanına uygulanır (işaretler, hatlar ve atıf etkilenmez). */
+.harita .leaflet-container { background: var(--zemin); }
+.harita.ekle-modu .leaflet-container { cursor: crosshair; }
+.osm-koyu { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.85) saturate(0.5); }
+.harita .leaflet-control-attribution { background: rgba(17, 26, 46, 0.85); color: var(--metin-2); }
+.harita .leaflet-control-attribution a { color: var(--vurgu); }
+
+/* Bina etiketleri koyu zeminde açık renk; gölge, OSM katmanı açıkken de okunur kalsın diye */
+.leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: var(--metin);
+  text-shadow: 0 0 3px var(--zemin), 0 0 3px var(--zemin); padding: 0; font-family: var(--yazi-kod); }
 .leaflet-tooltip.etiket::before { display: none; }
+
+/* Harita düzenleme (P5): araç düğmeleri (sol alt), mod şeridi (üst orta), taşınan binanın sürüklenebilir işareti */
+.harita-araclari { position: absolute; left: 12px; bottom: 24px; z-index: 1000; display: flex; gap: 6px; }
+.harita-araclari button, .harita-seridi button {
+  background: rgba(17, 26, 46, 0.94); border: 1px solid var(--kenar); color: var(--metin); box-shadow: var(--golge);
+  font-size: 12.5px; font-weight: 600; padding: 0 14px; min-height: var(--tiklanir); border-radius: 8px; cursor: pointer; }
+.harita-araclari button:hover, .harita-seridi button:hover { border-color: var(--vurgu); }
+.harita-araclari button[aria-pressed="true"] { border-color: var(--vurgu); color: var(--vurgu); }
+.harita-seridi { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center;
+  gap: 8px; padding: 6px 8px 6px 14px; border-radius: var(--kose); background: rgba(17, 26, 46, 0.96); border: 1px solid var(--vurgu);
+  color: var(--metin); font-size: 13px; box-shadow: var(--golge); max-width: calc(100% - 260px); }
+.harita-seridi button { min-height: 36px; box-shadow: none; }
+.harita-seridi button.birincil { background: var(--vurgu); border-color: var(--vurgu); color: var(--zemin); }
+.tasima-isaret { border-radius: 50%; background: var(--vurgu); border: 3px solid var(--metin); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35); cursor: grab; }

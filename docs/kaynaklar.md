@@ -57,6 +57,7 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | Kablo türü kuralı: AP → bakır; aynı bina → çok modlu fiber (OM4); farklı bina → tek modlu fiber (OS2) | `alan/kablo_turu.py: kablo_turu_sec` (2 Aralık'ta tek kaynağa taşındı; önceden `aktarim_eslemesi.py: kablo_turu_adi`) | Tasarım kararı (kısa mesafede çok modlu fiber, uzun mesafede tek modlu fiber yaygın uygulamadır; bu çalışmada kaynakla desteklenmemiştir) |
 | Kablo türü azami uzunlukları: Cat6 100 m, OM4 10G 400 m, OM4 40G 150 m, OS2 10G ve 40G 10.000 m (H2-K7) | `kablo_turu.azami_uzunluk_m` (Alembic 0004; tohum `aktarim_eslemesi.py: KABLO_TURLERI`) | **Bekleyen kaynak taraması.** Tasarım varsayımı; kaynak bulunursa künyesi buraya eklenir ve yalnız değer değişir. Aşım UYARI'dır (`kablo-mesafe`, ADR-022) |
 | Yönetim IP planı: altyapı `10.0.0.0/24`, erişim/sunucu `10.1.{b}.0/24`, AP `10.2.{b}.0/24` | `KampusAyarlari.yonetim_*` (H2 3a; önceden `ag_modeli_uret.py`) | Tasarım kararı (RFC 1918 özel blok içinde) |
+| Şekli olmayan binanın 3B kutusu: 24 m × 24 m taban, yükseklik kat × 3,5 m | `frontend/src/alan/bina_kutusu.js` (`KUTU_KENAR_M`, `KAT_YUKSEKLIGI_M`; ADR-029, H3 P5) | **Tasarım varsayımı**, yalnız görselleştirme (analize girmez). 24 m, Fırat'taki en küçük temsilî şablonun (~25 m) yakınıdır; 3,5 m kat yüksekliği mevcut sentetik veriyle aynı orandır (BIDB 3 kat = 10,5 m). İkisi de ölçüm ya da kaynak değildir |
 
 **Tohum fiyatları (Kasım 2026 tasarım varsayımı, TL; kaynaksız):**
 

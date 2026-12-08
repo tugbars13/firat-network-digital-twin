@@ -60,6 +60,9 @@ export function useYazilabilir(kampus) {
   return yazilabilirMi(data, useKampusBilgisi(kampus))
 }
 
+// Bina türleri sabit listedir (backend alan/bina_turu.py), kampüse bağlı değildir: bir kez indirilir
+export const useBinaTurleri = () => useQuery({ queryKey: ['bina-turleri'], queryFn: uclar.binaTurleri, staleTime: Infinity })
+
 export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))
 
 // Bina şekli olmayan kampüste 404 normaldir (3B şekilsiz binaları ayrıca çizer, ADR-029): null döner

@@ -1,9 +1,15 @@
 // Harita (2B) ve 3B ekranlarının ortak düzeni: solda görünüm, sağda BinaPaneli.
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
-import { useMemo, useState } from 'react'
-import { useBaglantilar, useBinalar, useBinaSekilleri, useCihazlar, useTumBaglantilar } from '../api/sorgular.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useTumBaglantilar, useYazilabilir }
+  from '../api/sorgular.js'
+import { uclar } from '../api/uclar.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
+import { binaBosMu, binaDegisenAlanlar, binaGovdesi, binaSilmeOnayi, sekilsizBinalar, tasimaGovdesi } from '../alan/harita_duzenleme.js'
+import { useOnay } from '../durum/Onay.jsx'
+import { useYazma } from '../durum/yazma.js'
+import BinaFormu from '../bilesenler/BinaFormu.jsx'
 import { seciliBinasi } from '../alan/secim.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
@@ -34,6 +40,71 @@ export default function GorunumDuzeni({ gorunum }) {
   const cihazlar = qCihazlar.data ?? []
   const baglantilar = qBaglantilar.data ?? []
 
+  // --- bina ekle / taşı / sil (P5). Bütün yazmalar durum/yazma.js'ten; korunan kampüste ve simülasyonda kapalı ---
+  const yaz = useYazma()
+  const yazilabilir = useYazilabilir(kampus) && !simulasyonAktif(sim)
+  const { data: turler = [] } = useBinaTurleri()
+  const [ekleModu, setEkleModu] = useState(false)
+  const { onayIste } = useOnay()
+  const [binaForm, setBinaForm] = useState(null)       // ekleme: {yer, alanHatalari}; düzenleme: {bina, alanHatalari}
+  const [tasima, setTasima] = useState(null)           // {kod, yer, oynadi}: yalnız ekranda; Kaydet'e kadar veri değişmez
+  // Son sürüklenen konum ayrıca ref'te: Leaflet'in dragend'i React dışından gelir, durum bir sonraki çizimde güncellenir;
+  // kullanıcı (ya da test) hemen Kaydet'e basarsa eski konum okunmasın (8 Aralık, e2e'de görülen yarış)
+  const tasimaYeri = useRef(null)
+  const vazgec = useCallback(() => { setEkleModu(false); setTasima(null) }, [])
+  // Yazma kapanırsa (simülasyon başladı, kampüs değişti, veritabanı gitti) yarım kalan düzenleme bırakılır
+  useEffect(() => { if (!yazilabilir) { vazgec(); setBinaForm(null) } }, [yazilabilir, vazgec])
+  useEffect(() => { vazgec(); setBinaForm(null) }, [kampus, gorunum, vazgec])
+  useEffect(() => {
+    if (!ekleModu && !tasima) return undefined
+    const tus = (e) => { if (e.key === 'Escape') vazgec() }
+    window.addEventListener('keydown', tus)
+    return () => window.removeEventListener('keydown', tus)
+  }, [ekleModu, tasima, vazgec])
+
+  const binaKaydet = async (f) => {
+    if (binaForm.bina) return binaDuzenle(binaForm.bina, f)
+    const govde = binaGovdesi(f, binaForm.yer)
+    const y = await yaz({ baslik: `${govde.kod ?? 'Bina'} eklendi`, istek: () => uclar.binaEkle(kampus, govde),
+      alanHatasi: (alanlar) => setBinaForm((x) => x && { ...x, alanHatalari: alanlar }) })
+    if (y) { setBinaForm(null); setSecili(y.kayit.kod) }
+  }
+  const tasimaKaydet = async () => {
+    const bina = binalar.find((b) => b.kod === tasima.kod)
+    const govde = bina && tasimaGovdesi(bina, tasimaYeri.current)
+    if (!govde) { setTasima(null); return }           // yerinden oynamadı: istek yok
+    const y = await yaz({ baslik: `${tasima.kod} taşındı`, istek: () => uclar.binaGuncelle(kampus, tasima.kod, govde) })
+    if (y) setTasima(null)
+  }
+  // Düzenleme: yalnız değişen alanlar PATCH'e (kod hiç gitmez); hiçbir şey değişmediyse istek yok
+  const binaDuzenle = async (bina, f) => {
+    const govde = binaDegisenAlanlar(bina, f)
+    if (!Object.keys(govde).length) { setBinaForm(null); return }
+    const y = await yaz({ baslik: `${bina.kod} güncellendi`, istek: () => uclar.binaGuncelle(kampus, bina.kod, govde),
+      alanHatasi: (alanlar) => setBinaForm((x) => x && { ...x, alanHatalari: alanlar }) })
+    if (y) setBinaForm(null)
+  }
+  // Silme: boş binada önce kısa onay (8 Aralık kararı); içi doluysa backend'in 409 listesi onay penceresini açar
+  const binaSil = async (kod) => {
+    if (binaBosMu(cihazlar, kod) && !(await onayIste(binaSilmeOnayi(kod)))) return
+    const y = await yaz({ baslik: `${kod} silindi`, istek: () => uclar.binaSil(kampus, kod),
+      zincirIstek: () => uclar.binaSil(kampus, kod, true) })
+    if (y) setSecili(null)
+  }
+  const duzen = {
+    yazilabilir, ekleModu, tasima, vazgec, tasimaKaydet,
+    ekleBasla: () => { setTasima(null); setEkleModu(true) },
+    noktaSecildi: (yer) => { setEkleModu(false); setBinaForm({ yer, alanHatalari: {} }) },
+    tasimaSurukle: (yer) => { tasimaYeri.current = yer; setTasima((t) => t && { ...t, yer, oynadi: true }) },
+  }
+  const tasimaBasla = (kod) => {
+    const b = binalar.find((x) => x.kod === kod)
+    if (!b) return
+    tasimaYeri.current = { enlem: b.enlem, boylam: b.boylam }
+    setEkleModu(false)
+    setTasima({ kod, yer: tasimaYeri.current, oynadi: false })
+  }
+
   // Seçim üç görünümde ortaktır. Mantıksal'da bir cihaz ya da kablo seçiliyse Harita ve 3B onun binasını gösterir.
   const secili = useMemo(() => seciliBinasi(seciliKod, binalar, cihazlar, qTumBaglantilar.data),
     [seciliKod, binalar, cihazlar, qTumBaglantilar.data])
@@ -45,7 +116,9 @@ export default function GorunumDuzeni({ gorunum }) {
     merkez: binalarinMerkezi(binalar),
     hatlar: omurgaHatlari(binalar, cihazlar, baglantilar),
     binaYeri: Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])),
-  }), [binalar, cihazlar, baglantilar])
+    // şekil listesi yoksa (kampüste hiç şekil yok: 404 → null) bütün binalar şekilsizdir
+    sekilsiz: qSekiller.isSuccess ? sekilsizBinalar(binalar, qSekiller.data) : new Set(),
+  }), [binalar, cihazlar, baglantilar, qSekiller.isSuccess, qSekiller.data])
 
   // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
 
@@ -67,13 +140,20 @@ export default function GorunumDuzeni({ gorunum }) {
         {gorunum === '3B'
           ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
               kameraKumeleri={turetilmis.kameraKumeleri} />
-          : <Harita2B {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez} />}
+          : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
+              sekilsiz={turetilmis.sekilsiz} duzen={duzen} />}
         <button className={s.panelDugme} onClick={() => setPanelAcik((a) => !a)} aria-expanded={panelAcik}
           aria-label={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'} title={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'}>
           {panelAcik ? '›' : '‹'}
         </button>
       </div>
-      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili} />}
+      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili}
+        yazilabilir={yazilabilir} tasiniyor={tasima?.kod ?? null} onTasi={tasimaBasla} onSil={binaSil}
+        onDuzenle={(kod) => { const b = binalar.find((x) => x.kod === kod); if (b) setBinaForm({ bina: b, alanHatalari: {} }) }} />}
+      {binaForm && (
+        <BinaFormu yer={binaForm.yer} bina={binaForm.bina} turler={turler} alanHatalari={binaForm.alanHatalari}
+          onKaydet={binaKaydet} onVazgec={() => setBinaForm(null)} />
+      )}
     </div>
   )
 }

@@ -11,6 +11,7 @@ export const KAYNAK_AD = {
   OpenStreetMap: 'OpenStreetMap',
   'haritadan elle ölçüldü (yaklaşık)': 'Haritadan elle ölçüldü (yaklaşık)',
   'temsilî': 'Temsilî (gerçek ölçüm yok)',
+  'şekilsiz (kutu)': 'Şekli yok, basit kutu (kat × 3,5 m)',
 }
 
 /**

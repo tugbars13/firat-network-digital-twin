@@ -5,7 +5,8 @@ import s from './OnayPenceresi.module.css'
 
 const GOSTERILEN = 24
 
-export default function OnayPenceresi({ baslik, mesaj, ozet, gruplar = [], onEvet, onHayir }) {
+// evetMetni: onay düğmesi (varsayılan zincirli silme için "Hepsini sil"; boş bina silmede "Sil", P5)
+export default function OnayPenceresi({ baslik, mesaj, ozet, gruplar = [], evetMetni = 'Hepsini sil', onEvet, onHayir }) {
   const vazgec = useRef(null)
   useEffect(() => {
     vazgec.current?.focus()
@@ -31,7 +32,7 @@ export default function OnayPenceresi({ baslik, mesaj, ozet, gruplar = [], onEve
         ))}
         <div className={s.dugmeler}>
           <button ref={vazgec} className={s.ikincil} onClick={onHayir}>Vazgeç</button>
-          <button className={s.tehlike} onClick={onEvet}>Hepsini sil</button>
+          <button className={s.tehlike} onClick={onEvet}>{evetMetni}</button>
         </div>
       </div>
     </div>

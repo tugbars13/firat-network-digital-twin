@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiHatasi } from '../api/istemci.js'
-import { hataGosterimi } from './hata_esleme.js'
+import { alanMesaji, hataGosterimi } from './hata_esleme.js'
 
 describe('hataGosterimi', () => {
   it('409 + silinecekler listesi → onay penceresi', () => {
@@ -13,6 +13,18 @@ describe('hataGosterimi', () => {
   it('409 listesiz (kod var, dolu port) → bildirim, kural mesajlarıyla', () => {
     const h = new ApiHatasi(409, 'Kod var', { hatalar: [{ kural: 'port-dolu', seviye: 'CAKISMA', mesaj: 'MUH-AP001 dolu' }] })
     expect(hataGosterimi(h)).toMatchObject({ tur: 'bildirim', seviye: 'hata', ayrintilar: ['MUH-AP001 dolu'] })
+  })
+  it('422 pydantic türleri Türkçe metne çevrilir (bina formu); bilinmeyen tür olduğu gibi', () => {
+    const h = new ApiHatasi(422, 'x', { detail: [
+      { loc: ['body', 'kullanici'], type: 'missing', msg: 'Field required' },
+      { loc: ['body', 'kat'], type: 'greater_than_equal', ctx: { ge: 1 }, msg: 'Input should be greater than or equal to 1' },
+      { loc: ['body', 'kod'], type: 'string_pattern_mismatch', msg: "String should match pattern '...'" },
+    ] })
+    expect(hataGosterimi(h).alanlar).toEqual({ kullanici: 'Zorunlu alan', kat: 'En az 1 olmalı', kod: 'Biçim uygun değil' })
+    expect(alanMesaji({ type: 'baska', msg: 'aynen' })).toBe('aynen')
+    // düzenlemede boşaltılan sayı/tür alanı "" gider: "sayı değil" yerine asıl anlam
+    expect(alanMesaji({ type: 'int_parsing', input: '', msg: 'Input should be a valid integer' })).toBe('Boş bırakılamaz')
+    expect(alanMesaji({ type: 'int_parsing', input: 'abc' })).toBe('Sayı olmalı')
   })
   it('422 pydantic → alan adına göre mesaj', () => {
     const h = new ApiHatasi(422, 'x', { detail: [{ loc: ['body', 'kat'], msg: 'en fazla 200' }] })
