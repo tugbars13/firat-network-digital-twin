@@ -251,7 +251,7 @@ Uygulama planı: P0–P11, 8–16 Aralık. Eski `genellestirme_plani.md` H3 gün
 | P0 ✅ | 8 Ara (7 Ara’da bitti) | Belgeler: H3 kararları, ADR-026…030, CLAUDE.md kapsam dışı | — |
 | P1 ✅ | 8 Ara (7 Ara’da bitti) | Frontend temeli + ortak iskelet (tasarım dili, üst çubuk, kampüs seçici, sekmeler, sağlık sayaçları); mevcut Harita ve 3B iskeletin içine taşınır; Fırat sabitleri veriden türetilir | — |
 | P2 ✅ | 9 Ara (7 Ara’da bitti) | Mantıksal topoloji (okuma): React Flow, katmanlı yerleşim, gruplar, kablo çizim dili, seçili öğe paneli, port çubuğu | — |
-| P3 | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
+| P3 ✅ 8 Ara | 9–10 Ara | Mantıksal (yazma): paletten cihaz ekleme, kablo çekme, düzenle/sil, 409 onay penceresi | Bağlanabilir aday ucu |
 | P4 | 10 Ara | Arıza simülasyonu: Mantıksal, Harita ve 3B'de aynı anda | — |
 | P5 | 11 Ara | Harita: bina ekle/taşı/sil; şekilsiz bina 3B'de kutu | Taşımada şekil kaydırma; `GET binalar/{kod}` |
 | P6 | 12 Ara | Uyarılar ekranı | — |

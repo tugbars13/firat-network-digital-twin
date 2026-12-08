@@ -42,6 +42,17 @@ export const useCihazDetay = (kampus, kod) => useQuery({
   ...kampusSorgusu(kampus, 'cihaz', () => uclar.cihazDetay(kampus, kod)),
   queryKey: [...kampusAnahtari(kampus), 'cihaz', kod], enabled: !!kampus && !!kod,
 })
+export const useKatalogCihazlar = (kampus) => useQuery(kampusSorgusu(kampus, 'katalog-cihazlar', () => uclar.katalogCihazlar(kampus)))
+
+/**
+ * Yazılabilir mi? Yalnız veritabanı deposu erişilebilirken (CSV deposu salt okunur: 405; Docker kapalı: 503).
+ * Arayüz yazma düğmelerini buna göre gösterir; yine de backend son sözü söyler (hata eşlemesi).
+ */
+export function useYazilabilir() {
+  const { data } = useSaglik()
+  return data?.depo === 'sql' && data?.veritabani === 'erişilebilir'
+}
+
 export const useUyarilar = (kampus) => useQuery(kampusSorgusu(kampus, 'uyarilar', () => uclar.uyarilar(kampus)))
 
 // Bina şekli olmayan kampüste 404 normaldir (3B şekilsiz binaları ayrıca çizer, ADR-029): null döner

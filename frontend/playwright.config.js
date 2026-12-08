@@ -1,7 +1,20 @@
-// Playwright: tarayıcıda uçtan uca kontroller (ADR-026 K13; ilk adım: ekran genişliği kontrolü, 7 Aralık).
-// Kendi sunucularını başlatır: backend 8001 (DEPO_TURU=csv: data/ CSV'leri, salt okunur, veritabanına dokunmaz)
-// ve Vite 5174 (API_HEDEF ile 8001'e yönlenir). Geliştirme sunucularınız (8000, 5173) açık olsa da çakışmaz.
+// Playwright: tarayıcıda uçtan uca kontroller (ADR-026 K13).
+// İki proje, her biri kendi sunucularıyla (geliştirme sunucularınız 8000/5173 açık olsa da çakışmaz):
+//   okuma : backend 8001 (DEPO_TURU=csv: data/ CSV'leri, salt okunur, veritabanına dokunmaz) + Vite 5174
+//           → genislik.spec.js, mantiksal.spec.js
+//   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js
+//           YALNIZ firat-deneme kampüsüne yazar (K10); asıl firat'a dokunmaz ve sonunda bunu denetler.
+//           Docker kapalıysa ya da firat-deneme yoksa atlanır.
 import { defineConfig } from '@playwright/test'
+
+const sunucu = (port, depo) => ({
+  command: `.venv/bin/uvicorn backend.app.main:app --port ${port}`,
+  cwd: '..', env: { DEPO_TURU: depo }, url: `http://127.0.0.1:${port}/api/saglik`, reuseExistingServer: false, timeout: 60_000,
+})
+const vite = (port, api) => ({
+  command: `npx vite --port ${port} --strictPort`, env: { API_HEDEF: api }, url: `http://127.0.0.1:${port}`,
+  reuseExistingServer: false, timeout: 60_000,
+})
 
 export default defineConfig({
   testDir: './e2e',
@@ -9,22 +22,13 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   reporter: [['list']],
-  use: { baseURL: 'http://127.0.0.1:5174', browserName: 'chromium' },
+  use: { browserName: 'chromium', actionTimeout: 10_000 },
+  projects: [
+    { name: 'okuma', testIgnore: /yazma\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
+    { name: 'yazma', testMatch: /yazma\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
+  ],
   webServer: [
-    {
-      command: '.venv/bin/uvicorn backend.app.main:app --port 8001',
-      cwd: '..',
-      env: { DEPO_TURU: 'csv' },
-      url: 'http://127.0.0.1:8001/api/saglik',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: 'npx vite --port 5174 --strictPort',
-      env: { API_HEDEF: 'http://127.0.0.1:8001' },
-      url: 'http://127.0.0.1:5174',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
+    sunucu(8001, 'csv'), vite(5174, 'http://127.0.0.1:8001'),
+    sunucu(8002, 'sql'), vite(5175, 'http://127.0.0.1:8002'),
   ],
 })

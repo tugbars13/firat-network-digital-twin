@@ -39,6 +39,8 @@ def test_eksik_rol_yedek_olarak_aday(ag):
 
 def test_ust_hat_olmayan_turde_rol_yok_ve_kaynak_dolu(ag):
     assert baglanti_adaylari(ag, "X-AP1").kaynak_dolu
+    p = baglanti_adaylari(ag, "X-AP1").kaynak_port
+    assert (p.kullanilan, p.kapasite) == (1, 1)                         # arayüzdeki "1/1 dolu"
     assert baglanti_adaylari(ag, "X-AP1").adaylar == []
     # katalog yoksa (CSV deposu) port denetlenmez: X-AP1 → X-AS02 aday (rol yok)
     katalogsuz = baglanti_adaylari(AgModeli(*tam_kampus()), "X-AP1")

@@ -56,7 +56,9 @@ def test_dolu_ap_kaynak_dolu_ve_uc(servis, firat):
     assert servis.baglanti_adaylari("firat", "MUH-AP001").kaynak_dolu
     c = api_istemcisi(lambda kod: SqlDeposu(firat, kod), SqlKampusDeposu(firat))
     j = c.get("/api/kampusler/firat/baglantilar/adaylar", params={"kaynak": "MUH-DS01"}).json()
-    assert set(j) == {"kaynak", "kaynak_dolu", "adaylar", "elenen"}
+    assert set(j) == {"kaynak", "kaynak_dolu", "kaynak_port", "adaylar", "elenen"}
+    ap = c.get("/api/kampusler/firat/baglantilar/adaylar", params={"kaynak": "MUH-AP001"}).json()
+    assert ap["kaynak_dolu"] and ap["kaynak_port"] == {"kullanilan": 1, "kapasite": 1, "bos": 0}   # "1/1 dolu"
     assert j["adaylar"][0].keys() == {"kod", "baglanti_turu", "hiz_gbps", "yedek"}
     assert type(j["adaylar"][0]["hiz_gbps"]) is int
     assert "MUH-AS01" in j["elenen"]["ayni-kablo"]                       # L0047
@@ -68,3 +70,4 @@ def test_csv_deposunda_okunur():
     c = api_istemcisi(lambda kod: CsvDeposu(VERI), CsvKampusDeposu("firat", "Fırat (sentetik)"))
     r = c.get("/api/kampusler/firat/baglantilar/adaylar", params={"kaynak": "MUH-AP001"})
     assert r.status_code == 200 and not r.json()["kaynak_dolu"]           # model yok: port denetlenmez
+    assert r.json()["kaynak_port"] in (None, {"kullanilan": 1, "kapasite": None, "bos": None})

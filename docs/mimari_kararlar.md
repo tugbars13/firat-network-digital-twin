@@ -502,11 +502,17 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
     | `ust-hat-siniri` | üst hat grubunda birincil ve yedek zaten var (ADR-023) | 409 |
 
     Kaynağın kendi portu doluysa `kaynak_dolu: true` ve aday yok (ör. Fırat'ta her AP: tek portu dolu).
+    **Ek (8 Aralık, elle deneme adım 3):** yanıtta `kaynak_port: {kullanilan, kapasite, bos}` da var (modeli bilinmeyen cihazda null). Neden? Dolu AP soluk görünüp kablo çekilemiyordu ama kullanıcı nedenini görmüyordu (bildirim, sürükleme cevaptan önce bitince atılıyordu). Ekran artık uca gelince ve sürüklerken üstte "MUH-AP001: Boş port yok (1/1 dolu)" şeridini, soluk hedefin üzerinde `elenen` nedenini gösterir; metni `alan/yazma.js: kaynakDoluMetni, elenmeMetni` yalnız bu yanıttan üretir, port kuralını yeniden hesaplamaz.
   - Her adayda eklenirse alacağı tür, hız ve (üst hatta) rol: `yedek` = grupta eksik olan rol (POST'taki `eksik_rol` ile aynı).
   - Elenenler nedene göre kod listesi olarak döner: arayüz soluk cihazın üzerinde "neden bağlanamaz" gösterebilir.
   - Modeli bilinmeyen cihazda (CSV deposu) port denetlenmez; POST'ta da denetlenmez, tutarlı.
   - **Kanıt** (`tests/firat/test_firat_adaylar.py`, Fırat'ın test veritabanı kopyası): 5 kaynakta (MUH-DS01, MUH-AS01, TIP-AS02, BIDB-SS01, BIDB-CS01) adaylardan örnekler gerçekten eklenir (tür, hız, rol adaydakiyle aynı) ve geri silinir; her elenme nedeninden bir cihaz eklenmeye çalışılır ve beklenen hatayla (422/409) reddedilir. Her neden ayrıca küçük örnek ağda (`tests/alan/test_baglanti_adaylari.py`).
   - Bedeli: her istekte bütün cihazlar taranır (Fırat'ta 733; tek geçiş, önbellekteki modelden). Arayüz kısmı P3b'de.
+- **Uygulama (P3b, 8 Aralık; arayüz):**
+  - Kablo çekme başlayınca (`onConnectStart`) adaylar ucu bir kez çağrılır; adayı olmayan düğümler soluk (`soluk`), doğrudan bırakılabilecek cihazlar yeşil çerçeveli (`aday`); `isValidConnection` yalnız adaylara izin verir; bırakınca `POST /baglantilar` (yalnız iki uç). Kaynağın portu doluysa bildirim.
+  - Ekran kural hesaplamaz: "bağlanır mı" adaylar ucunun, "ne oldu" yazma yanıtının cevabıdır. Kablo rolü düğmesi (birincil ↔ yedek) her kabloda görünür; üst hat değilse backend'in 422 mesajı bildirimde çıkar (kural kopyası yerine).
+  - Bütün yazmalar tek yoldan (`durum/yazma.js: useYazma`): başarıda kampüsün bütün sorguları geçersiz kılınır (backend'deki önbellek temizliğinin karşılığı; sayaçlar da yenilenir) + bildirim (`ozet` farkı "SPOF 25 → 26", yeni uyarılar); 409 + liste → onay penceresi → `?zincir=true`; 422 alan hataları formda; 503/405 → sağlık yeniden sorulur.
+  - Kanıt: `e2e/yazma.spec.js` (Playwright, yalnız `firat-deneme`, K10): paletten sürükle-bırak → form backend önerisiyle dolu → kaydet; kablo çekerken soluk/aday; MUH-AS10'a kablo; silmede onay penceresi "1 bağlantı" → hepsini sil; sonunda `firat-deneme` başlangıç sayılarına döner, `firat`'ın sürümü değişmez. Docker kapalıysa test atlanır.
 
 ## ADR-029 · Bina taşımada şekil kaydırma; şekilsiz bina kutusu (H3, 7 Aralık)
 

@@ -13,7 +13,8 @@ Elenme nedenleri (POST'taki karşılığı):
     ayni-kablo      iki cihaz arasında aynı türde kablo zaten var (T5, H2-K5)          → 409
     port-dolu       hedefin boş portu yok (H2-K6)                                       → 409
     ust-hat-siniri  üst hat grubunda birincil ve yedek zaten var (ADR-023)              → 409
-Kaynağın kendi portu doluysa hiçbir cihaz aday değildir (kaynak_dolu).
+Kaynağın kendi portu doluysa hiçbir cihaz aday değildir (kaynak_dolu). kaynak_port, kaynağın port doluluğunu
+(kullanılan / kapasite) taşır: arayüz "Boş port yok (1/1 dolu)" nedenini kendisi hesaplamadan yazabilsin diye.
 Modeli bilinmeyen cihazın kapasitesi yoktur (ör. CSV deposu): port denetlenmez, POST'ta da denetlenmez.
 """
 from collections import defaultdict
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.baglanti_turu import baglanti_turu_bul, eksik_rol, ust_hat_grubu
+from backend.app.alan.port_dolulugu import PortDurumu
 
 NEDENLER = ("tanimsiz-tur", "ayni-kablo", "port-dolu", "ust-hat-siniri")
 
@@ -39,6 +41,7 @@ class AdayListesi:
     kaynak_dolu: bool
     adaylar: list[Aday] = field(default_factory=list)
     elenen: dict[str, list[str]] = field(default_factory=dict)
+    kaynak_port: PortDurumu | None = None   # modeli bilinmeyen cihazda (CSV deposu) None
 
 
 def _bos_port_yok(ag: AgModeli, kod: str) -> bool:
@@ -57,8 +60,9 @@ def baglanti_adaylari(ag: AgModeli, kaynak: str) -> AdayListesi:
     k = ag.bul("cihaz", kaynak)
     if k is None:
         raise KeyError(kaynak)
+    kaynak_port = ag.port_durumu.get(kaynak)
     if _bos_port_yok(ag, kaynak):
-        return AdayListesi(kaynak, True)
+        return AdayListesi(kaynak, True, kaynak_port=kaynak_port)
 
     var_olan = {(frozenset((l["source_device"], l["target_device"])), l["link_type"]) for l in ag.baglantilar}
     cihaz_binasi = {d["device_id"]: d["building_id"] for d in ag.cihazlar}
@@ -94,4 +98,4 @@ def baglanti_adaylari(ag: AgModeli, kaynak: str) -> AdayListesi:
                 continue
             yedek = rol == "BACKUP"
         adaylar.append(Aday(kod, bt.tur, bt.hiz_gbps, yedek))
-    return AdayListesi(kaynak, False, adaylar, elenen)
+    return AdayListesi(kaynak, False, adaylar, elenen, kaynak_port)

@@ -4,26 +4,34 @@ import { createContext, memo, useContext } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import s from './Mantiksal.module.css'
 
-export const MantiksalEylem = createContext({ grupDegistir: () => {}, apDegistir: () => {} })
+export const MantiksalEylem = createContext({
+  grupDegistir: () => {}, apDegistir: () => {}, yazilabilir: false, ucUzerinde: () => {}, ucAyrildi: () => {},
+})
 
 const KISA_TUR = { CORE: 'Çekirdek', DISTRIBUTION: 'Dağıtım', ACCESS: 'Erişim', SERVER_SWITCH: 'Sunucu', AP: 'AP' }
 const YONLER = [['ust', Position.Top], ['alt', Position.Bottom], ['sol', Position.Left], ['sag', Position.Right]]
 
 // Her kenarda bir çıkış (-c) ve bir giriş (-g) ucu; kenarların hangi yandan bağlanacağını yerleşim seçer.
-// Uçlar görünmez: P2'de kablo çekilmez (P3'te sürükleyerek kablo).
-function Uclar() {
+// baglanabilir: yalnız cihaz düğümlerinde ve yazılabilir depoda (P3). Uçlar normalde görünmez; cihazın üzerine
+// gelince belirir, oradan sürükleyerek kablo çekilir (ConnectionMode.Loose: her uç başlangıç ya da bitiş olabilir).
+// Uca gelince (kod verilmişse) Tuval adaylar ucuna sorar: kaynak doluysa nedeni ("Boş port yok (1/1 dolu)") gösterir.
+function Uclar({ baglanabilir = false, kod }) {
+  const { ucUzerinde, ucAyrildi } = useContext(MantiksalEylem)
+  const sinif = `${s.uc} ${baglanabilir ? s.ucAcik : ''}`
+  const fare = baglanabilir && kod ? { onPointerEnter: () => ucUzerinde(kod), onPointerLeave: () => ucAyrildi(kod) } : {}
   return YONLER.map(([ad, yon]) => [
-    <Handle key={`${ad}-c`} id={`${ad}-c`} type="source" position={yon} className={s.uc} isConnectable={false} />,
-    <Handle key={`${ad}-g`} id={`${ad}-g`} type="target" position={yon} className={s.uc} isConnectable={false} />,
+    <Handle key={`${ad}-c`} id={`${ad}-c`} type="source" position={yon} className={sinif} isConnectable={baglanabilir} {...fare} />,
+    <Handle key={`${ad}-g`} id={`${ad}-g`} type="target" position={yon} className={sinif} isConnectable={baglanabilir} {...fare} />,
   ])
 }
 
 export const CihazDugumu = memo(function CihazDugumu({ data, selected }) {
+  const { yazilabilir } = useContext(MantiksalEylem)
   const ap = data.tur === 'AP'
   return (
     <div className={`${s.cihaz} ${ap ? s.apCihaz : ''} ${s[`tur_${data.tur}`] ?? ''} ${data.spof ? s.spof : ''} ${selected ? s.secili : ''}`}
       title={`${data.kod}${data.ad ? ` · ${data.ad}` : ''}${data.spof ? ' · tek hata noktası (SPOF)' : ''}`}>
-      <Uclar />
+      <Uclar baglanabilir={yazilabilir} kod={data.kod} />
       <code className={s.kod}>{data.kod}</code>
       {!ap && <span className={s.alt}>{KISA_TUR[data.tur] ?? data.tur}{data.kat != null ? ` · kat ${data.kat}` : ''}</span>}
     </div>

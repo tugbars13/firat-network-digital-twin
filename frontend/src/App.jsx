@@ -8,6 +8,7 @@ import { useKampusler } from './api/sorgular.js'
 import { hataGosterimi } from './alan/hata_esleme.js'
 import { SEKMELER, VARSAYILAN_SEKME, acilisKampusu } from './alan/sekmeler.js'
 import { sonKampusuOku } from './durum/kampus.js'
+import { OnaySaglayici } from './durum/Onay.jsx'
 import { SimulasyonSaglayici } from './durum/Simulasyon.jsx'
 import BildirimListesi from './bilesenler/BildirimListesi.jsx'
 import SaglikSeridi from './bilesenler/SaglikSeridi.jsx'
@@ -41,12 +42,14 @@ function Ekran() {
 function Iskelet() {
   return (
     <SimulasyonSaglayici>
+      <OnaySaglayici>
       <div className={s.iskelet}>
         <UstCubuk />
         <p className={s.darEkran} role="note">Bu uygulama en az 1024 px genişlikte en iyi görünür.</p>
         <SaglikSeridi />
         <main className={s.icerik}><Ekran /></main>
       </div>
+      </OnaySaglayici>
       <BildirimListesi />
     </SimulasyonSaglayici>
   )

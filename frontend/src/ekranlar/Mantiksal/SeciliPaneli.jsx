@@ -1,9 +1,15 @@
 // Mantıksal ekranın sağ paneli: seçili öğenin bilgisi. Seçili öğe adreste (?secili=KOD): bina, cihaz ya da bağlantı.
 // Cihazda model ve port doluluğu ayrı uçtan gelir (GET cihazlar/{kod}); diğer her şey zaten yüklü listelerden.
-import { useMemo } from 'react'
+// Yazma (P3, yalnız yazılabilir depoda): cihaz düzenle / sil, kablo rolünü değiştir / sil. Kural hesabı yok:
+// "bu kablonun rolü değişir mi", "silinince ne kopar" backend'in yanıtıdır (422 mesajı, 409 listesi, yeni uyarılar).
+import { useMemo, useState } from 'react'
 import { useCihazDetay } from '../../api/sorgular.js'
 import { BAGLANTI_TUR_AD, KABLO_CINS_AD, TUR_AD } from '../../alan/etiketler.js'
 import { kabloStili } from '../../alan/yerlesim.js'
+import { degisenAlanlar } from '../../alan/yazma.js'
+import { uclar } from '../../api/uclar.js'
+import { useYazma } from '../../durum/yazma.js'
+import CihazFormu from '../../bilesenler/CihazFormu.jsx'
 import { useKampus, useSecili } from '../../durum/kampus.js'
 import PortCubugu from '../../bilesenler/PortCubugu.jsx'
 import p from '../../bilesenler/BinaPaneli.module.css'
@@ -25,10 +31,29 @@ function Uyarilar({ liste }) {
   )
 }
 
-function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec }) {
+function Eylemler({ children }) {
+  return <div className={s.eylemler}>{children}</div>
+}
+
+function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir }) {
   const kampus = useKampus()
+  const yaz = useYazma()
   const detay = useCihazDetay(kampus, cihaz.kod)
+  const [form, setForm] = useState(null)
   const hatlar = baglantilar.filter((l) => l.kaynak === cihaz.kod || l.hedef === cihaz.kod)
+  const eski = { ad: cihaz.ad, kat: cihaz.kat, yonetim_ip: cihaz.yonetim_ip ?? '', model: detay.data?.model ?? '' }
+  const kaydet = async (f) => {
+    const govde = degisenAlanlar(eski, f)
+    if (!Object.keys(govde).length) { setForm(null); return }
+    const y = await yaz({ baslik: `${cihaz.kod} güncellendi`, istek: () => uclar.cihazGuncelle(kampus, cihaz.kod, govde),
+      alanHatasi: (alanlar) => setForm((x) => x && { ...x, alanHatalari: alanlar }) })
+    if (y) setForm(null)
+  }
+  const sil = async () => {
+    const y = await yaz({ baslik: `${cihaz.kod} silindi`, istek: () => uclar.cihazSil(kampus, cihaz.kod),
+      zincirIstek: () => uclar.cihazSil(kampus, cihaz.kod, true) })
+    if (y) sec(cihaz.bina)
+  }
   return (
     <>
       <header>
@@ -43,6 +68,17 @@ function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec }) {
         <dt>Model</dt><dd>{detay.data ? (detay.data.model ?? 'atanmamış') : '…'}</dd>
         <dt>Durum</dt><dd>{cihaz.durum === 'up' ? 'Çalışıyor' : cihaz.durum === 'down' ? 'Çalışmıyor' : cihaz.durum}</dd>
       </dl>
+      {yazilabilir && (
+        <Eylemler>
+          <button className={p.ikincil} onClick={() => setForm({ alanHatalari: {} })} disabled={detay.isPending}>Düzenle</button>
+          <button className={`${p.ikincil} ${s.tehlike}`} onClick={sil}>Sil</button>
+        </Eylemler>
+      )}
+      {form && (
+        <CihazFormu baslik={`${cihaz.kod} düzenle`} tur={cihaz.tur} bina={cihaz.bina} baslangic={eski}
+          modeller={katalog.filter((m) => m.tur === cihaz.tur)} alanHatalari={form.alanHatalari}
+          onKaydet={kaydet} onVazgec={() => setForm(null)} />
+      )}
       <section>
         <h3>Port doluluğu</h3>
         {detay.isPending ? <p className={p.ipucu}>Yükleniyor…</p> : <PortCubugu port={detay.data?.port} />}
@@ -66,8 +102,17 @@ function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec }) {
   )
 }
 
-function BaglantiBilgisi({ hat, uyarilar, sec }) {
+function BaglantiBilgisi({ hat, uyarilar, sec, yazilabilir }) {
+  const kampus = useKampus()
+  const yaz = useYazma()
   const stil = kabloStili(hat)
+  // Rol değişimi yer değiştirmedir: grubun öteki hattı ters role geçer (backend). Üst hat değilse backend 422 der.
+  const rolDegistir = () => yaz({ baslik: `${hat.kod} artık ${hat.yedek ? 'birincil' : 'yedek'}`,
+    istek: () => uclar.baglantiGuncelle(kampus, hat.kod, { yedek: !hat.yedek }) })
+  const sil = async () => {
+    const y = await yaz({ baslik: `${hat.kod} silindi`, istek: () => uclar.baglantiSil(kampus, hat.kod) })
+    if (y) sec(null)
+  }
   return (
     <>
       <header>
@@ -82,6 +127,14 @@ function BaglantiBilgisi({ hat, uyarilar, sec }) {
         {hat.uzunluk_dayanagi && <><dt>Dayanak</dt><dd className={s.kucuk}>{hat.uzunluk_dayanagi}</dd></>}
         {hat.srlg && <><dt>SRLG</dt><dd><code>{hat.srlg}</code></dd></>}
       </dl>
+      {yazilabilir && (
+        <Eylemler>
+          <button className={p.ikincil} onClick={rolDegistir} title="Birincil ↔ yedek (yalnız üst hatlarda; grubun öteki hattı ters role geçer)">
+            {hat.yedek ? 'Birincil yap' : 'Yedek yap'}
+          </button>
+          <button className={`${p.ikincil} ${s.tehlike}`} onClick={sil}>Sil</button>
+        </Eylemler>
+      )}
       <Uyarilar liste={uyarilar.filter((u) => u.oge === hat.kod)} />
     </>
   )
@@ -121,7 +174,7 @@ function BinaBilgisi({ bina, kod, cihazlar, uyarilar, sec }) {
   )
 }
 
-export default function SeciliPaneli({ binalar, cihazlar, baglantilar, uyarilar }) {
+export default function SeciliPaneli({ binalar, cihazlar, baglantilar, uyarilar, katalog = [], yazilabilir = false }) {
   const [secili, sec] = useSecili()
   const dizin = useMemo(() => ({
     bina: Object.fromEntries(binalar.map((b) => [b.kod, b])),
@@ -130,8 +183,12 @@ export default function SeciliPaneli({ binalar, cihazlar, baglantilar, uyarilar 
   }), [binalar, cihazlar, baglantilar])
 
   let icerik
-  if (secili && dizin.cihaz[secili]) icerik = <CihazBilgisi cihaz={dizin.cihaz[secili]} baglantilar={baglantilar} uyarilar={uyarilar} sec={sec} />
-  else if (secili && dizin.hat[secili]) icerik = <BaglantiBilgisi hat={dizin.hat[secili]} uyarilar={uyarilar} sec={sec} />
+  if (secili && dizin.cihaz[secili]) {
+    icerik = <CihazBilgisi key={secili} cihaz={dizin.cihaz[secili]} baglantilar={baglantilar} uyarilar={uyarilar} sec={sec}
+      katalog={katalog} yazilabilir={yazilabilir} />
+  } else if (secili && dizin.hat[secili]) {
+    icerik = <BaglantiBilgisi key={secili} hat={dizin.hat[secili]} uyarilar={uyarilar} sec={sec} yazilabilir={yazilabilir} />
+  }
   else if (secili && (dizin.bina[secili] || cihazlar.some((c) => c.bina === secili)))
     icerik = <BinaBilgisi bina={dizin.bina[secili]} kod={secili} cihazlar={cihazlar} uyarilar={uyarilar} sec={sec} />
   else {

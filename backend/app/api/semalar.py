@@ -260,17 +260,26 @@ class BaglantiAdayi(BaseModel):
     yedek: bool | None = Field(None, description="Üst hatta eklenirse alacağı rol (eksik olan); üst hat değilse null")
 
 
+class PortBilgisi(BaseModel):
+    kullanilan: int = Field(examples=[1])
+    kapasite: int | None = Field(examples=[1], description="Modeli bilinmeyen cihazda null")
+    bos: int | None = Field(examples=[0])
+
+
 class BaglantiAdaylari(BaseModel):
     """Bir cihazdan kablo çekilebilecek cihazlar (ADR-028). Hiçbir şey yazmaz; POST /baglantilar'ın kurallarıyla
     hesaplanır. elenen: neden → cihaz kodları (tanimsiz-tur → 422, ayni-kablo / port-dolu / ust-hat-siniri → 409)."""
     kaynak: str
     kaynak_dolu: bool = Field(description="Kaynağın boş portu yok: hiçbir cihaz aday değil")
+    kaynak_port: PortBilgisi | None = Field(None, description="Kaynağın port doluluğu (arayüzdeki \"1/1 dolu\"); "
+                                            "modeli bilinmeyen cihazda null")
     adaylar: list[BaglantiAdayi]
     elenen: dict[str, list[str]]
 
 
 def adaylar_yaniti(a) -> BaglantiAdaylari:
     return BaglantiAdaylari(kaynak=a.kaynak, kaynak_dolu=a.kaynak_dolu, elenen=a.elenen,
+                            kaynak_port=a.kaynak_port.sozluk() if a.kaynak_port else None,
                             adaylar=[BaglantiAdayi(kod=x.kod, baglanti_turu=x.baglanti_turu,
                                                    hiz_gbps=_sayi_ya_da_bos(x.hiz_gbps), yedek=x.yedek)
                                      for x in a.adaylar])

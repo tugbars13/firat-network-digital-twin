@@ -14,6 +14,22 @@ export const uclar = {
   cihazDetay: (kampus, kod) => istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}`),
   binaSekilleri: (kampus) => istek(`${k(kampus)}/bina-sekilleri`),
   uyarilar: (kampus) => istek(`${k(kampus)}/uyarilar`),
+  katalogCihazlar: (kampus) => istek(`${k(kampus)}/katalog/cihazlar`),
+
+  // --- yazma (P3). Her yazma yanıtı {kayit, hatalar, uyarilar, ozet: {once, sonra}} ---
+  cihazOneri: (kampus, bina, tur) =>
+    istek(`${k(kampus)}/cihazlar/oneri?bina=${encodeURIComponent(bina)}&tur=${encodeURIComponent(tur)}`),
+  cihazEkle: (kampus, veri) => istek(`${k(kampus)}/cihazlar`, { yontem: 'POST', veri }),
+  cihazGuncelle: (kampus, kod, veri) => istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}`, { yontem: 'PATCH', veri }),
+  // zincir=true: bağlantılarıyla birlikte sil (önce 409 + liste gelir, kullanıcı onaylarsa)
+  cihazSil: (kampus, kod, zincir = false) =>
+    istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}${zincir ? '?zincir=true' : ''}`, { yontem: 'DELETE' }),
+  // kaynaktan kablo çekilebilecek cihazlar (yazmaz; ADR-028)
+  baglantiAdaylari: (kampus, kaynak) => istek(`${k(kampus)}/baglantilar/adaylar?kaynak=${encodeURIComponent(kaynak)}`),
+  baglantiEkle: (kampus, veri) => istek(`${k(kampus)}/baglantilar`, { yontem: 'POST', veri }),
+  baglantiGuncelle: (kampus, kod, veri) => istek(`${k(kampus)}/baglantilar/${encodeURIComponent(kod)}`, { yontem: 'PATCH', veri }),
+  baglantiSil: (kampus, kod) => istek(`${k(kampus)}/baglantilar/${encodeURIComponent(kod)}`, { yontem: 'DELETE' }),
+
   senaryo: (kampus, arizali_cihazlar, kopan_baglantilar) =>
     istek(`${k(kampus)}/senaryo`, { yontem: 'POST', veri: { arizali_cihazlar, kopan_baglantilar } }),
 }
