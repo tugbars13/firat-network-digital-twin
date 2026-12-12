@@ -591,3 +591,32 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Neden ayrı kural listesi? Katalog kuralları yalnız katalog yazmasında çalışmalı; topoloji yazmalarını ve `/uyarilar`'ı etkilememeli (Fırat'ın 16 kuralı ve uyarıları aynı kalır).
 - **Bedeli:** Bir kampüste eklenen model başka kampüste görünmez; ortak bir modele ihtiyaç olursa her kampüste ayrı eklenir. Yanlış eklenen model API'den geri alınamaz (deneme kampüsünde birikir). Bulgu bir alan daha taşır (`alan`; topoloji kurallarında boş).
 - **Gelecek çalışma:** Model düzenleme ve silme (kullanılmayan, kampüse özel modelle sınırlı olabilir), genel modele terfi, modelin kampüse kopyalanması.
+
+## ADR-034 · Kampüsü OpenStreetMap'ten içe aktarma (Yol B, 13 Aralık)
+
+- **Bağlam:** Danışman, Fırat haritasında bina konumlarının ve şekillerinin yanlış, bağlantıların mantıksız olduğunu söyledi. 20 binanın yalnız 3'ü (EGT, TEK, KUT) OSM şekliydi; 17'si tür şablonundan üretilmiş temsilî şekildi ve noktaların 16'sı Google Haritalar'dan elle alınmıştı (Google verisi kullanılmamalı). 12 Aralık incelemesinde eski OSM önbelleği kampüsün tamamını kapsamıyordu (dikdörtgen kutu; sınır way 438269427 kuzeyde ve batıda dışarı taşıyor). Overpass'tan çekilen güncel veride sınır içinde 55 bina çizimi var, 2'sinin adı dolu, hiçbirinde kat etiketi yok. Ayrıca 2B Harita binaları yalnız nokta olarak gösteriyordu.
+- **Seçenekler:**
+  - (a) Fırat'ın 20 binasını OSM çizimleriyle elle eşleştirip `data/`'yı düzeltmek (Yol A; 12 Aralık eşleştirme haritası). Eşleşmeyen binalar yine temsilî kalır.
+  - (b) OSM'den çizimleri CSV'ye yazıp mevcut `ice` komutuyla aktarmak. `ice` tam bir veri merkezi binası ve cihazlarla tutarlılık ister; ağı olmayan kampüste çalışmaz.
+  - (c) API'den tek tek bina eklemek: 55 ayrı yazma ve 55 sürüm; yarıda kalırsa yarım kampüs; şekil API'den yazılamıyor.
+  - (d) Ayrı, tekrar kullanılabilir bir OSM içe aktarma servisi; tek işlem; yeni kampüs (`firat-osm`); asıl `firat` değişmez.
+- **Karar:** (d).
+  - Katmanlar: `alan/osm_kampus.py` (saf: Overpass sorgu metni, yanıt → sınır + bina kayıtları + şekiller; tür eşleme, kat varsayımı, alan merkezi, kod sırası), `altyapi/overpass_istemcisi.py` (HTTP, üstel bekleme, yedek sunucu), `servisler/osm_aktarim_servisi.py` (al → dönüştür → doğrula → tek işlemde yaz; komut satırı). Başka bir üniversite yalnız `--osm-sinir way/…` ya da `relation/…` değiştirerek kullanır; `--dosya` kayıtlı yanıtla ağa çıkmadan, tekrarlanabilir çalışır.
+  - Her `building=*` çizimi bir bina: şekil OSM'den; konum şeklin alan merkezi; kod B01…; ad OSM adı ya da "Bina <numara>"; tür yalnız binanın kendi etiketinden (yoksa yeni tür **Belirsiz**); kat `building:levels` ya da 2 (tasarım varsayımı); kullanıcı 0; kritik değil; veri merkezi yok. Cihaz ve kablo eklenmez. Kaynağa dair değişmeyen bilgiler (`osm` kimliği, içe aktarmadaki etiketler, kat etiketi vardı mı) bina kaydının `ek` alanında.
+  - Kampüs sınırı `kampus.sinir` (GeoJSON) ve `kampus.sinir_kaynagi` sütunlarında (göç **0005**); `GET /api/kampusler/{kod}/sinir` (yoksa 404). Harita'da yeşil çizgi.
+  - 2B Harita bina şekillerini çizer (Fırat dahil): şekli olan bina tek çokgen (tıklanınca seçilir; seçim ve simülasyon renkleri aynı kuralla), şekilsiz bina eskisi gibi nokta + mor kesikli halka. Şekillerden biri OSM'den geliyorsa (ya da sınır varsa) OSM zemini kapalıyken de "© OpenStreetMap katkıcıları" atfı görünür.
+  - Kat düzenlenince şeklin 3B yüksekliği aynı işlemde aynı oranda değişir (`alan/bina_sekli.py: sekli_yukselt`); önceden yükseklik eski katta kalıyordu.
+  - Araç `firat` kodunu reddeder: OSM kampüsünün Fırat'ın yerine geçmesi ayrı, onaylı bir adımdır.
+- **Gerekçe:**
+  - Danışmanın itirazı şekil ve konumdu; (a) 17 binayı yine temsilî bırakırdı. OSM, kamuya açık ve lisansı (ODbL) atıfla kullanıma izin veren tek kaynak; Google verisi kullanılamaz.
+  - Tek işlem: hata olursa hiçbir şey yazılmaz (aktarim_servisi ile aynı ilke). Yeni kampüs: asıl örnek kampüs, testleri ve golden master bozulmadan yan yana karşılaştırılabilir.
+  - Tür ve kat için uydurma yerine açık işaret: "Belirsiz", varsayılan kat ve kullanıcı 0 belgede "tasarım varsayımı" olarak yazılı (`docs/kaynaklar.md` bölüm 5).
+  - Kod sırası (kuzeyden güneye 100 m şerit, şerit içinde batıdan doğuya) aynı OSM verisinden her zaman aynı kodları verir; yeniden içe aktarmada kodlar kaymaz.
+- **Bedeli:**
+  - OSM'deki eksik bina eksik kalır (Fırat batı yerleşkesinde bazı fakültelerin çizimi yok gibi görünüyor); OSM'deki yanlış çizim aynen gelir. Adsız binaların adını, türünü, katını ve kullanıcı sayısını ağ yöneticisi Harita'da Düzenle ile girer.
+  - Ağ kurulmamış her bina K2 ve K5 uyarısı alır (her katta en az bir AP ve switch; Fırat OSM'de 55 × 2 = 110 uyarı). Bu bir hata değil, "ağ eksik" bilgisidir.
+  - U/L biçimli binada alan merkezi binanın dışına düşebilir (hat uçları ve 3B etiketi orada).
+  - Birden çok way'den oluşan çok parçalı (relation) halkalar birleştirilmez, atlanır ve sayısı raporlanır (Fırat'ta bina ilişkisi yok).
+  - Dışa aktarma (`disa`) sınırı dosyaya yazmaz (CSV deposu `kampus_siniri.geojson`'u okuyabilir; yazan yok). `firat-osm` Fırat'ın yerine geçerken eklenecek.
+  - Kampüs uzaktan görünürken küçük binalar küçük çokgenlerdir; tıklamak için yakınlaşmak gerekebilir.
+- **Sonraki adım (onay sonrası, şimdi değil):** `firat-osm`'ye ağ kurulup doğrulandıktan ve danışman onayından sonra, asıl `firat` örnek kampüsünün yerine geçer; `data/`, doğrulayıcının Fırat'a özgü beklenen değerleri, golden master ve testler o zaman güncellenir.

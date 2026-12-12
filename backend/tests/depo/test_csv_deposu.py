@@ -52,3 +52,12 @@ def test_sekil_dosyasi_okunur(tmp_path):
 
 def test_depo_arayuzune_uyar():
     assert isinstance(CsvDeposu(KOK / "data"), DepoArayuzu)
+
+
+def test_sinir_dosyasi_yoksa_none_varsa_okunur(tmp_path):
+    """ADR-034: kampus_siniri.geojson isteğe bağlıdır (Fırat'ın data/ klasöründe yok)."""
+    assert CsvDeposu(tmp_path).sinir() is None
+    f = {"type": "Feature", "properties": {"kaynak": "OpenStreetMap way/1"},
+         "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}
+    (tmp_path / "kampus_siniri.geojson").write_text(json.dumps(f), encoding="utf-8")
+    assert CsvDeposu(tmp_path).sinir() == f

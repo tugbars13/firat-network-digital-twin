@@ -15,7 +15,7 @@ const sunucu = (port, depo) => ({
   cwd: '..', env: { DEPO_TURU: depo, KORUNAN_KAMPUSLER: 'firat', DENEME_KAMPUSU: 'firat-deneme' }, url: `http://127.0.0.1:${port}/api/saglik`, reuseExistingServer: false, timeout: 60_000,
 })
 const vite = (port, api) => ({
-  command: `npx vite --port ${port} --strictPort`, env: { API_HEDEF: api }, url: `http://127.0.0.1:${port}`,
+  command: `npx vite --host 127.0.0.1 --port ${port} --strictPort`, env: { API_HEDEF: api }, url: `http://127.0.0.1:${port}`,
   reuseExistingServer: false, timeout: 60_000,
 })
 

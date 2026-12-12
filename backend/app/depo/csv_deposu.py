@@ -53,6 +53,14 @@ class CsvDeposu:
             return None
         return json.loads(yol.read_text(encoding="utf-8"))
 
+    def sinir(self) -> dict[str, Any] | None:
+        """Kampüs sınırı: bina klasöründe kampus_siniri.geojson (GeoJSON Feature) varsa o, yoksa None.
+        Fırat'ın data/ klasöründe bugün yok (ADR-034); dosya biçimi SqlDeposu.sinir ile aynıdır."""
+        yol = self.bina_klasoru / "kampus_siniri.geojson"
+        if not yol.exists():
+            return None
+        return json.loads(yol.read_text(encoding="utf-8"))
+
     def kablolar(self) -> list[dict[str, Any]]:
         """CSV'de kablo tablosu yok: içe aktarmanın kullandığı sentetik tohum kablo türleri (CsvKampusDeposu ile aynı)."""
         from backend.app.depo.aktarim_eslemesi import KABLO_TURLERI, kablo_kaydi

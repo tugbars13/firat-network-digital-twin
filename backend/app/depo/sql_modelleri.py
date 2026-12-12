@@ -57,6 +57,9 @@ class Kampus(SQLModel, table=True):
     sentetik: bool = Field(default=True, sa_column_kwargs={"server_default": text("true")})  # arayüzde "sentetik" rozeti
     ayarlar: dict = Field(default_factory=dict, sa_type=JSONB)        # KampusAyarlari
     surum: int = Field(default=1, sa_column_kwargs={"server_default": text("1")})  # onaylı her değişiklikte +1 (taslak çakışması)
+    # Kampüs sınırı (göç 0005, ADR-034): GeoJSON Polygon/MultiPolygon [boylam, enlem]; boş = bilinmiyor.
+    sinir: dict | None = Field(default=None, sa_type=JSONB)
+    sinir_kaynagi: str | None = None           # atıf + veri tarihi: "OpenStreetMap way/…; © OpenStreetMap katkıcıları (ODbL)"
     olusturma: datetime | None = _zaman()
     guncelleme: datetime | None = _zaman(onupdate=func.now())
     ek: dict | None = Field(default=None, sa_type=JSONB)

@@ -43,7 +43,7 @@ def test_iki_tur_ayni_anahtara_dusmez_ve_her_turun_aciklamasi_var():
 def test_liste_sirasi_firatin_dort_turu_once_sonra_yaygin_turler():
     assert [t.value for t in BinaTuru] == ["Fakülte", "İdari", "Destek binası", "Veri merkezi", "Rektörlük",
                                            "Kütüphane", "Yurt", "Hastane", "Laboratuvar", "Spor tesisi",
-                                           "Yemekhane", "Diğer"]
+                                           "Yemekhane", "Diğer", "Belirsiz"]
 
 
 def test_firat_turleri_degismedi_ve_yazimlari_aynen():

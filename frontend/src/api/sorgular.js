@@ -73,6 +73,10 @@ export const useAnalizYedeklilik = (kampus) => useQuery(kampusSorgusu(kampus, 'a
 export const useBinaSekilleri = (kampus) => useQuery(kampusSorgusu(kampus, 'bina-sekilleri', () =>
   uclar.binaSekilleri(kampus).catch((h) => { if (h.durum === 404) return null; throw h })))
 
+// Kampüs sınırı (ADR-034): sınırı bilinmeyen kampüste 404 normaldir (Fırat), null döner; Harita sınırı çizmez
+export const useKampusSiniri = (kampus) => useQuery(kampusSorgusu(kampus, 'sinir', () =>
+  uclar.sinir(kampus).catch((h) => { if (h.durum === 404) return null; throw h })))
+
 // Senaryo hiçbir şey yazmaz ama POST'tur; girdiye göre anahtarlanır (aynı senaryo tekrar hesaplanmaz)
 export const useSenaryo = (kampus, arizali, kopan) => useQuery({
   ...kampusSorgusu(kampus, 'senaryo', () => uclar.senaryo(kampus, arizali, kopan)),

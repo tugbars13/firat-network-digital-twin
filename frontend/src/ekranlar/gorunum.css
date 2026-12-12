@@ -18,6 +18,7 @@
 .lejant div { display: flex; align-items: center; gap: 8px; }
 .lejant-kaynak { font-size: 10.5px; color: var(--metin-2); max-width: 190px; line-height: 1.4; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--kenar); }
 .nokta { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.nokta.kare { border-radius: 2px; }
 .cizgi { width: 22px; border-top: 2.5px solid #8B9BB8; display: inline-block; }
 .cizgi.kalin { border-top: 4px solid #38BDF8; }
 .cizgi.kesik { border-top: 2.5px dashed #8B9BB8; }

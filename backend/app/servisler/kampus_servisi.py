@@ -111,6 +111,11 @@ class KampusModeli:
         """3B taban şekilleri; ilk istekte okunur (yalnız 3B görünüm ister)."""
         return self.depo.bina_sekilleri()
 
+    @cached_property
+    def sinir(self) -> dict[str, Any] | None:
+        """Kampüs sınırı (ADR-034); ilk istekte okunur (yalnız Harita ister). Bilinmiyorsa None."""
+        return self.depo.sinir()
+
 
 class KampusOnbellegi:
     """Kampüs modellerini kod başına bir kez kurar ve saklar.

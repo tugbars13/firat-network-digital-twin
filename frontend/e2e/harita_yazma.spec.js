@@ -205,10 +205,12 @@ test('korunan firat haritası: düzenleme düğmeleri yok; OSM zemini isteğe ba
   await expect(panel.getByRole('button', { name: 'Düzenle' })).toHaveCount(0)
   await expect(page.locator('.sekilsiz-isaret')).toHaveCount(0)                 // Fırat'ın 20 binasının şekli var
 
-  // zemin: varsayılan karosuz (karo istenmez, atıf yok)
+  // zemin: varsayılan karosuz (karo istenmez, koyu karo katmanı yok). Fırat'ın 3 binasının şekli (KUT, TEK, EGT)
+  // OpenStreetMap'ten: ODbL atfı zemin kapalıyken de görünür (ADR-034). Atfı olmayan kampüs aşağıdaki testte.
   const osm = page.getByRole('button', { name: /OSM zemini/ })
   await expect(osm).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.locator('.leaflet-control-attribution')).not.toContainText('OpenStreetMap')
+  await expect(page.locator('.osm-koyu')).toHaveCount(0)
+  await expect(page.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap')
   expect(karoIstegi).toBe(0)
   await osm.click()
   await expect(osm).toHaveAttribute('aria-pressed', 'true')
@@ -218,7 +220,24 @@ test('korunan firat haritası: düzenleme düğmeleri yok; OSM zemini isteğe ba
   await page.reload()                                                           // tercih tarayıcıda hatırlanır
   await expect(page.getByRole('button', { name: /OSM zemini/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: /OSM zemini/ }).click()                // kapat (sonraki çalışmalar temiz başlasın)
-  await expect(page.locator('.leaflet-control-attribution')).not.toContainText('OpenStreetMap')
+  await expect(page.locator('.osm-koyu')).toHaveCount(0)
+  await expect(page.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap')   // OSM şekilleri yüzünden
 
   expect(await surum(request, 'firat')).toBe(1)
+})
+
+test('OSM şekli ve sınırı olmayan kampüs (deneme): zemin kapalıyken OSM atfı yok', async ({ page, request }) => {
+  // deneme: H2 denemelerinden kalan 3 bina, hepsi API'den eklenmiş, şekilsiz; sınır yok. Hiçbir şey yazılmaz.
+  let karoIstegi = 0
+  await page.route('https://tile.openstreetmap.org/**', (r) => { karoIstegi += 1; return r.abort() })
+  const surumOnce = await surum(request, 'deneme')
+  await page.goto('/deneme/harita')
+  await expect(page.locator('.sekilsiz-isaret').first()).toBeVisible()          // harita çizildi (şekilsiz binalar)
+  await expect(page.locator('path.bina-sekli')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /OSM zemini/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.osm-koyu')).toHaveCount(0)
+  await expect(page.locator('.leaflet-control-attribution')).toBeVisible()
+  await expect(page.locator('.leaflet-control-attribution')).not.toContainText('OpenStreetMap')
+  expect(karoIstegi).toBe(0)
+  expect(await surum(request, 'deneme')).toBe(surumOnce)
 })

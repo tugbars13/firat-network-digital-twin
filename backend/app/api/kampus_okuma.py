@@ -68,6 +68,18 @@ def okuma_router(model_bagimliligi: Callable[..., KampusModeli], *, onek: str = 
                                             "üretilmemiş ya da içe aktarılmamış; scripts/bina_sekilleri_birlestir.py)")
         return m.bina_sekilleri
 
+    @r.get("/sinir", tags=topo, summary="Kampüs sınırı (GeoJSON; Harita'da yeşil çizgi)",
+           responses={**OKUMA_HATALARI, 404: {"model": HataYaniti,
+                                              "description": "Kampüs yok ya da bu kampüsün sınırı bilinmiyor"}})
+    def sinir(m: KampusModeli = Model):
+        """Kampüs sınırı: GeoJSON Feature; geometri Polygon ya da MultiPolygon ([boylam, enlem]), properties.kaynak
+        atıf ve veri tarihidir (ör. "OpenStreetMap way/438269427, veri tarihi …; © OpenStreetMap katkıcıları (ODbL)").
+        Yalnız OSM'den içe aktarılan kampüslerde vardır (ADR-034); diğerlerinde 404."""
+        if m.sinir is None:
+            raise HTTPException(404, detail="Bu kampüsün sınırı bilinmiyor (yalnız OpenStreetMap'ten içe aktarılan "
+                                            "kampüslerde vardır: servisler/osm_aktarim_servisi.py)")
+        return m.sinir
+
     @r.post("/senaryo", tags=analiz, summary="Arıza senaryosunun etkisini hesapla",
             responses={**OKUMA_HATALARI, 400: {"description": "Senaryoda kampüste olmayan cihaz ya da bağlantı kodu "
                                                               "var (gövde: bilinmeyen_cihaz, bilinmeyen_baglanti)"}})

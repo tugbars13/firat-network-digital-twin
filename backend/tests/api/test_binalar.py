@@ -86,7 +86,7 @@ def test_bina_turleri_ucu_veritabanisiz_calisir():
     assert r.status_code == 200
     assert [t["ad"] for t in r.json()] == ["Fakülte", "İdari", "Destek binası", "Veri merkezi", "Rektörlük",
                                            "Kütüphane", "Yurt", "Hastane", "Laboratuvar", "Spor tesisi",
-                                           "Yemekhane", "Diğer"]
+                                           "Yemekhane", "Diğer", "Belirsiz"]
     assert all(t["aciklama"] for t in r.json())
 
 

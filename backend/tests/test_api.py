@@ -71,3 +71,9 @@ def test_sql_deposunda_olmayan_kampus_404(motor):
     from backend.app.depo.sql_deposu import SqlDeposu
     c = api_istemcisi(lambda kod: SqlDeposu(motor, kod))
     assert c.get("/api/kampusler/olmayan/ozet").status_code == 404
+
+
+def test_siniri_olmayan_kampus_sinir_404(csv_istemci):
+    """ADR-034: Fırat'ın sınırı bilinmiyor (data/kampus_siniri.geojson yok) → 404 ve açıklama; Harita sınırı çizmez."""
+    r = csv_istemci.get("/api/kampusler/firat/sinir")
+    assert r.status_code == 404 and "sınırı bilinmiyor" in r.json()["detail"]

@@ -33,7 +33,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
 from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, hesaplanan_sutunlar
-from backend.app.alan.bina_sekli import sekli_kaydir
+from backend.app.alan.bina_sekli import sekli_kaydir, sekli_yukselt
 from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
@@ -172,6 +172,15 @@ class SqlDeposu:
         if not sekiller:
             return None
         return {"type": "FeatureCollection", "features": sekiller}
+
+    def sinir(self) -> dict[str, Any] | None:
+        """Kampüs sınırı (göç 0005, ADR-034) GeoJSON Feature olarak; yoksa None."""
+        with Session(self.motor) as s:
+            k = s.get(Kampus, self.kampus_id)
+            if not k.sinir:
+                return None
+            return {"type": "Feature", "properties": {"kampus": self.kampus_kod, "kaynak": k.sinir_kaynagi},
+                    "geometry": k.sinir}
 
     # --- yazma (H2, ADR-017) -------------------------------------------------------------------
 
@@ -313,6 +322,7 @@ class SqlDeposu:
         elif d.islem == "guncelle":
             nesne = self._bul(s, varlik, d.kod)
             eski_konum = (nesne.enlem, nesne.boylam) if varlik == "bina" else None
+            eski_kat = nesne.kat if varlik == "bina" else None
             for sutun, metin in (d.veri or {}).items():
                 self._alani_guncelle(s, nesne, eslem, sutun, metin)
             if eski_konum is not None and eski_konum != (nesne.enlem, nesne.boylam) and nesne.sekil is not None:
@@ -320,6 +330,9 @@ class SqlDeposu:
                 # CSV satırında değil ayrı sütunda olduğu için değişiklik listesinde değil burada uygulanır
                 # (taşımada kablo türünün yenilenmesiyle aynı yol). Şekilsiz binada yalnız nokta değişir.
                 nesne.sekil = sekli_kaydir(nesne.sekil, nesne.enlem - eski_konum[0], nesne.boylam - eski_konum[1])
+            if eski_kat is not None and eski_kat != nesne.kat and nesne.sekil is not None:
+                # ADR-034: kat değişince 3B yüksekliği de aynı işlemde aynı oranda değişir (alan/bina_sekli.py)
+                nesne.sekil = sekli_yukselt(nesne.sekil, eski_kat, nesne.kat)
             if varlik == "bina" and "tur" in (d.veri or {}):
                 nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
             if model is not None:

@@ -8,7 +8,9 @@ süzgeçler de bölünürdü. Sabit liste: tek kaynak, açılır liste (H3) ve 4
 
 İlk dört değer Fırat örnek kampüsündeki topoloji.csv 'tur' değerleridir (20 binanın hepsi bu dört türden biri;
 değiştirilmez, golden master). Sonrakiler başka kampüsler için yaygın türlerdir (3 Aralık). Fırat'ın binaları
-yeni türlere TAŞINMADI (ör. KUT "Destek binası" kalır): veri ve REG değerleri değişmesin. Yeni bir tür gerekirse
+yeni türlere TAŞINMADI (ör. KUT "Destek binası" kalır): veri ve REG değerleri değişmesin.
+"Belirsiz" (13 Aralık, ADR-034): OSM'den içe aktarılan binada işlev bilgisi yoksa. "Diğer"den farkı: Diğer'de
+binanın ne olduğu bilinir ama listede yoktur; Belirsiz'de ne olduğu bilinmez. Yeni bir tür gerekirse
 buraya bir satır (ve bir açıklama) eklenir; başka bir yere dokunulmaz.
 
 Tür yalnız sınıflandırmadır. Kritiklik ayrı alandır (bina.kritik) ve türden TÜRETİLMEZ: "Hastane" kritik olmayabilir,
@@ -35,6 +37,7 @@ class BinaTuru(StrEnum):
     SPOR_TESISI = "Spor tesisi"
     YEMEKHANE = "Yemekhane"
     DIGER = "Diğer"
+    BELIRSIZ = "Belirsiz"
 
 
 VERI_MERKEZI_TURU = BinaTuru.VERI_MERKEZI.value   # topoloji.csv "tur" değeri; bina.veri_merkezi_mi bundan türer
@@ -52,7 +55,9 @@ ACIKLAMALAR: dict[BinaTuru, str] = {
     BinaTuru.LABORATUVAR: "Araştırma ya da uygulama laboratuvarı binası",
     BinaTuru.SPOR_TESISI: "Spor salonu, stadyum, yüzme havuzu",
     BinaTuru.YEMEKHANE: "Yemekhane, kafeterya",
-    BinaTuru.DIGER: "Listede karşılığı olmayan bina",
+    BinaTuru.DIGER: "İşlevi belli ama listede karşılığı olmayan bina (cami, lojman, garaj ...)",
+    BinaTuru.BELIRSIZ: "İşlevi bilinmiyor (ör. OpenStreetMap'ten içe aktarılan, etiketi işlev söylemeyen bina); "
+                       "ağ yöneticisi sınıflandırmalı",
 }
 
 

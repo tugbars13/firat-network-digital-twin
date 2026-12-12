@@ -98,3 +98,26 @@ def test_firatin_20_sekli_bozulmadan_kayar():
         assert [alan(h) for h in halkalar(y)] == pytest.approx([alan(h) for h in halkalar(s)], rel=1e-6), \
             s["properties"]["kod"]
         assert y["properties"]["kaynak"] == s["properties"]["kaynak"]
+
+
+# --- kat değişince yükseklik (13 Aralık, ADR-034) ----------------------------------------------------
+
+def test_yukseklik_kat_oraninda_olceklenir_girdi_degismez():
+    from backend.app.alan.bina_sekli import sekli_yukselt
+    sekil = {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]},
+             "properties": {"kat": 2, "yukseklik_m": 7.0,
+                            "parcalar": [{"d_poligon": [[0, 0], [1, 0], [1, 1], [0, 0]], "yukseklik_m": 7.0},
+                                         {"d_poligon": [[0, 0], [1, 0], [1, 1], [0, 0]], "yukseklik_m": 4.9, "cam": True}]}}
+    yeni = sekli_yukselt(sekil, 2, 5)
+    assert yeni["properties"]["yukseklik_m"] == 17.5 and yeni["properties"]["kat"] == 5
+    assert [p["yukseklik_m"] for p in yeni["properties"]["parcalar"]] == [17.5, 12.25]   # parçalar arası oran korunur
+    assert sekil["properties"]["yukseklik_m"] == 7.0                                      # girdi değişmedi
+    assert sekli_yukselt(sekil, 2, 2) is sekil and sekli_yukselt(None, 2, 5) is None
+
+
+def test_firat_sekilleri_yukseltilebilir():
+    from backend.app.alan.bina_sekli import sekli_yukselt
+    for f in json.loads((VERI / "bina_sekilleri.geojson").read_text(encoding="utf-8"))["features"]:
+        kat = f["properties"]["kat"]
+        geri = sekli_yukselt(sekli_yukselt(f, kat, kat * 2), kat * 2, kat)
+        assert geri["properties"]["yukseklik_m"] == pytest.approx(f["properties"]["yukseklik_m"])

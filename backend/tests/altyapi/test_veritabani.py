@@ -225,3 +225,17 @@ def test_0004_kablo_azami_uzunluk_geri_alinabilir(motor, test_url):
             "Çok modlu fiber OM4 40G (bina içi)"] == 150
     with motor.begin() as b:
         b.execute(text("TRUNCATE kablo_turu RESTART IDENTITY CASCADE"))
+
+
+def test_0005_kampus_siniri_geri_alinabilir(motor, test_url):
+    """Göç 0005 (ADR-034): kampus.sinir (JSONB) ve sinir_kaynagi eklenir, var olan kampüs boş sınırla kalır;
+    downgrade iki sütunu kaldırır, upgrade geri kurar."""
+    ayar = alembic_ayari(test_url)
+    command.downgrade(ayar, "0004")
+    assert {"sinir", "sinir_kaynagi"}.isdisjoint({c["name"] for c in inspect(motor).get_columns("kampus")})
+    with motor.begin() as b:
+        b.execute(text("INSERT INTO kampus (kod, ad, ayarlar) VALUES ('eski', 'Eski kampüs', '{}')"))
+    command.upgrade(ayar, "head")
+    with motor.begin() as b:
+        assert b.execute(text("SELECT sinir, sinir_kaynagi FROM kampus WHERE kod = 'eski'")).one() == (None, None)
+        b.execute(text("TRUNCATE kampus RESTART IDENTITY CASCADE"))

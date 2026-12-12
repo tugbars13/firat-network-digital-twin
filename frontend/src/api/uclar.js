@@ -13,6 +13,8 @@ export const uclar = {
   // tek cihaz: liste kaydı + model + port doluluğu {kullanilan, kapasite, bos}
   cihazDetay: (kampus, kod) => istek(`${k(kampus)}/cihazlar/${encodeURIComponent(kod)}`),
   binaSekilleri: (kampus) => istek(`${k(kampus)}/bina-sekilleri`),
+  // kampüs sınırı (GeoJSON Feature; ADR-034): yalnız OSM'den içe aktarılan kampüste var, diğerlerinde 404
+  sinir: (kampus) => istek(`${k(kampus)}/sinir`),
   uyarilar: (kampus) => istek(`${k(kampus)}/uyarilar`),
   // analiz panosu (P8a): bina başına 20:1 (eşik ve sıra backend'den) ve N-1 (tek switch arızası, en kötüden iyiye)
   analizKapasite: (kampus) => istek(`${k(kampus)}/analiz/kapasite`),

@@ -44,6 +44,11 @@ class DepoArayuzu(Protocol):
         """3B taban şekilleri (GeoJSON); hiç üretilmediyse None."""
         ...
 
+    def sinir(self) -> dict[str, Any] | None:
+        """Kampüs sınırı: GeoJSON Feature (geometri Polygon/MultiPolygon; properties.kaynak = atıf ve veri tarihi).
+        Bilinmiyorsa None (ADR-034; bugün yalnız OSM'den içe aktarılan kampüslerde var)."""
+        ...
+
     def kablolar(self) -> list[dict[str, Any]]:
         """Bu kampüsün kablo türleri (genel + kampüse özel), kimlik sırasıyla: [{ad, ortam, hiz_gbps,
         azami_uzunluk_m, ...}]. Kablo türü seçimi (alan/kablo_turu.py), kablo–mesafe kuralı ve bağlantı

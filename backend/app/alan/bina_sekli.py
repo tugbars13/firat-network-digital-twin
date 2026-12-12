@@ -15,6 +15,10 @@ Seçenekler (ADR-029): (a) ötele [seçildi]; (b) şekli sil, kutuya düşür (g
 import copy
 from typing import Any
 
+# Bir katın yüksekliği (m): 3B'de bina yüksekliği = kat × 3,5 (Fırat verisiyle aynı oran: BIDB 3 kat = 10,5 m;
+# frontend alan/bina_kutusu.js: KAT_YUKSEKLIGI_M aynı değer). Tasarım varsayımı.
+KAT_YUKSEKLIGI_M = 3.5
+
 
 def _nokta_mi(x: Any) -> bool:
     """GeoJSON konumu: [boylam, enlem] (isteğe bağlı üçüncü değer: yükseklik)."""
@@ -56,4 +60,29 @@ def sekli_kaydir(sekil: dict[str, Any] | None, d_enlem: float, d_boylam: float) 
     for parca in (yeni.get("properties") or {}).get("parcalar") or []:
         for anahtar in ("d_poligon", "delik"):
             _otele(parca.get(anahtar), d_enlem, d_boylam)
+    return yeni
+
+
+def sekli_yukselt(sekil: dict[str, Any] | None, eski_kat: int, yeni_kat: int) -> dict[str, Any] | None:
+    """Kat sayısı değişince şeklin yüksekliklerini aynı oranda ölçekler; YENİ sözlük döndürür (13 Aralık, ADR-034).
+
+    Neden? Yükseklik şekilde saklanır (properties.yukseklik_m, parcalar[*].yukseklik_m). OSM'den gelen binanın katı
+    tasarım varsayımıdır (2); ağ yöneticisi gerçek katı girince 3B'de bina da o kadar yükselmeli, yoksa üç görünüm
+    farklı şey söylerdi. Neden oranla (kat × 3,5 yerine)? Temsilî şablonlarda parçaların yüksekliği farklıdır
+    (kademeli blok, cam bağlantı); oran, parçalar arasındaki farkı korur. properties.kat da yeni değer olur.
+
+    Örnek: 2 kat, yükseklik 7 m → sekli_yukselt(sekil, 2, 5) → yükseklik 17,5 m, kat 5.
+    Şekilsiz bina (None) ya da kat değişmediyse girdi aynen döner."""
+    if sekil is None or eski_kat == yeni_kat or eski_kat < 1:
+        return sekil
+    oran = yeni_kat / eski_kat
+    yeni = copy.deepcopy(sekil)
+    ozellik = yeni.get("properties") or {}
+    if isinstance(ozellik.get("yukseklik_m"), (int, float)):
+        ozellik["yukseklik_m"] = round(ozellik["yukseklik_m"] * oran, 2)
+    for parca in ozellik.get("parcalar") or []:
+        if isinstance(parca.get("yukseklik_m"), (int, float)):
+            parca["yukseklik_m"] = round(parca["yukseklik_m"] * oran, 2)
+    if "kat" in ozellik:
+        ozellik["kat"] = yeni_kat
     return yeni

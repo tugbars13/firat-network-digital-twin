@@ -2,7 +2,7 @@
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useTumBaglantilar, useYazilabilir }
+import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useKampusSiniri, useTumBaglantilar, useYazilabilir }
   from '../api/sorgular.js'
 import { uclar } from '../api/uclar.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
@@ -11,6 +11,7 @@ import { useOnay } from '../durum/Onay.jsx'
 import { useYazma } from '../durum/yazma.js'
 import BinaFormu from '../bilesenler/BinaFormu.jsx'
 import { seciliBinasi } from '../alan/secim.js'
+import { binaPoligonlari, osmSekliVar } from '../alan/harita_sekli.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
 import { useKampus, useSecili } from '../durum/kampus.js'
@@ -32,7 +33,10 @@ export default function GorunumDuzeni({ gorunum }) {
   const qBaglantilar = useBaglantilar(kampus)
   const qSekiller = useBinaSekilleri(kampus)
   const qTumBaglantilar = useTumBaglantilar(kampus, { yalnizOnbellek: true })
-  const sorgular = [qBinalar, qCihazlar, qBaglantilar, ...(gorunum === '3B' ? [qSekiller] : [])]
+  const qSinir = useKampusSiniri(kampus)
+  // Şekiller 13 Aralık'tan beri Harita'da da çizilir (ADR-034): iki görünüm de şekilleri bekler. Sınır beklenmez ve
+  // hatası görünümü durdurmaz (yalnız süs çizgisi; 404 zaten null)
+  const sorgular = [qBinalar, qCihazlar, qBaglantilar, qSekiller]
   const hata = sorgular.find((q) => q.error)?.error
   const yukleniyor = sorgular.some((q) => q.isPending)
 
@@ -118,6 +122,8 @@ export default function GorunumDuzeni({ gorunum }) {
     binaYeri: Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])),
     // şekil listesi yoksa (kampüste hiç şekil yok: 404 → null) bütün binalar şekilsizdir
     sekilsiz: qSekiller.isSuccess ? sekilsizBinalar(binalar, qSekiller.data) : new Set(),
+    sekiller: binaPoligonlari(qSekiller.data),      // 2B: kod → Leaflet çokgeni (şekilsiz bina listede yok)
+    osmAtif: osmSekliVar(qSekiller.data),
   }), [binalar, cihazlar, baglantilar, qSekiller.isSuccess, qSekiller.data])
 
   // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
@@ -141,7 +147,8 @@ export default function GorunumDuzeni({ gorunum }) {
           ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
               kameraKumeleri={turetilmis.kameraKumeleri} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
-              sekilsiz={turetilmis.sekilsiz} duzen={duzen} />}
+              sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
+              sinir={qSinir.data ?? null} duzen={duzen} />}
         <button className={s.panelDugme} onClick={() => setPanelAcik((a) => !a)} aria-expanded={panelAcik}
           aria-label={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'} title={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'}>
           {panelAcik ? '›' : '‹'}

@@ -161,8 +161,22 @@ def test_osm_binasi_tasininca_sekli_aynen_kayar_geri_tasininca_yerine_doner(fira
 def test_konum_disi_duzenleme_sekle_dokunmaz(firat):
     _, c = firat
     once = _sekiller(c)
-    assert c.patch(f"{ADRES}/KUT", json={"ad": "Merkezi Kütüphane", "kat": 5}).status_code == 200
+    assert c.patch(f"{ADRES}/KUT", json={"ad": "Merkezi Kütüphane", "kullanici": 500}).status_code == 200
     assert _sekiller(c) == once
+
+
+def test_kat_degisince_yalniz_yukseklik_olceklenir(firat):
+    """ADR-034 (13 Aralık): kat 4 → 5 olunca 3B yüksekliği 14 → 17,5 m; köşeler, kaynak ve diğer binalar aynı."""
+    _, c = firat
+    once = _sekiller(c)
+    assert c.patch(f"{ADRES}/KUT", json={"ad": "Merkezi Kütüphane", "kat": 5}).status_code == 200
+    sonra = _sekiller(c)
+    assert _koseler(sonra["KUT"]) == _koseler(once["KUT"]) and sonra["KUT"]["geometry"] == once["KUT"]["geometry"]
+    p0, p1 = once["KUT"]["properties"], sonra["KUT"]["properties"]
+    assert (p0["kat"], p0["yukseklik_m"]) == (4, 14.0) and (p1["kat"], p1["yukseklik_m"]) == (5, 17.5)
+    assert [x["yukseklik_m"] for x in p1["parcalar"]] == [17.5] * len(p0["parcalar"])
+    assert p1["kaynak"] == "OpenStreetMap"
+    assert {k: v for k, v in sonra.items() if k != "KUT"} == {k: v for k, v in once.items() if k != "KUT"}
 
 
 def test_sekilsiz_bina_tasininca_yalniz_nokta_degisir(firat):
