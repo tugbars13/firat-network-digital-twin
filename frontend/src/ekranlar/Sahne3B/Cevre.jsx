@@ -9,7 +9,7 @@ const SINIR_RENK = '#22C55E' // 2B Harita'daki kampüs sınırıyla aynı yeşil
 // Zemin adaçayı-gri (14 Aralık, Seviye 1): krem binalardan ve gökyüzünden ayrı ton
 
 // Low-poly ağaç: tek bir gövde + tek bir yaprak külahı. Instancing ile yüzlerce tanesi tek çizimde gider.
-function Agaclar({ noktalar, gece }) {
+export function Agaclar({ noktalar, gece }) {
   const govdeRef = useRef()
   const yaprakRef = useRef()
   useLayoutEffect(() => {
@@ -48,22 +48,26 @@ function Agaclar({ noktalar, gece }) {
 // Kampüs sınırı varsa (OSM'den aktarılan kampüs): zemin sınırın kendi şeklidir, kenarında yeşil çizgi; ağaçlar
 // sınırın içinde. Kare zemin, ızgara, yollar ve yeşil daireler çizilmez: onlar sınırı bilinmeyen kampüs için
 // süs (gerçek yol ya da park verisi değil) ve 2,5 km'lik bir kampüste dev bir kare gibi görünüyordu.
-function SinirZemini({ halkalar, disla, gece }) {
+function SinirZemini({ halkalar, disla, gece, agacsiz }) {
   // halkalar: [[[doğu, kuzey], ...], ...]; dünyada x = doğu, z = -kuzey
   const sekiller = useMemo(
     () => halkalar.map((h) => new THREE.ShapeGeometry(new THREE.Shape(h.map(([x, y]) => new THREE.Vector2(x, y))))),
     [halkalar]
   )
   const agacNoktalari = useMemo(() => {
+    if (agacsiz) return []          // gerçek zemin varsa ağaçlar orman/yeşil alanlara dikilir (Zemin.jsx)
     const xz = halkalar.map((h) => h.map(([x, y]) => [x, -y]))
     const k = sinirKutusu(xz.flat())
     return agacYerlesimi(k, disla, 220, 1337).filter((n) => xz.some((h) => noktaIcinde([n.x, n.y], h)))
-  }, [halkalar, disla])
+  }, [halkalar, disla, agacsiz])
   return (
     <>
       {sekiller.map((g, i) => (
-        <mesh key={`zemin-${i}`} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]} receiveShadow>
-          <meshStandardMaterial color={gece ? SAHNE_3B.zemin.gece : SAHNE_3B.zemin.gunduz} roughness={1} />
+        // Derinlik YAZMAZ ve önce çizilir (renderOrder -1): uzaktan bakınca altındaki/üstündeki düz katmanlarla
+        // (sınır dışı taban, OSM zemini) derinlik çakışması (yatay çizgili titreşme) olmasın (Seviye 2, 14 Aralık)
+        <mesh key={`zemin-${i}`} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]} receiveShadow
+          renderOrder={-1}>
+          <meshStandardMaterial color={gece ? SAHNE_3B.zemin.gece : SAHNE_3B.zemin.gunduz} roughness={1} depthWrite={false} />
         </mesh>
       ))}
       {halkalar.map((h, i) => (
@@ -74,7 +78,7 @@ function SinirZemini({ halkalar, disla, gece }) {
   )
 }
 
-export default function Cevre({ merkezX, merkezZ, boyut, disla, gece, sinirYerel = [] }) {
+export default function Cevre({ merkezX, merkezZ, boyut, disla, gece, sinirYerel = [], agacsiz = false }) {
   const yollar = useMemo(() => ([
     { uzunluk: boyut * 0.85, genislik: 15, pos: [merkezX, merkezZ], rot: 0 },
     { uzunluk: boyut * 0.42, genislik: 13, pos: [merkezX - boyut * 0.18, merkezZ + boyut * 0.12], rot: Math.PI / 2.3 },
@@ -95,7 +99,7 @@ export default function Cevre({ merkezX, merkezZ, boyut, disla, gece, sinirYerel
     [merkezX, merkezZ, boyut, disla]
   )
 
-  if (sinirYerel.length) return <SinirZemini halkalar={sinirYerel} disla={disla} gece={gece} />
+  if (sinirYerel.length) return <SinirZemini halkalar={sinirYerel} disla={disla} gece={gece} agacsiz={agacsiz} />
 
   return (
     <>

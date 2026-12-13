@@ -645,3 +645,21 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - "Mühendislik Fakültesi Havuzu" gibi bir ad, ad kuralı yüzünden "Fakülte" türü alabilir; tür Düzenle ile düzeltilir.
   - 3B'de ~330 bina: kapsam dışı binalar sadeleştirildi; performans `firat-osm` yeniden kurulduktan sonra ölçülür.
   - Uyarı sayıları kampüsten kampüse farklı anlam taşır: kapsam dışı bir binanın sorunu hiç görünmez (bilerek).
+
+## ADR-036 · 3B zemini OpenStreetMap'ten, kampus.ek içinde (3B Seviye 2, 14 Aralık)
+
+- **Bağlam:** 3B sahnede zemin tek renkti; danışman görselliğe önem veriyor. Gerçek yollar, yeşil alanlar, orman, spor sahaları, otoparklar ve su kampüsü tanınır kılar. Kural: 3B yalnız görüntüdür; zemin hiçbir ağ hesabına girmez; yalnız açık veri (OSM, ODbL, atıflı).
+- **Seçenekler:** (a) `kampus.ek["zemin"]` (JSONB; göç yok); (b) ayrı tablo ya da sütun (yeni göç); (c) arayüzün Overpass'a her açılışta doğrudan sorması (sunucu yükü, çevrimdışı çalışmaz, sürüm sabit değil).
+- **Karar:** (a) (Tuğba, 14 Aralık; koşul: boyut 1 MB'ı geçmeyecek). Ölçüm: Fırat sınırı + 200 m kutusu için Overpass yanıtı 416 KB, dönüştürülmüş zemin **207 KB** (688 öğe: 643 yol, 20 yeşil alan, 16 saha, 4 orman, 4 otopark, 1 su; OSM veri tarihi 2026-12-13T21:42:36Z).
+  - `alan/osm_zemin.py` (saf): kutu sorgusu, sınıflandırma (etiket → sınıf; yol genişliği yol sınıfından), kutuya kırpma (çizgi: parça bölme; alan: Sutherland–Hodgman), çoklu alan halkalarını birleştirme, 6 ondalığa yuvarlama.
+  - `servisler/zemin_aktarim_servisi.py`: VAR OLAN kampüse yazar (binalara, ağa, sürüme dokunmaz), `--dosya` ile ağa çıkmadan, `--kaldir` ile geri alınır; `firat` reddedilir (asıl örnek kampüsün verisi değişmez).
+  - `GET /api/kampusler/{kod}/zemin` (yoksa 404); arayüz yalnız 3B açıkken indirir.
+  - 3B: her sınıf tek birleşik geometri (yol şeridi miter eklemli), katmanlar derinlik yazmaz ve sırayla çizilir (uzaktan titreşme yok), sınır dışı yarı saydam soluk örtüyle bastırılır, ağaçlar orman ve yeşil alanlara dikilir (en çok 600), lejantta sınıflar ve atıf.
+- **Gerekçe:** Zemin bütünüyle okunur ve bütünüyle 3B'ye gider; sorgulanmaz, parça parça güncellenmez. Tablo ya da sütun bir göç ve depo kodu getirirdi, karşılığında bir şey kazandırmazdı (YAGNI). Kayıtlı yanıttan aktarma tekrar üretilebilir; testler uydurma örnekle (`tests/alan/osm_zemin_ornek.py`).
+- **Bedeli:**
+  - Kampüs satırı ~200 KB büyür; kampüs listesi `ek`'i okumaz ama satır okunduğunda taşınır.
+  - Yol genişlikleri ve ağaç yoğunluğu görsel varsayımdır (`docs/kaynaklar.md`); çok dar dönüşte şerit miteri sınırlanır.
+  - Kutu kırpması dikdörtgendir; sınır dışındaki öğeler örtüyle soluklaştırılır, silinmez.
+  - Çoklu dış halkalı alanlarda delikler atlanır.
+  - Elazığ'da OSM'de yeşil alan çizimi az: zemin çoğunlukla yollardan oluşur. OSM güncellendikçe yeniden aktarılabilir.
+  - Fırat (asıl) kampüsünde zemin yok: sınırı ve zemini Fırat `firat-osm`'nin yerine geçtiğinde gelir.

@@ -49,6 +49,11 @@ class DepoArayuzu(Protocol):
         Bilinmiyorsa None (ADR-034; bugün yalnız OSM'den içe aktarılan kampüslerde var)."""
         ...
 
+    def zemin(self) -> dict[str, Any] | None:
+        """Kampüs zemini (yol, yeşil alan, orman, saha, otopark, su): GeoJSON FeatureCollection, properties.kaynak atıf.
+        Yalnız 3B görüntü içindir; hiçbir hesap okumaz. Yoksa None (3B Seviye 2, 14 Aralık)."""
+        ...
+
     def kablolar(self) -> list[dict[str, Any]]:
         """Bu kampüsün kablo türleri (genel + kampüse özel), kimlik sırasıyla: [{ad, ortam, hiz_gbps,
         azami_uzunluk_m, ...}]. Kablo türü seçimi (alan/kablo_turu.py), kablo–mesafe kuralı ve bağlantı

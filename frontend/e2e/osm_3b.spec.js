@@ -34,3 +34,24 @@ test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, uzakta yalnız adlı b
   await expect.poll(async () => (await gorunurler(page)).filter((k) => !adlilar.includes(k)).length,
     { timeout: 15000 }).toBeGreaterThan(0)
 })
+
+// Seviye 2 (14 Aralık): zemini aktarılmış kampüste lejantta zemin sınıfları ve OSM atfı; Fırat'ta (zeminsiz) yok
+test('firat-osm 3B zemini: lejantta sınıflar ve atıf; firat zeminsiz', async ({ page, request }) => {
+  const s = await (await request.get(`${API}/saglik`)).json()
+  test.skip(s.veritabani !== 'erişilebilir', 'Veritabanı kapalı (Docker): atlandı')
+  const r = await request.get(`${API}/kampusler/firat-osm/zemin`)
+  test.skip(r.status() !== 200, 'firat-osm zemini aktarılmamış: atlandı')
+  const siniflar = new Set((await r.json()).features.map((f) => f.properties.sinif))
+  expect(siniflar.has('yol')).toBe(true)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/firat-osm/3b')
+  await expect(page.locator('.lejant-zemin')).toContainText('Yol')
+  await expect(page.locator('.lejant-kaynak')).toContainText('Zemin (yol, yeşil alan')
+  await expect(page.locator('.lejant-kaynak')).toContainText('© OpenStreetMap katkıcıları (ODbL)')
+
+  expect((await request.get(`${API}/kampusler/firat/zemin`)).status()).toBe(404)
+  await page.goto('/firat/3b')
+  await expect(page.locator('.lejant')).toBeVisible()
+  await expect(page.locator('.lejant-zemin')).toHaveCount(0)
+})

@@ -13,9 +13,11 @@ import BirlesikBinalar from './BirlesikBinalar.jsx'
 import Kenarlar from './Kenarlar.jsx'
 import Hat from './Hat.jsx'
 import Cevre from './Cevre.jsx'
+import Zemin from './Zemin.jsx'
+import { ZEMIN_ADI, ZEMIN_SIRASI, zeminKatmanlari } from '../../alan/zemin3b.js'
 import Pencereler from './Pencereler.jsx'
 import Etiketler from './Etiketler.jsx'
-import { DURUM_RENK_3B, CEPHE_STILLERI, KAPSAM_DISI_3B, SAHNE_3B } from '../../tasarim/renkler.js'
+import { DURUM_RENK_3B, CEPHE_STILLERI, KAPSAM_DISI_3B, SAHNE_3B, ZEMIN_3B } from '../../tasarim/renkler.js'
 import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
 import { kutuSekli } from '../../alan/bina_kutusu.js'
 import { OMURGA_RENK } from '../../alan/kampus_turetme.js'
@@ -142,8 +144,9 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
 // omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka ve etiket rengi)
 // kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis} (bölgesi olmayan kampüste kumeler boş)
 // sinir: kampüs sınırı (GeoJSON Feature) ya da null; varsa zemin sınır şeklinde çizilir
+// zemin: OSM zemini (GeoJSON FeatureCollection, /zemin) ya da null; varsa yol, yeşil alan … çizilir (Seviye 2)
 export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif = null, kopan, secili, setSecili, toggleKopan, durum,
-  veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null }) {
+  veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null, zemin = null }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(false)
   const [kameraBolgesi, setKameraBolgesi] = useState(TUM) // açılış: yoğun bölgeye odaklı genel bakış (14 Aralık)
@@ -290,6 +293,22 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
     [sinir, merkez]
   )
 
+  // Gerçek zemin (Seviye 2; OSM): yerel metrede katmanlar ve verinin kutusu. Yoksa (Fırat) Cevre'nin eski zemini.
+  const zeminSiniflari = zemin?.properties?.siniflar ?? ZEMIN_SIRASI
+  const zeminKatmani = useMemo(
+    () => (merkez && zemin ? zeminKatmanlari(zemin, (h) => halkaYerelMetre(h, merkez)) : null),
+    [zemin, merkez]
+  )
+  const zeminKutusu = useMemo(() => {
+    const k = zemin?.properties?.kutu
+    if (!merkez || !k) return null
+    const [a, b] = [enlemBoylamMetre(k[0], k[1], merkez), enlemBoylamMetre(k[2], k[3], merkez)]
+    return { minX: a[0], minY: a[1], maxX: b[0], maxY: b[1] }
+  }, [zemin, merkez])
+  const zeminSiniflariVar = zeminKatmani
+    ? zeminSiniflari.filter((s) => zeminKatmani[s] && (zeminKatmani[s].alanlar.length || zeminKatmani[s].seritler.length))
+    : []
+
   // "Tüm kampüs": hedef aynı (binaların ortası), uzaklık binaların köşeleri ekranın %90'ına sığacak kadar
   // (alan/sahne3b.js: kameraUzakligi). Kampüs sınırına değil binalara göre. Bölge görünümleri eski hesapla kalır.
   // 14 Aralık (Seviye 1): açılış ve "Tüm kampüs" = binaların YOĞUN olduğu bölge (taban alanının %80'i; alan/sahne3b.js:
@@ -374,7 +393,9 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
         <IlkKare kapRef={kapRef} />
 
         <Cevre merkezX={merkezX} merkezZ={merkezZ} boyut={Math.max(yaricap, kureYaricap) * 2.8} disla={aglantiDislama} gece={gece}
-          sinirYerel={sinirYerel} />
+          sinirYerel={sinirYerel} agacsiz={!!zeminKatmani} />
+        {zeminKatmani && <Zemin katmanlar={zeminKatmani} siniflar={zeminSiniflari} kutu={zeminKutusu}
+          sinirYerel={sinirYerel} disla={aglantiDislama} gece={gece} />}
         <Pencereler konumlar={pencereKonumlari} gece={gece}
           merkez3B={[merkezX, 10, merkezZ]} esikMesafe={kureYaricap * 1.8} />
 
@@ -462,11 +483,19 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
         </>}
         {veriMerkezi && <div><span className="nokta" style={{ background: OMURGA_RENK.veriMerkezi }} />Veri merkezi ({veriMerkezi})</div>}
         {Object.values(omurgaRenk).includes(OMURGA_RENK.dagitim) && <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>}
+        {zeminSiniflariVar.length > 0 && (
+          <div className="lejant-zemin">
+            {zeminSiniflariVar.map((s) => (
+              <span key={s}><span className="kare" style={{ background: ZEMIN_3B[s][gece ? 1 : 0] }} />{ZEMIN_ADI[s]}</span>
+            ))}
+          </div>
+        )}
         {binaVerisi.some((v) => !v.kapsamda) && <div><span className="nokta" style={{ background: KAPSAM_DISI_3B }} />Ağ kapsamı dışında</div>}
         <div className="lejant-kaynak">
           Bina şekilleri: © OpenStreetMap katkıcıları{overtureAtif ? `, ${overtureAtifMetni(overtureAtif)}` : ''}
           {binaVerisi.some((v) => !v.gercek) ? ' ve temsilî modeller (okunabilirlik için ölçeklenmiş; şekli olmayan bina basit kutu)' : ''}.
           {' '}Gerçek şekiller gerçek ölçektedir; yükseklikler kat sayısından tahminidir; konumlar gerçektir.
+          {zemin && <><br />Zemin (yol, yeşil alan, orman, saha, otopark, su): {zemin.properties?.kaynak ?? '© OpenStreetMap katkıcıları (ODbL)'}. Yol genişlikleri yol sınıfından tahminidir.</>}
         </div>
       </div>
     </div>

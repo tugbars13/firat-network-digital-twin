@@ -15,6 +15,8 @@ export const uclar = {
   binaSekilleri: (kampus) => istek(`${k(kampus)}/bina-sekilleri`),
   // kampüs sınırı (GeoJSON Feature; ADR-034): yalnız OSM'den içe aktarılan kampüste var, diğerlerinde 404
   sinir: (kampus) => istek(`${k(kampus)}/sinir`),
+  // 3B zemini (OSM yol, yeşil alan …; Seviye 2): yalnız zemini aktarılmış kampüste var, diğerlerinde 404
+  zemin: (kampus) => istek(`${k(kampus)}/zemin`),
   uyarilar: (kampus) => istek(`${k(kampus)}/uyarilar`),
   // analiz panosu (P8a): bina başına 20:1 (eşik ve sıra backend'den) ve N-1 (tek switch arızası, en kötüden iyiye)
   analizKapasite: (kampus) => istek(`${k(kampus)}/analiz/kapasite`),

@@ -182,6 +182,11 @@ class SqlDeposu:
             return {"type": "Feature", "properties": {"kampus": self.kampus_kod, "kaynak": k.sinir_kaynagi},
                     "geometry": k.sinir}
 
+    def zemin(self) -> dict[str, Any] | None:
+        """Kampüs zemini: kampus.ek["zemin"] (servisler/zemin_aktarim_servisi.py yazar); yoksa None."""
+        with Session(self.motor) as s:
+            return (s.get(Kampus, self.kampus_id).ek or {}).get("zemin")
+
     # --- yazma (H2, ADR-017) -------------------------------------------------------------------
 
     def uygula(self, degisiklikler: Sequence[VarlikDegisikligi]) -> None:

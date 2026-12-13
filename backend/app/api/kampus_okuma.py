@@ -80,6 +80,18 @@ def okuma_router(model_bagimliligi: Callable[..., KampusModeli], *, onek: str = 
                                             "kampüslerde vardır: servisler/osm_aktarim_servisi.py)")
         return m.sinir
 
+    @r.get("/zemin", tags=topo, summary="Kampüs zemini (GeoJSON; 3B'de yol, yeşil alan, orman, saha, otopark, su)",
+           responses={**OKUMA_HATALARI, 404: {"model": HataYaniti,
+                                              "description": "Kampüs yok ya da bu kampüsün zemini aktarılmamış"}})
+    def zemin(m: KampusModeli = Model):
+        """3B sahnenin zemini: GeoJSON FeatureCollection. Her öğede properties.sinif (yesil, orman, saha, otopark, su,
+        yol) ve çizgilerde properties.genislik (m; yol sınıfından görsel varsayım). properties.kaynak atıftır
+        ("OpenStreetMap, veri tarihi …; © OpenStreetMap katkıcıları (ODbL)"). Yalnız görüntüdür; ağ hesaplarına girmez.
+        Zemini aktarılmamış kampüste 404 (servisler/zemin_aktarim_servisi.py)."""
+        if m.zemin is None:
+            raise HTTPException(404, detail="Bu kampüsün zemini yok (servisler/zemin_aktarim_servisi.py ile eklenir)")
+        return m.zemin
+
     @r.post("/senaryo", tags=analiz, summary="Arıza senaryosunun etkisini hesapla",
             responses={**OKUMA_HATALARI, 400: {"description": "Senaryoda kampüste olmayan cihaz ya da bağlantı kodu "
                                                               "var (gövde: bilinmeyen_cihaz, bilinmeyen_baglanti)"}})

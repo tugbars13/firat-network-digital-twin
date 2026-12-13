@@ -31,6 +31,9 @@ class BellekDeposu:
     def sinir(self):
         return None
 
+    def zemin(self):
+        return None
+
     def kablolar(self):
         return []
 

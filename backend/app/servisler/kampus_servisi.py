@@ -118,6 +118,11 @@ class KampusModeli:
         """Kampüs sınırı (ADR-034); ilk istekte okunur (yalnız Harita ister). Bilinmiyorsa None."""
         return self.depo.sinir()
 
+    @cached_property
+    def zemin(self) -> dict[str, Any] | None:
+        """Kampüs zemini (yalnız 3B ister; ilk istekte okunur). Yoksa None."""
+        return self.depo.zemin()
+
 
 class KampusOnbellegi:
     """Kampüs modellerini kod başına bir kez kurar ve saklar.

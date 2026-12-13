@@ -2,7 +2,7 @@
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useKampusSiniri, useTumBaglantilar, useYazilabilir }
+import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useKampusSiniri, useKampusZemini, useTumBaglantilar, useYazilabilir }
   from '../api/sorgular.js'
 import { uclar } from '../api/uclar.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
@@ -34,6 +34,7 @@ export default function GorunumDuzeni({ gorunum }) {
   const qSekiller = useBinaSekilleri(kampus)
   const qTumBaglantilar = useTumBaglantilar(kampus, { yalnizOnbellek: true })
   const qSinir = useKampusSiniri(kampus)
+  const qZemin = useKampusZemini(kampus, gorunum === '3B')
   // Şekiller 13 Aralık'tan beri Harita'da da çizilir (ADR-034): iki görünüm de şekilleri bekler. Sınır beklenmez ve
   // hatası görünümü durdurmaz (yalnız süs çizgisi; 404 zaten null)
   const sorgular = [qBinalar, qCihazlar, qBaglantilar, qSekiller]
@@ -148,7 +149,7 @@ export default function GorunumDuzeni({ gorunum }) {
         {gorunum === '3B'
           ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
               overtureAtif={turetilmis.overtureAtif}
-              kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} />
+              kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} zemin={qZemin.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
               sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
               overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen} />}

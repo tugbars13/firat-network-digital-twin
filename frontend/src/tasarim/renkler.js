@@ -35,6 +35,18 @@ export const SAHNE_3B = {
 }
 export const DURUM_KARISIM = 0.38
 
+// 3B zemin katmanları (Seviye 2, 14 Aralık; OSM verisi, renkler görsel tercih). [gündüz, gece]
+export const ZEMIN_3B = {
+  disarisi: ['#DDDED6', '#252A30'],   // kampüs sınırının dışı: soluk, sade (örtü rengi)
+  yesil: ['#A3BE8C', '#34473A'],
+  orman: ['#7E9F6C', '#2A3C2F'],
+  saha: ['#8CBB6E', '#30483A'],
+  otopark: ['#CBC8BF', '#3B3F45'],
+  su: ['#8FB8D8', '#24394D'],
+  yol: ['#EEECE5', '#6E7785'],
+}
+export const DISARI_ORTU_OPAKLIK = 0.62
+
 // Kablo renkleri (arayuz_tasarimi.md bölüm 1 "Kablo çizimi"): tek modlu mavi, çok modlu mor, bakır gri.
 // Çok modlu için tasarımdaki "taslakta değişen" morundan (#A78BFA) ayrı bir ton seçildi: H4'te taslak vurgusuyla karışmasın.
 export const KABLO_RENK = {

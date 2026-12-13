@@ -77,6 +77,12 @@ export const useBinaSekilleri = (kampus) => useQuery(kampusSorgusu(kampus, 'bina
 export const useKampusSiniri = (kampus) => useQuery(kampusSorgusu(kampus, 'sinir', () =>
   uclar.sinir(kampus).catch((h) => { if (h.durum === 404) return null; throw h })))
 
+// 3B zemini (Seviye 2): zemini olmayan kampüste 404 normaldir, null döner. Yalnız 3B açıkken indirilir (~200 KB)
+export const useKampusZemini = (kampus, acik = true) => useQuery({
+  ...kampusSorgusu(kampus, 'zemin', () => uclar.zemin(kampus).catch((h) => { if (h.durum === 404) return null; throw h })),
+  enabled: !!kampus && acik,
+})
+
 // Senaryo hiçbir şey yazmaz ama POST'tur; girdiye göre anahtarlanır (aynı senaryo tekrar hesaplanmaz)
 export const useSenaryo = (kampus, arizali, kopan) => useQuery({
   ...kampusSorgusu(kampus, 'senaryo', () => uclar.senaryo(kampus, arizali, kopan)),
