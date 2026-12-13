@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
 
+from backend.app.alan.ag_kapsami import kapsam_disi_kodlar
 from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, binalari_yenile, hesaplanan_sutunlar
 from backend.app.alan.depo_arayuzu import DepoArayuzu, Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik, farki_uygula
@@ -142,14 +143,27 @@ class AgModeli:
         return {d["device_id"]: d["building_id"] for d in self.cihazlar}
 
     @cached_property
+    def kapsam_disi(self) -> frozenset[str]:
+        """Ağ kapsamı dışındaki binalar (ADR-035, alan/ag_kapsami.py): analiz uyarılarına ve özet sayaçlarına girmez."""
+        return kapsam_disi_kodlar(self.binalar)
+
+    @cached_property
     def spof_listesi(self) -> list[dict[str, Any]]:
-        """Tek hata noktaları (alan/senaryolar.py: spof). Özet ve SPOF kuralı paylaşır; model başına bir kez."""
-        return spof(self.ctx)
+        """Tek hata noktaları (alan/senaryolar.py: spof). Özet ve SPOF kuralı paylaşır; model başına bir kez.
+        Kapsam dışı binalar listeden çıkarılır (ADR-035); yalnız onları koparan eleman SPOF sayılmaz."""
+        if not self.kapsam_disi:
+            return spof(self.ctx)
+        sonuc = []
+        for x in spof(self.ctx):
+            binalar = [b for b in x["cevrimdisi_bina"] if b not in self.kapsam_disi]
+            if binalar:
+                sonuc.append({**x, "cevrimdisi_bina": binalar})
+        return sonuc
 
     @cached_property
     def asiri_abonelik(self) -> list[str]:
         """Aktif-pasif çalışmada 20:1'i aşan binalar (alan/kapasite.py). Özet ve 20:1 kuralı paylaşır."""
-        return list(capacity_ext(self.ctx)["ihlal_20_1_aktif_pasif"])
+        return [b for b in capacity_ext(self.ctx)["ihlal_20_1_aktif_pasif"] if b not in self.kapsam_disi]
 
     def varsayilan_model(self, tur: str) -> str | None:
         """Türün varsayılan modeli: katalogda o türün İLK kaydı (genel tohum önce gelir). Yoksa None."""
@@ -206,9 +220,10 @@ class AgModeli:
         birincil, yedek = uplinks(self.ctx)
         return {
             "spof": len(self.spof_listesi),
-            "yedeksiz_bina": sum(1 for b in birincil.keys() ^ yedek.keys() if b != self.ctx.veri_merkezi),
+            "yedeksiz_bina": sum(1 for b in birincil.keys() ^ yedek.keys()
+                                 if b != self.ctx.veri_merkezi and b not in self.kapsam_disi),
             "asiri_abonelik_20_1": len(self.asiri_abonelik),
-            "cevrimdisi_bina": len(self.ctx.impact()["cevrimdisi"]),
+            "cevrimdisi_bina": sum(1 for b in self.ctx.impact()["cevrimdisi"] if b not in self.kapsam_disi),
         }
 
 

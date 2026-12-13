@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 from threading import Lock
 from typing import Any
 
+from backend.app.alan.harita_kaynakli_kampus import AD_ELLE, ad_kaynagi_guncellemesi
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.baglanti_adaylari import AdayListesi, baglanti_adaylari
 from backend.app.alan.baglanti_turu import baglanti_turu_bul, eksik_rol, gruptaki_roller, ust_hat_grubu
@@ -185,8 +186,13 @@ class TopolojiServisi:
         Örnek: servis.bina_ekle("ornek-b", {"kod": "SPR", "ad": "Spor salonu", "kat": "2", ...})
                → kayit = {"kod": "SPR", ..., "ap_onerilen": 4, "sw_onerilen": 2}
         """
-        return self._isle(kampus_kod, lambda ag: [("bina", Degisiklik("ekle", satir["kod"], dict(satir)))],
-                          lambda sonra: bina_kaydi(sonra, satir["kod"]))
+        def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
+            veri = dict(satir)
+            # ADR-035: ad kaynağı izlenen kampüste (haritadan kurulan) elle eklenen binanın adı "elle"dir
+            if any("ad_kaynagi" in b for b in ag.binalar):
+                veri.setdefault("ad_kaynagi", AD_ELLE)
+            return [("bina", Degisiklik("ekle", satir["kod"], veri))]
+        return self._isle(kampus_kod, uret, lambda sonra: bina_kaydi(sonra, satir["kod"]))
 
     def bina_guncelle(self, kampus_kod: str, kod: str, alanlar: Satir) -> YazmaSonucu:
         """Binanın verilen alanlarını değiştirir (kod değişmez). Bina yoksa 404.
@@ -196,7 +202,9 @@ class TopolojiServisi:
         kablo-mesafe UYARIsı döner (KabloMesafeSiniri, ADR-022); kayıt engellenmez."""
         def uret(ag: AgModeli) -> list[VarlikDegisikligi]:
             eski = _bina_var_mi(ag, kod)
-            liste: list[VarlikDegisikligi] = [("bina", Degisiklik("guncelle", kod, dict(alanlar)))]
+            # ADR-035: ad elle değişince ad kaynağı "elle" olur (yalnız ad kaynağı izlenen binada)
+            veri = {**alanlar, **ad_kaynagi_guncellemesi(eski, alanlar)}
+            liste: list[VarlikDegisikligi] = [("bina", Degisiklik("guncelle", kod, veri))]
             if alanlar.keys() & {"enlem", "boylam"}:
                 liste += k9_degisiklikleri(ag, kod, {**eski, **alanlar}, ag.kural_ayari.guzergah_katsayisi)
             return liste

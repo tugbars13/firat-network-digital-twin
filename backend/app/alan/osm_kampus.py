@@ -20,18 +20,18 @@ Kurallar (13 Aralık kararları; docs/mimari_kararlar.md ADR-034):
 - Kullanıcı 0 (bilinmiyor; ağ yöneticisi girer), kritik değil, veri merkezi yok, bölge boş. Cihaz ve kablo eklenmez.
 - Kaynak: © OpenStreetMap katkıcıları, ODbL. Atıf kampüs açıklamasında, sınırda ve her bina şeklinde durur.
 """
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.app.alan.bina_sekli import KAT_YUKSEKLIGI_M
 from backend.app.alan.bina_turu import BinaTuru
+# Ortak geometri ve kampüs kurulumu (ADR-035: OSM ve Overture aynı kuralları kullanır). alan_merkezi ve alan_m2
+# buradan da dışa verilir (eski içe aktarmalar ve testler değişmesin).
+from backend.app.alan.harita_kaynakli_kampus import (Halka, KaynakBina, Parca, alan_m2, alan_merkezi,  # noqa: F401
+                                                     binalari_kur, icinde_mi, kapat)
 
 OSM_ATIF = "© OpenStreetMap katkıcıları (ODbL)"
 OSM_KAYNAGI = "OpenStreetMap"          # şekil kaynağı; 3B sahnesi bu değerle "gerçek şekil" olduğunu anlar
 VARSAYILAN_KAT = 2                     # tasarım varsayımı: OSM'de building:levels yoksa (docs/kaynaklar.md)
-SERIT_M = 100                          # numaralamada kuzey–güney şerit genişliği
-M_DERECE_ENLEM = 111320                # bir enlem derecesi ≈ 111,32 km
 
 
 class OsmKampusHatasi(ValueError):
@@ -69,10 +69,22 @@ def overpass_sorgusu(sinir: OsmKimligi, zaman_asimi_sn: int = 90) -> str:
             f"(.s;way[\"building\"](area.k);relation[\"building\"](area.k););out geom tags;")
 
 
-# --- geometri (saf; küçük alanlarda düzlem yaklaşımı yeterli) -------------------------------------
+def sinir_sorgusu(sinir: OsmKimligi, zaman_asimi_sn: int = 60) -> str:
+    """Yalnız kampüs sınırını geometrisiyle isteyen sorgu (Overture kaynağında binalar Overture'dan gelir, ADR-035)."""
+    oge = "way" if sinir.tur == "way" else "rel"
+    return f"[out:json][timeout:{zaman_asimi_sn}];{oge}({sinir.no});out geom tags;"
 
-Halka = list[tuple[float, float]]      # [(boylam, enlem), ...], ilk nokta sonda tekrar EDİLMEZ
 
+def sinir_cikar(yanit: dict[str, Any], sinir: OsmKimligi) -> tuple[dict[str, Any], str]:
+    """Overpass yanıtından kampüs sınırı: (GeoJSON geometrisi, OSM veri tarihi). Sınır yoksa OsmKampusHatasi.
+    Hem tam OSM yanıtıyla (binalar dahil) hem yalnız sınır yanıtıyla çalışır."""
+    oge = next((e for e in yanit.get("elements") or [] if e.get("type") == sinir.tur and e.get("id") == sinir.no), None)
+    if oge is None:
+        raise OsmKampusHatasi(f"yanıtta kampüs sınırı {sinir} yok (kimlik doğru mu? OSM'de silinmiş olabilir)")
+    return _sinir_geojson(oge), (yanit.get("osm3s") or {}).get("timestamp_osm_base", "bilinmiyor")
+
+
+# --- Overpass geometrisi → halka -----------------------------------------------------------------
 
 def _halka(geometri: list[dict[str, float]]) -> Halka:
     """Overpass 'geometry' listesi → kapalılık tekrarı atılmış (boylam, enlem) halkası."""
@@ -86,64 +98,7 @@ def _kapali_mi(geometri: list[dict[str, float]]) -> bool:
     return len(geometri) >= 4 and geometri[0] == geometri[-1]
 
 
-def _isaretli_alan(h: Halka) -> float:
-    """Ayakkabı bağı (shoelace) formülü, derece² cinsinden; işaret yön bilgisidir."""
-    return sum(h[i - 1][0] * h[i][1] - h[i][0] * h[i - 1][1] for i in range(len(h))) / 2
-
-
-def _alan_ve_merkez(h: Halka) -> tuple[float, float, float]:
-    """(|alan|, merkez boylam, merkez enlem). Alan sıfırsa köşe ortalaması."""
-    a = _isaretli_alan(h)
-    if abs(a) < 1e-18:
-        return 0.0, sum(p[0] for p in h) / len(h), sum(p[1] for p in h) / len(h)
-    cx = cy = 0.0
-    for i in range(len(h)):
-        (x0, y0), (x1, y1) = h[i - 1], h[i]
-        k = x0 * y1 - x1 * y0
-        cx += (x0 + x1) * k
-        cy += (y0 + y1) * k
-    return abs(a), cx / (6 * a), cy / (6 * a)
-
-
-def alan_merkezi(parcalar: list[tuple[Halka, list[Halka]]]) -> tuple[float, float]:
-    """Dış halkalardan iç halkalar (avlu) çıkarılarak alan ağırlıklı merkez: (enlem, boylam).
-
-    Neden derece üzerinde hesap doğru? Küçük bir alanda boylam/enlem → metre dönüşümü doğrusaldır (afin); afin
-    dönüşüm merkezi korur. Örnek: 0..2 × 0..1 dikdörtgenin merkezi (0,5, 1,0)."""
-    toplam = sx = sy = 0.0
-    for dis, delikler in parcalar:
-        for h, isaret in [(dis, 1)] + [(d, -1) for d in delikler]:
-            a, cx, cy = _alan_ve_merkez(h)
-            toplam += isaret * a
-            sx += isaret * a * cx
-            sy += isaret * a * cy
-    if toplam <= 0:     # bozuk/çizgi şekil: bütün köşelerin ortalaması
-        noktalar = [p for dis, _ in parcalar for p in dis]
-        return sum(p[1] for p in noktalar) / len(noktalar), sum(p[0] for p in noktalar) / len(noktalar)
-    return sy / toplam, sx / toplam
-
-
-def alan_m2(parcalar: list[tuple[Halka, list[Halka]]]) -> float:
-    """Taban alanı (m²), avlular çıkarılmış. Yalnız bilgi amaçlı (özet ve test)."""
-    if not parcalar:
-        return 0.0
-    enlem = parcalar[0][0][0][1]
-    olcek = M_DERECE_ENLEM * M_DERECE_ENLEM * math.cos(math.radians(enlem))
-    return sum(_alan_ve_merkez(d)[0] - sum(_alan_ve_merkez(x)[0] for x in dl) for d, dl in parcalar) * olcek
-
-
-def _icinde_mi(nokta: tuple[float, float], h: Halka) -> bool:
-    """Işın atma: (boylam, enlem) noktası halkanın içinde mi?"""
-    x, y = nokta
-    ic = False
-    for i in range(len(h)):
-        (x1, y1), (x2, y2) = h[i], h[i - 1]
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
-            ic = not ic
-    return ic
-
-
-def _parcalar(oge: dict[str, Any]) -> tuple[list[tuple[Halka, list[Halka]]], int]:
+def _parcalar(oge: dict[str, Any]) -> tuple[list[Parca], int]:
     """Bir OSM bina öğesinin (dış halka, iç halkalar) listesi ve atlanan (kapanmamış) üye sayısı.
 
     way: tek dış halka. relation (multipolygon): her KAPALI 'outer' üye bir parça, her kapalı 'inner' üye
@@ -161,9 +116,9 @@ def _parcalar(oge: dict[str, Any]) -> tuple[list[tuple[Halka, list[Halka]]], int
             atlanan += 1
             continue
         (dislar if u["role"] == "outer" else icler).append(_halka(g))
-    parcalar: list[tuple[Halka, list[Halka]]] = [(d, []) for d in dislar]
+    parcalar: list[Parca] = [(d, []) for d in dislar]
     for ic in icler:
-        sahip = next((p for p in parcalar if _icinde_mi(ic[0], p[0])), None)
+        sahip = next((p for p in parcalar if icinde_mi(ic[0], p[0])), None)
         if sahip is None:
             atlanan += 1
         else:
@@ -176,14 +131,10 @@ def _sinir_geojson(oge: dict[str, Any]) -> dict[str, Any]:
     parcalar, _ = _parcalar(oge)
     if not parcalar:
         raise OsmKampusHatasi(f"{oge['type']}/{oge['id']}: kampüs sınırı kapalı bir alan değil")
-    poligonlar = [[_kapat(d)] + [_kapat(x) for x in dl] for d, dl in parcalar]
+    poligonlar = [[kapat(d)] + [kapat(x) for x in dl] for d, dl in parcalar]
     if len(poligonlar) == 1:
         return {"type": "Polygon", "coordinates": poligonlar[0]}
     return {"type": "MultiPolygon", "coordinates": poligonlar}
-
-
-def _kapat(h: Halka) -> list[list[float]]:
-    return [[x, y] for x, y in h] + [[h[0][0], h[0][1]]]
 
 
 # --- etiketler → bina alanları -------------------------------------------------------------------
@@ -253,6 +204,19 @@ class OsmKampusu:
         """Sınırın ve kampüs açıklamasının kaynak satırı."""
         return f"{OSM_KAYNAGI} {self.sinir_kimligi}, veri tarihi {self.osm_tarihi}; {OSM_ATIF}"
 
+    @property
+    def aciklama(self) -> str:
+        """Kampüs açıklaması (servis yazar; Overture sonucu da aynı adla verir)."""
+        return (f"Binalar ve kampüs sınırı OpenStreetMap'ten içe aktarıldı ({self.kaynak_metni}). Konumlar ve şekiller "
+                f"OSM'dendir; ağ (cihaz, kablo) ve kullanıcı sayıları sentetiktir. OSM'de kat etiketi olmayan "
+                f"binalarda kat tasarım varsayımıdır. Binalar ağ kapsamı dışında başlar (ADR-035).")
+
+    @property
+    def ek(self) -> dict[str, Any]:
+        """kampus.ek'e yazılacak kaynak bilgisi."""
+        return {"kaynak": "osm", "osm": {"sinir": str(self.sinir_kimligi), "veri_tarihi": self.osm_tarihi,
+                                         "bina": len(self.binalar)}}
+
 
 def osm_kampusu_donustur(yanit: dict[str, Any], sinir: OsmKimligi, *, varsayilan_kat: int = VARSAYILAN_KAT,
                          kod_oneki: str = "B") -> OsmKampusu:
@@ -267,7 +231,7 @@ def osm_kampusu_donustur(yanit: dict[str, Any], sinir: OsmKimligi, *, varsayilan
     sonuc = OsmKampusu(sinir_kimligi=sinir, sinir=_sinir_geojson(sinir_ogesi),
                        osm_tarihi=(yanit.get("osm3s") or {}).get("timestamp_osm_base", "bilinmiyor"))
 
-    adaylar = []
+    adaylar: list[KaynakBina] = []
     for e in ogeler:
         etiketler = e.get("tags") or {}
         if "building" not in etiketler or (e.get("type") == sinir.tur and e.get("id") == sinir.no):
@@ -277,39 +241,18 @@ def osm_kampusu_donustur(yanit: dict[str, Any], sinir: OsmKimligi, *, varsayilan
         parcalar = [p for p in parcalar if len(p[0]) >= 3]
         if not parcalar:
             continue
-        enlem, boylam = alan_merkezi(parcalar)
-        adaylar.append((e, etiketler, parcalar, enlem, boylam))
-    if not adaylar:
-        raise OsmKampusHatasi(f"{sinir} sınırı içinde building=* etiketli çizim yok")
-
-    # Kuzeyden güneye şerit, şerit içinde batıdan doğuya; eşitlikte OSM kimliği (tekrarlanabilir sıra)
-    adaylar.sort(key=lambda a: (-round(a[3] * M_DERECE_ENLEM / SERIT_M), a[4], a[0]["type"], a[0]["id"]))
-    genislik = max(2, len(str(len(adaylar))))
-    for no, (e, etiketler, parcalar, enlem, boylam) in enumerate(adaylar, 1):
-        kod = f"{kod_oneki}{no:0{genislik}d}"
         kimlik = f"{e['type']}/{e['id']}"
         kat, osmden = kat_cikar(etiketler, varsayilan_kat)
-        sonuc.varsayilan_katli += not osmden
-        ad = etiketler.get("name") or etiketler.get("name:tr") or f"Bina {no}"
-        sonuc.binalar.append({
-            "kod": kod, "ad": ad, "tur": bina_turu_cikar(etiketler).value, "kat": kat, "kullanici": 0,
-            "kritik": False, "enlem": round(enlem, 7), "boylam": round(boylam, 7),
-            "konum_kaynagi": f"{OSM_KAYNAGI} şekil merkezi ({kimlik})",
+        adaylar.append(KaynakBina(
+            parcalar=parcalar, ad=etiketler.get("name") or etiketler.get("name:tr") or None, ad_kaynagi=OSM_KAYNAGI,
+            tur=bina_turu_cikar(etiketler), kat=kat, kat_kaynaktan=osmden, sira=(e["type"], e["id"]),
+            konum_kaynagi=f"{OSM_KAYNAGI} şekil merkezi ({kimlik})", sekil_kaynagi=OSM_KAYNAGI, atif=OSM_ATIF,
+            sablon="OSM",
             # Kaynağa dair değişmeyen bilgiler: içe aktarma anındaki OSM etiketleri ve kat etiketi vardı mı.
             # (Kat sonradan elle değişse de bu bilgiler doğru kalır; "şu anki kat varsayım mı" sorusu için değil.)
-            "ek": {"osm": kimlik, "osm_etiketleri": etiketler, "osm_kat_etiketi": osmden},
-        })
-        yukseklik = round(kat * KAT_YUKSEKLIGI_M, 2)
-        sonuc.sekiller[kod] = {
-            "type": "Feature",
-            "properties": {
-                "kod": kod, "ad": ad, "kaynak": OSM_KAYNAGI, "osm": kimlik, "atif": OSM_ATIF, "sablon": "OSM",
-                "kat": kat, "yukseklik_m": yukseklik,
-                "parcalar": [{"d_poligon": _kapat(d), "delik": [_kapat(x) for x in dl] or None,
-                              "yukseklik_m": yukseklik, "cam": False} for d, dl in parcalar],
-            },
-            "geometry": ({"type": "Polygon", "coordinates": [_kapat(parcalar[0][0])] + [_kapat(x) for x in parcalar[0][1]]}
-                         if len(parcalar) == 1 else
-                         {"type": "MultiPolygon", "coordinates": [[_kapat(d)] + [_kapat(x) for x in dl] for d, dl in parcalar]}),
-        }
+            ek={"osm": kimlik, "osm_etiketleri": etiketler, "osm_kat_etiketi": osmden},
+            sekil_ek={"osm": kimlik}))
+    if not adaylar:
+        raise OsmKampusHatasi(f"{sinir} sınırı içinde building=* etiketli çizim yok")
+    sonuc.binalar, sonuc.sekiller, sonuc.varsayilan_katli = binalari_kur(adaylar, kod_oneki)
     return sonuc

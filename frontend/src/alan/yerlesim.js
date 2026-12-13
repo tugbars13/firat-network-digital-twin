@@ -12,6 +12,7 @@
 //
 // Neden elle? Aynı veri her zaman aynı resmi verir (jüriye anlatması ve test etmesi kolay); bağımlılık yok.
 // Bedeli: kablo çakışmalarını en aza indirmez (dagre/elk bunu yapar; gerekirse grup içi için elk, ADR-027).
+import { kapsamdaMi } from './ag_kapsami.js'
 
 export const OLCU = {
   cihaz: { g: 172, y: 52 },
@@ -97,9 +98,10 @@ export function mantiksalGorunum(binalar, cihazlar, baglantilar, secenekler = {}
   const apSahibi = apSahipleri(cihazTuru, baglantilar)
   const binaKaydi = Object.fromEntries(binalar.map((b) => [b.kod, b]))
 
-  // Gruplar: her bina (cihazı olmayan yeni bina da boş grup olarak görünür) + kaydı olmayan bina kodları
+  // Gruplar: ağ kapsamındaki her bina (cihazı olmayan yeni bina da boş grup olarak görünür) + kaydı olmayan bina kodları.
+  // Kapsam dışı bina (ADR-035; haritadan gelen ≈300 bina) grup olarak çizilmez: ağı yoktur, cihaz da eklenemez.
   const uyeler = {}
-  binalar.forEach((b) => { uyeler[b.kod] = [] })
+  binalar.filter(kapsamdaMi).forEach((b) => { uyeler[b.kod] = [] })
   const katman = { CORE: [], DISTRIBUTION: [] }
   cihazlar.forEach((d) => {
     if (KATMAN_DISI.has(d.tur)) katman[d.tur].push(d)

@@ -2,13 +2,25 @@ import { useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { kodHash, sinirKutusu } from './geo3d.js'
+import { catiRengiCinsi } from '../../alan/sahne3b.js'
+import { DURUM_KARISIM, DURUM_RENK_3B, KAPSAM_DISI_3B, SAHNE_3B } from '../../tasarim/renkler.js'
 
 const DURUM_HALKA = { ayakta: '#4FAE6C', kismi: '#E08E2E', cevrimdisi: '#D1453B', yedekte: '#4FAE6C' }
 const CAM_RENK = '#9FC3D9'
-const KIREMIT_RENK = '#B5603F'
-const DUZ_CATI_RENK = '#DAD6CC'
-const PARAPET_RENK = '#C7C2B5'
-const TONOZ_RENK = '#93A7B5'
+// Çatılar koyu gri (14 Aralık, Seviye 1): krem cepheyle karşıtlık, kuş bakışında şekli okutur
+// Çatı rengi bina türüne göre (alan/sahne3b.js: catiRengiCinsi; görsel tercih): kiremit ya da gri
+const DUZ_CATI_RENK = SAHNE_3B.cati.gunduz
+const catiRengi = (veri) => (catiRengiCinsi(veri.tur) === 'kiremit' ? SAHNE_3B.kiremit : DUZ_CATI_RENK)
+const PARAPET_RENK = '#646A72'
+const TONOZ_RENK = '#6E7780'
+
+/** Cephe rengi: krem taban; kapsamdaki binada durum rengi DURUM_KARISIM oranında karışır, kapsam dışında soluk krem. */
+export function cepheRengi(veri) {
+  if (veri.kapsamda === false) return KAPSAM_DISI_3B
+  const c = new THREE.Color(veri.cepheStili.duvar)
+  c.lerp(new THREE.Color(DURUM_RENK_3B[veri.durum] ?? DURUM_RENK_3B.ayakta), DURUM_KARISIM)
+  return `#${c.getHexString()}`
+}
 
 function parcaShape(p) {
   return new THREE.Shape(p.disYerel.map(([x, y]) => new THREE.Vector2(x, y)))
@@ -68,11 +80,11 @@ function canatCatisiGeometrisi(w, d, rh) {
 
 // Sınır kutusunu doldurmayan parçanın (döndürülmüş, L, ince uzun OSM şekli) çatısı: şeklin kendisi, ince ve düz.
 // Kutuya göre kurulan kiremit/düz çatı bu parçalarda binadan taşıyordu (B55 kahverengi eşkenar dörtgen, TEK).
-function SekilCatisi({ p }) {
+function SekilCatisi({ p, renk }) {
   const geometry = useMemo(() => new THREE.ExtrudeGeometry(parcaShape(p), { depth: 0.4, bevelEnabled: false, steps: 1 }), [p])
   return (
     <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]} position={[0, p.yukseklik, 0]} castShadow receiveShadow>
-      <meshStandardMaterial color={DUZ_CATI_RENK} roughness={0.9} />
+      <meshStandardMaterial color={renk} roughness={0.9} />
     </mesh>
   )
 }
@@ -80,7 +92,7 @@ function SekilCatisi({ p }) {
 // Opak bir kanadın üstüne, türüne göre çatı (kiremit/tonoz/düz+parapet) ve küçük teknik
 // üniteler ekler. HER KANAT kendi çatısını alır (L/U/avlu'da artık her parça basit bir
 // dikdörtgen olduğu için bu otomatik olarak doğru çalışır).
-function Cati({ p, cins, kod, veriMerkezi }) {
+function Cati({ p, cins, kod, veriMerkezi, renk }) {
   const sinir = useMemo(() => sinirKutusu(p.disYerel), [p])
   const genislik = sinir.maxX - sinir.minX
   const derinlik = sinir.maxY - sinir.minY
@@ -98,7 +110,7 @@ function Cati({ p, cins, kod, veriMerkezi }) {
     return (
       <group position={[mx, p.yukseklik, mz]} rotation={[0, genislik >= derinlik ? 0 : Math.PI / 2, 0]}>
         <mesh geometry={geometry} castShadow>
-          <meshStandardMaterial color={KIREMIT_RENK} roughness={0.8} side={THREE.DoubleSide} />
+          <meshStandardMaterial color={renk} roughness={0.8} side={THREE.DoubleSide} />
         </mesh>
       </group>
     )
@@ -130,7 +142,7 @@ function Cati({ p, cins, kod, veriMerkezi }) {
     <group position={[mx, p.yukseklik, mz]}>
       <mesh castShadow receiveShadow>
         <boxGeometry args={[genislik * 1.01, 0.4, derinlik * 1.01]} />
-        <meshStandardMaterial color={DUZ_CATI_RENK} roughness={0.9} />
+        <meshStandardMaterial color={renk} roughness={0.9} />
       </mesh>
       {/* parapet: çatı kenarını çevreleyen alçak duvarcık, "düz gri levha" izlenimini kırar */}
       <mesh position={[0, 0.55, derinlik / 2 - parapetKalinlik / 2]} castShadow>
@@ -208,18 +220,20 @@ export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegi
           onPointerOver={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}>
-          <Parca p={p} duvarRenk={veri.cepheStili.duvar} renkBindirme={hoverli ? '#DCE6FF' : secili ? '#E7E2F5' : null} />
-          {!p.cam && (p.cati === 'sekil' ? <SekilCatisi p={p} />
-            : <Cati p={p} cins={p.cati} kod={veri.kod} veriMerkezi={veri.veriMerkezi} />)}
+          <Parca p={p} duvarRenk={cepheRengi(veri)}
+            renkBindirme={hoverli ? '#DCE6FF' : secili ? '#E7E2F5' : null} />
+          {!p.cam && (p.cati === 'sekil' ? <SekilCatisi p={p} renk={catiRengi(veri)} />
+            : <Cati p={p} cins={p.cati} kod={veri.kod} veriMerkezi={veri.veriMerkezi} renk={catiRengi(veri)} />)}
         </group>
       ))}
 
-      <GirisSacagi anaParca={anaParca} />
+      {/* Kapsam dışı bina (ADR-035): giriş saçağı ve durum halkası yok (ağı yok; ≈300 binada da hafif kalsın) */}
+      {veri.kapsamda !== false && <GirisSacagi anaParca={anaParca} />}
 
-      <mesh ref={ringRef} position={[govde.merkez[0], 0.08, govde.merkez[1]]} rotation={[-Math.PI / 2, 0, 0]}>
+      {veri.kapsamda !== false && <mesh ref={ringRef} position={[govde.merkez[0], 0.08, govde.merkez[1]]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[ringYaricap * 0.88, ringYaricap, 48]} />
         <meshBasicMaterial color={DURUM_HALKA[veri.durum]} transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
+      </mesh>}
 
       {veri.omurgaRenk && (
         <mesh position={[govde.merkez[0], veri.yukseklikUst + 0.6, govde.merkez[1]]} rotation={[-Math.PI / 2, 0, 0]}>

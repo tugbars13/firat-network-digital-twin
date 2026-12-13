@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
-import { DURUM_RENK, ETKISIZ_RENK } from '../../tasarim/renkler.js'
+import { DURUM_RENK, ETKISIZ_RENK, KAPSAM_DISI_KENAR, KAPSAM_DISI_RENK } from '../../tasarim/renkler.js'
+import { overtureAtifMetni } from '../../alan/harita_sekli.js'
+import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import { konum, zeminTercihiOku, zeminTercihiYaz } from '../../alan/harita_duzenleme.js'
 import { geometriPoligonlari } from '../../alan/harita_sekli.js'
 
@@ -34,6 +36,17 @@ function TasimaIsareti({ tasima, onSurukle }) {
       <Tooltip direction="top" offset={[0, -14]} permanent className="etiket">{tasima.kod}</Tooltip>
     </Marker>
   )
+}
+
+// Overture atfı (ADR-035; ODbL): şekillerden biri Overture'dan geliyorsa sürüm ve kaynak veri setleriyle görünür.
+function Atif({ metin }) {
+  const map = useMap()
+  useEffect(() => {
+    if (!metin || !map.attributionControl) return undefined
+    map.attributionControl.addAttribution(metin)
+    return () => map.attributionControl.removeAttribution(metin)
+  }, [metin, map])
+  return null
 }
 
 // OSM atfı (ODbL): bina şekli ya da sınır OSM'den geliyorsa OSM zemini kapalıyken de görünür. Leaflet atıfları sayaçla tutar;
@@ -96,7 +109,8 @@ function BoyutIzle() {
 // tasimaKaydet, vazgec} (durum GorunumDuzeni'nde). Taşırken yalnız bina noktası sürüklenir; Kaydet'e kadar gerçek veri
 // değişmez (eski yer soluk kalır, hatlar yerinde). sekilsiz: şekli olmayan binaların kodları (Set).
 export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
-  simAktif = false, yedekHatlar = [], sekilsiz = new Set(), sekiller = {}, sinir = null, osmAtif = false, duzen = null }) {
+  simAktif = false, yedekHatlar = [], sekilsiz = new Set(), sekiller = {}, sinir = null, osmAtif = false, overtureAtif = null,
+  duzen = null }) {
   const [osm, setOsm] = useState(() => zeminTercihiOku(globalThis.localStorage))
   const osmDegistir = () => { zeminTercihiYaz(globalThis.localStorage, !osm); setOsm(!osm) }
   const tasima = duzen?.tasima ?? null
@@ -108,6 +122,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         <BoyutIzle />
         <TiklamaDinle aktif={!!duzen?.ekleModu} onTik={(yer) => duzen.noktaSecildi(yer)} />
         <OsmAtfi gerekli={osmAtif || !!sinir} />
+        <Atif metin={overtureAtif ? overtureAtifMetni(overtureAtif) : ''} />
         {sinir && (
           <Polygon positions={geometriPoligonlari(sinir.geometry) ?? []} interactive={false} className="kampus-siniri"
             pathOptions={{ color: SINIR_RENK, weight: 2.5, opacity: 0.9, fill: false }} />
@@ -143,23 +158,29 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         {binalar.map((b) => {
           const d = durum(b.kod)
           const etkisiz = (simAktif && d === 'ayakta') || tasima?.kod === b.kod
+          const disarida = !kapsamdaMi(b)          // ADR-035: ağ kapsamı dışı → sade gri, analiz rengi yok
           // className oluşturmada verilir (react-leaflet pathOptions'ı setStyle ile uygular, o da sınıfı değiştirmez);
           // bu yüzden key durumla değişir ve işaret yeni sınıfla yeniden kurulur
           // Seçim ve simülasyon renkleri şekle de nokta işaretine de aynı kuralla uygulanır (13 Aralık)
           const stil = {
             color: secili === b.kod ? HAT_RENK.secili : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? HAT_RENK.cekirdek : HAT_RENK.kenar,
             weight: secili === b.kod ? 3.5 : d === 'yedekte' ? 4 : b.kod === veriMerkezi ? 3 : 1.5,
-            fillColor: etkisiz ? ETKISIZ_RENK : DURUM_RENK[d],
+            fillColor: disarida ? KAPSAM_DISI_RENK : etkisiz ? ETKISIZ_RENK : DURUM_RENK[d],
           }
-          const sinif = `bina-isaret bina-${b.kod} durum-${etkisiz ? 'etkisiz' : d}`
+          if (disarida && secili !== b.kod) { stil.color = KAPSAM_DISI_KENAR; stil.weight = 1 }
+          const sinif = `bina-isaret bina-${b.kod} ${disarida ? 'kapsam-disi' : `durum-${etkisiz ? 'etkisiz' : d}`}`
+          // Kapsam dışı binanın kod etiketi yalnız üzerine gelince (≈300 binada kalıcı etiket haritayı kapatır)
+          const etiketKalici = !disarida || secili === b.kod
           const sekil = sekiller[b.kod]
           if (sekil) {
             // Gerçek (OSM) ya da temsilî taban şekli: binanın bütün parçaları tek çokgen (tek SVG yolu)
             return (
               <Polygon key={`${b.kod}-${d}-${simAktif}`} positions={sekil} className={`${sinif} bina-sekli`}
-                pathOptions={{ ...stil, fillOpacity: etkisiz ? 0.35 : 0.8 }}
+                pathOptions={{ ...stil, fillOpacity: disarida ? 0.55 : etkisiz ? 0.35 : 0.8 }}
                 eventHandlers={{ click: () => setSecili(b.kod) }}>
-                <Tooltip direction="center" permanent className="etiket">{b.kod}</Tooltip>
+                <Tooltip key={etiketKalici ? 'k' : 'g'} direction="center" permanent={etiketKalici} className="etiket">
+                  {etiketKalici ? b.kod : `${b.kod} · ${b.ad}`}
+                </Tooltip>
               </Polygon>
             )
           }

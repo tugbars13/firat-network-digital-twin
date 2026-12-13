@@ -5,7 +5,7 @@ import { binalar } from '../test/firat_verisi.js'
 import { halkaYerelMetre } from '../ekranlar/Sahne3B/geo3d.js'
 import { enlemBoylamMetre } from './geo.js'
 import {
-  HEDEF_OLCEK, KUTU_CATI_ESIGI, adliBinaMi, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
+  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, KUTU_CATI_ESIGI, adliBinaMi, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
   noktaIcinde, parcaCatiCinsi, sinirHalkalari,
 } from './sahne3b.js'
 
@@ -29,12 +29,14 @@ describe('ölçek: şekil kaynağına göre', () => {
     expect(o).toEqual({ T: HEDEF_OLCEK, O: 1.0 })
   })
 
-  it('yakın iki temsilî bina en az 8 m kalacak kadar büyür; gerçekte çakışan küçültülmez (1.0x)', () => {
+  it('yakın iki temsilî bina en az 8 m kalacak kadar büyür; gerçek boyutta yakın olanlar 8 m açılana dek küçülür', () => {
     const o = binaOlcekleri([taslak('A', dikdortgen(0, 0, 40, 20)), taslak('B', dikdortgen(50, 0, 40, 20))])
     expect(o.A).toBeGreaterThan(1.0)
     expect(o.A).toBeLessThan(HEDEF_OLCEK)
     const c = binaOlcekleri([taslak('A', dikdortgen(0, 0, 40, 20)), taslak('B', dikdortgen(42, 0, 40, 20))])
-    expect(c).toEqual({ A: 1.0, B: 1.0 })
+    expect(c).toEqual({ A: 0.85, B: 0.85 })                 // 2 m aralık → 40 m × 0,85 = 34 m, boşluk 8 m
+    const [a, b] = [taslak('A', dikdortgen(0, 0, 40, 20)), taslak('B', dikdortgen(42, 0, 40, 20))]
+    expect(ikiBinaMesafe(a, b, c.A, c.B)).toBeGreaterThanOrEqual(7.99)
   })
 
   it('Fırat: 17 temsilî binanın ölçeği 13 Aralık öncesiyle aynı; OSM şekilli EGT, TEK, KUT gerçek ölçek', () => {
@@ -49,13 +51,14 @@ describe('ölçek: şekil kaynağına göre', () => {
       return { kod: f.properties.kod, gercek: gercekSekilMi(f), ankE, ankN, parcalarHam }
     })
     const o = binaOlcekleri(t)
-    // Önce (eski Sahne3B hesabı, OSM şekilleri de büyütülürken; 13 Aralık): temsilî binalarda aynı değerler.
-    // MUH, AKM, IIBF, SUR 1.0: komşusuyla gerçek boyutta bile 8 m'den yakın (çakışma testi listeler).
+    // 13 Aralık öncesiyle aynı, iki fark (14 Aralık): MUH, AKM, IIBF, SUR gerçek boyutta bile komşusuyla üst üsteydi
+    // (0 m): şablon artık 8 m açılana kadar küçülür (~0,65x). YEM 1,01 → 1,02: gerçek şekilli komşusu KUT artık
+    // kendi ölçeğinde (1,0) hesaplanıyor (önce YEM'in ölçeğinde varsayılıyordu).
     const temsili = Object.fromEntries(Object.entries(o).filter(([k]) => !['EGT', 'TEK', 'KUT'].includes(k))
       .map(([k, v]) => [k, Number(v.toFixed(3))]))
     expect(temsili).toEqual({
-      BIDB: 1.6, REK: 1.6, MUH: 1, ILH: 1.6, ECZ: 1.6, MIM: 1.6, AKM: 1, MUZ: 1.6, SPB: 1.6, IIBF: 1,
-      SAG: 1.058, SUR: 1, YEM: 1.01, FEN: 1.6, VET: 1.6, ITB: 1.6, TIP: 1.6,
+      BIDB: 1.6, REK: 1.6, MUH: 0.651, ILH: 1.6, ECZ: 1.6, MIM: 1.6, AKM: 0.651, MUZ: 1.6, SPB: 1.6, IIBF: 0.644,
+      SAG: 1.058, SUR: 0.644, YEM: 1.021, FEN: 1.6, VET: 1.6, ITB: 1.6, TIP: 1.6,
     })
     expect([o.EGT, o.TEK, o.KUT]).toEqual([1, 1, 1])
   })
@@ -155,4 +158,38 @@ describe('Tüm kampüs kamerası: izdüşümle sığdırma', () => {
     const kure = (Math.hypot(1000, 500) / Math.sin((19 * Math.PI) / 180)) * 1.08
     expect(genis).toBeLessThan(kure)
   })
+})
+
+describe('ölçek: gerçek komşu ve en küçük sınır (14 Aralık)', () => {
+  it('gerçek şekil komşusuyla üst üste: yalnız temsilî küçülür, gerçek 1.0 kalır', () => {
+    const o = binaOlcekleri([taslak('T', dikdortgen(0, 0, 40, 20)), taslak('G', dikdortgen(41, 0, 40, 20), true)])
+    expect(o.G).toBe(1.0)
+    expect(o.T).toBeLessThan(1.0)
+  })
+  it('çok yakın iki şablon en küçük ölçeğin altına inmez', () => {
+    const o = binaOlcekleri([taslak('A', dikdortgen(0, 0, 40, 20)), taslak('B', dikdortgen(1, 0, 40, 20))])
+    expect(o).toEqual({ A: EN_KUCUK_OLCEK, B: EN_KUCUK_OLCEK })
+  })
+})
+
+describe('yoğunluk odağı (açılış kamerası)', () => {
+  const b = (kod, x, z, alan) => ({ kod, x, z, alan })
+  it('kümenin ortası; uzaktaki küçük bina dışarıda', () => {
+    const o = yogunOdak([b('A', 0, 0, 1000), b('B', 100, 0, 1000), b('C', 50, 80, 1000), b('UZAK', 2000, 2000, 100)])
+    expect(o.kodlar.sort()).toEqual(['A', 'B', 'C'])
+    expect(o.merkez[0]).toBeCloseTo(50, 6)
+    expect(o.merkez[1]).toBeCloseTo(80 / 3, 6)
+  })
+  it('çekirdek en yoğun yerde: büyük tek bina yerine sık küme', () => {
+    const kume = Array.from({ length: 10 }, (_, i) => b(`K${i}`, 1000 + (i % 5) * 30, (i > 4) * 30, 500))
+    const o = yogunOdak([b('TEK', 0, 0, 1500), ...kume], { oran: 0.7 })
+    expect(o.kodlar).not.toContain('TEK')
+    expect(o.merkez[0]).toBeGreaterThan(1000)
+  })
+  it('boş girdi null', () => expect(yogunOdak([])).toBeNull())
+})
+
+describe('çatı rengi bina türüne göre (görsel tercih)', () => {
+  it.each([['Fakülte', 'kiremit'], ['Rektörlük', 'kiremit'], ['Yurt', 'kiremit'], ['İdari', 'gri'], ['Veri merkezi', 'gri'],
+    ['Belirsiz', 'gri'], [undefined, 'gri']])('%s → %s', (tur, renk) => expect(catiRengiCinsi(tur)).toBe(renk))
 })

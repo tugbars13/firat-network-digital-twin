@@ -17,7 +17,7 @@ it('boş açılır (kullanıcı sayısı dahil), konum gösterilir; girilen değ
   fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'Spor tesisi' } })
   fireEvent.change(screen.getByLabelText('Kat'), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-  await waitFor(() => expect(kaydet).toHaveBeenCalledWith({ kod: 'SPR', ad: 'Spor salonu', tur: 'Spor tesisi', kat: '2', kullanici: '' }))
+  await waitFor(() => expect(kaydet).toHaveBeenCalledWith({ kod: 'SPR', ad: 'Spor salonu', tur: 'Spor tesisi', kat: '2', kullanici: '', ag_kapsaminda: true }))
 })
 
 it('backend alan hataları ilgili alanın altında; Esc vazgeçer', () => {
@@ -45,7 +45,7 @@ it('düzenleme modu: binanın değerleriyle dolu, kod salt okunur, odak Ad alan�
   expect(screen.getByText(/Kod değiştirilemez/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Kat'), { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
-  await waitFor(() => expect(kaydet).toHaveBeenCalledWith({ kod: 'SPR', ad: 'Spor', tur: 'Spor tesisi', kat: '3', kullanici: '150' }))
+  await waitFor(() => expect(kaydet).toHaveBeenCalledWith({ kod: 'SPR', ad: 'Spor', tur: 'Spor tesisi', kat: '3', kullanici: '150', ag_kapsaminda: true }))
 })
 
 it('yeniden çizimde aynı değerlerle YENİ bina nesnesi gelse de kullanıcının yazdığı korunur (sorgu yeniden çekilince)', () => {
@@ -60,4 +60,15 @@ it('yeniden çizimde aynı değerlerle YENİ bina nesnesi gelse de kullanıcın�
   expect(screen.getByLabelText('Ad')).toHaveValue('Spor salonu')
   expect(screen.getByLabelText('Kat')).toHaveValue(3)
   expect(screen.getByText('Zorunlu alan')).toBeInTheDocument()                  // yeni prop (hata) yine işlenir
+})
+
+it('ağ kapsamı kutusu (ADR-035): kapsam dışı binada boş gelir, işaretlenince kaydedilir', async () => {
+  const kaydet = vi.fn()
+  render(<BinaFormu bina={{ kod: 'B012', ad: 'Bina 12', tur: 'Belirsiz', kat: 2, kullanici: 0, ag_kapsaminda: false }}
+    turler={[{ ad: 'Belirsiz' }]} onKaydet={kaydet} onVazgec={() => {}} />)
+  const kutu = screen.getByLabelText(/Ağ kapsamında/)
+  expect(kutu.checked).toBe(false)
+  fireEvent.click(kutu)
+  fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+  await waitFor(() => expect(kaydet).toHaveBeenCalledWith(expect.objectContaining({ ag_kapsaminda: true })))
 })

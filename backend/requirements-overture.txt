@@ -1,0 +1,3 @@
+# İsteğe bağlı (ADR-035): yalnız Overture'dan İNDİRMEK için (osm_aktarim_servisi --kaynak overture --indir).
+# Kayıtlı dosyayla içe aktarma (--dosya), API ve testler bu pakete ihtiyaç duymaz.
+overturemaps==2.1.2

@@ -26,27 +26,29 @@ N1_TUR_ADI = {"DISTRIBUTION": "Dağıtım", "CORE": "Çekirdek", "SERVER_SWITCH"
 ESIK_DAYANAGI = "Florwick & Whiteaker (2013, Cisco) tasarım ilkesi; eşik olarak uygulanması tasarım varsayımı"
 
 
-def kapasite_tablosu(ctx: Ctx, adlar: dict[str, str] | None = None) -> dict[str, Any]:
+def kapasite_tablosu(ctx: Ctx, adlar: dict[str, str] | None = None,
+                     kapsam_disi: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Bina başına 20:1 (aktif-pasif) oranı, büyükten küçüğe. Hesaplanamayan binalar nedeniyle ayrı listede.
 
     Dönüş: {esik, esik_dayanagi, hat_gbps, binalar: [{bina, ad, oran, uc_port_gbps, asim, yedek_hat}],
             asan_sayisi, hesaplanamayan: [{bina, ad, neden}]}
     Örnek (küçük örnek ağ): Y 25,1 (aşım), X 1,2; DC veri merkezi olduğu için hesaplanamayan listesinde.
     asim, capacity_ext'in ihlal listesiyle aynı ölçüttür (oran > eşik): sayısı /uyarilar'daki 20:1 bulgularına eşittir.
+    kapsam_disi: ağ kapsamı dışındaki binalar tabloya hiç girmez (ADR-035; yoksa her biri "bina hattı yok" olurdu).
     """
     adlar = adlar or {}
     kap = capacity_ext(ctx)
     ihlal = set(kap["ihlal_20_1_aktif_pasif"])
     satirlar = [{"bina": r["bina"], "ad": adlar.get(r["bina"], r["bina"]), "oran": r["oran_aktif_pasif"],
                  "uc_port_gbps": r["uc_port_gbps"], "asim": r["bina"] in ihlal, "yedek_hat": r["yedek_hat"]}
-                for r in kap["binalar"]]
+                for r in kap["binalar"] if r["bina"] not in kapsam_disi]
     satirlar.sort(key=lambda s: (-s["oran"], s["bina"]))
     hesaplanan = {s["bina"] for s in satirlar}
     birincil, yedek = uplinks(ctx)
     hesaplanamayan = []
     for b in ctx.bld:
         kod = b["kod"]
-        if kod in hesaplanan:
+        if kod in hesaplanan or kod in kapsam_disi:
             continue
         neden = ("veri merkezi; bina hattı yok" if kod == ctx.veri_merkezi   # çekirdeğe doğrudan bağlı
                  else "bina hattı yok (omurgaya bağlı değil)" if kod not in birincil and kod not in yedek

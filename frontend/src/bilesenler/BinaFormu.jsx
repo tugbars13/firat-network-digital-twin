@@ -14,8 +14,9 @@ import o from './OnayPenceresi.module.css'
 export default function BinaFormu({ yer = null, bina = null, turler = [], alanHatalari = {}, onKaydet, onVazgec }) {
   const duzenleme = !!bina
   const [f, setF] = useState(() => (bina
-    ? { kod: bina.kod, ad: bina.ad ?? '', tur: bina.tur ?? '', kat: String(bina.kat ?? ''), kullanici: String(bina.kullanici ?? '') }
-    : { kod: '', ad: '', tur: '', kat: '', kullanici: '' }))
+    ? { kod: bina.kod, ad: bina.ad ?? '', tur: bina.tur ?? '', kat: String(bina.kat ?? ''), kullanici: String(bina.kullanici ?? ''),
+        ag_kapsaminda: bina.ag_kapsaminda !== false }
+    : { kod: '', ad: '', tur: '', kat: '', kullanici: '', ag_kapsaminda: true }))
   const [gonderiliyor, setGonderiliyor] = useState(false)
   const ilk = useRef(null)
   useEffect(() => {
@@ -67,6 +68,16 @@ export default function BinaFormu({ yer = null, bina = null, turler = [], alanHa
           ))}
           {alan({ ad: 'kat', etiket: 'Kat' }, (p) => <input type="number" {...p} />)}
           {alan({ ad: 'kullanici', etiket: 'Kullanıcı sayısı' }, (p) => <input type="number" {...p} placeholder="tepe kullanıcı" />)}
+          {/* ADR-035: ağ yalnız kapsamdaki binalarda kurulur; kapsam dışı bina analiz uyarılarına girmez */}
+          <div className={`${s.alan} ${s.genis}`}>
+            <label className={s.onay}>
+              <input type="checkbox" id="bina-ag_kapsaminda" checked={f.ag_kapsaminda}
+                onChange={(e) => setF((x) => ({ ...x, ag_kapsaminda: e.target.checked }))} />
+              {' '}Ağ kapsamında
+            </label>
+            <small className={s.alt}>Kapsam dışı binaya cihaz eklenemez; SPOF, 20:1 ve K2/K5/K7 uyarılarına girmez.</small>
+            {alanHatalari.ag_kapsaminda && <span className={s.hata}>{alanHatalari.ag_kapsaminda}</span>}
+          </div>
         </div>
         <div className={o.dugmeler}>
           <button type="button" className={o.ikincil} onClick={onVazgec}>Vazgeç</button>

@@ -11,7 +11,7 @@ import { useOnay } from '../durum/Onay.jsx'
 import { useYazma } from '../durum/yazma.js'
 import BinaFormu from '../bilesenler/BinaFormu.jsx'
 import { seciliBinasi } from '../alan/secim.js'
-import { binaPoligonlari, osmSekliVar } from '../alan/harita_sekli.js'
+import { binaPoligonlari, osmSekliVar, overtureAtfi } from '../alan/harita_sekli.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
 import { useKampus, useSecili } from '../durum/kampus.js'
@@ -124,6 +124,8 @@ export default function GorunumDuzeni({ gorunum }) {
     sekilsiz: qSekiller.isSuccess ? sekilsizBinalar(binalar, qSekiller.data) : new Set(),
     sekiller: binaPoligonlari(qSekiller.data),      // 2B: kod → Leaflet çokgeni (şekilsiz bina listede yok)
     osmAtif: osmSekliVar(qSekiller.data),
+    overtureAtif: overtureAtfi(qSekiller.data),     // ADR-035: Overture şekilleri varsa atıf (2B ve 3B)
+    sekilKaynagi: Object.fromEntries((qSekiller.data?.features ?? []).map((f) => [f.properties.kod, f.properties.kaynak])),
   }), [binalar, cihazlar, baglantilar, qSekiller.isSuccess, qSekiller.data])
 
   // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
@@ -145,16 +147,18 @@ export default function GorunumDuzeni({ gorunum }) {
       <div className={s.gorunum}>
         {gorunum === '3B'
           ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
+              overtureAtif={turetilmis.overtureAtif}
               kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
               sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
-              sinir={qSinir.data ?? null} duzen={duzen} />}
+              overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen} />}
         <button className={s.panelDugme} onClick={() => setPanelAcik((a) => !a)} aria-expanded={panelAcik}
           aria-label={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'} title={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'}>
           {panelAcik ? '›' : '‹'}
         </button>
       </div>
       {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili}
+        sekilKaynagi={turetilmis.sekilKaynagi}
         yazilabilir={yazilabilir} tasiniyor={tasima?.kod ?? null} onTasi={tasimaBasla} onSil={binaSil}
         onDuzenle={(kod) => { const b = binalar.find((x) => x.kod === kod); if (b) setBinaForm({ bina: b, alanHatalari: {} }) }} />}
       {binaForm && (

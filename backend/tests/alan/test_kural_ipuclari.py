@@ -26,8 +26,9 @@ def ipucu(kural_sinifi, model=VARSAYILAN):
 
 # --- 1. her kuralın ipucu var ------------------------------------------------------------------
 
-def test_on_alti_kural_ve_kodlari_benzersiz():
-    assert len(VARSAYILAN_KURALLAR) == 16 and len(KURAL_KODLARI) == 16
+def test_on_yedi_kural_ve_kodlari_benzersiz():
+    """16 kural + ADR-035'in KapsamDisiBinadaCihaz kuralı (13 Aralık)."""
+    assert len(VARSAYILAN_KURALLAR) == 17 and len(KURAL_KODLARI) == 17
 
 
 @pytest.mark.parametrize("kural", VARSAYILAN_KURALLAR, ids=lambda k: k.kod)
@@ -39,7 +40,7 @@ def test_her_kuralin_ipucu_bos_degil(kural):
 
 def test_ipuclari_birbirinden_farkli():
     """Her kural kendi ipucunu taşır (kopyala-yapıştır ortak metin değil)."""
-    assert len({k.ipucu(VARSAYILAN) for k in VARSAYILAN_KURALLAR}) == 16
+    assert len({k.ipucu(VARSAYILAN) for k in VARSAYILAN_KURALLAR}) == len(VARSAYILAN_KURALLAR)
 
 
 # --- 2. sınır değerleri kaynaktan ----------------------------------------------------------------
@@ -153,7 +154,7 @@ def test_her_kuralin_turkce_adi_var(kural):
 
 
 def test_kural_adlari_benzersiz():
-    assert len({k.kural_adi for k in VARSAYILAN_KURALLAR}) == 16
+    assert len({k.kural_adi for k in VARSAYILAN_KURALLAR}) == len(VARSAYILAN_KURALLAR)
 
 
 def test_denetle_bulguya_kural_adini_ekler_ve_esitlige_katmaz():

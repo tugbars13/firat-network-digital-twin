@@ -14,8 +14,10 @@ from backend.app.alan.osm_kampus import OsmKimligi
 from backend.app.depo.aktarim_eslemesi import AktarimHatasi
 from backend.app.depo.sql_deposu import SqlDeposu, SqlKampusDeposu
 from backend.app.depo.sql_modelleri import Bina, Kampus
-from backend.app.servisler.osm_aktarim_servisi import KampusZatenVar, _komut_satiri, osm_kampus_aktar
+from backend.app.servisler.osm_aktarim_servisi import (KampusZatenVar, _komut_satiri, osm_kampus_aktar,
+                                                      overture_kampus_aktar)
 from backend.tests.alan import osm_ornek as o
+from backend.tests.alan import overture_ornek as ov
 from backend.tests.conftest import api_istemcisi
 
 SINIR = OsmKimligi("way", 100)
@@ -52,15 +54,36 @@ def test_api_den_okunur_yalniz_ag_kurulmadi_uyarilari(oturum, motor):
     binalar = c.get("/api/kampusler/kurgu-osm/binalar").json()
     assert binalar[0] == {"kod": "B01", "ad": "Kurgu Mühendislik Fakültesi", "tur": "Fakülte", "kat": 2,
                           "kullanici": 0, "ap": 0, "switch": 0, "bolge": "", "yerleske": "", "yedek_hat": False,
-                          "enlem": pytest.approx(0.0085), "boylam": pytest.approx(0.0045)}
+                          "enlem": pytest.approx(0.0085), "boylam": pytest.approx(0.0045),
+                          "ag_kapsaminda": False, "ad_kaynagi": "OpenStreetMap"}
     assert c.get("/api/kampusler/kurgu-osm/bina-sekilleri").status_code == 200
     r = c.get("/api/kampusler/kurgu-osm/sinir")
     assert r.status_code == 200 and r.json()["type"] == "Feature"
     u = c.get("/api/kampusler/kurgu-osm/uyarilar").json()
-    # Ağ henüz kurulmadı: her binada yalnız K2 (her katta en az bir AP) ve K5 (her katta en az bir switch) uyarısı.
-    # Kullanıcı 0 olsa da kat sayısı kadar öneri vardır; SPOF, 20:1, K7 (kritik yok), veri tutarlılığı bulgusu yok.
-    assert u["sayilar"] == {"K2-ap-eksik": 5, "K5-switch-eksik": 5}
+    # ADR-035: bütün binalar ağ kapsamı DIŞINDA başlar → hiçbir analiz uyarısı yok (eskiden her binada K2 + K5 vardı).
+    assert u["sayilar"] == {} and u["ozet"] == {"spof": 0, "yedeksiz_bina": 0, "asiri_abonelik_20_1": 0,
+                                                 "cevrimdisi_bina": 0}
+    assert c.get("/api/kampusler/kurgu-osm/analiz/kapasite").json()["hesaplanamayan"] == []
     assert c.get("/api/kampusler/kurgu-osm/ozet").json()["bina"] == 5
+
+
+def test_kapsama_alinan_bina_uyari_alir_kapsam_disina_cihaz_eklenemez(oturum, motor):
+    """ADR-035: kapsamı açılan bina (yalnız o) K2/K5 alır; kapsam dışı binaya cihaz 422; cihazlı bina kapsam dışına
+    alınamaz (422)."""
+    aktar(oturum)
+    c = api_istemcisi(lambda kod: SqlDeposu(motor, kod), SqlKampusDeposu(motor))
+    r = c.patch("/api/kampusler/kurgu-osm/binalar/B03", json={"ag_kapsaminda": True})
+    assert r.status_code == 200 and r.json()["kayit"]["ag_kapsaminda"] is True, r.text
+    u = c.get("/api/kampusler/kurgu-osm/uyarilar").json()
+    assert u["sayilar"] == {"K2-ap-eksik": 1, "K5-switch-eksik": 1}
+    assert {b["oge"] for b in u["uyarilar"]} == {"B03"}
+
+    r = c.post("/api/kampusler/kurgu-osm/cihazlar", json={"tur": "ACCESS", "bina": "B04", "kat": 1})
+    assert r.status_code == 422 and r.json()["hatalar"][0]["kural"] == "kapsam-disi-cihaz", r.text
+    r = c.post("/api/kampusler/kurgu-osm/cihazlar", json={"tur": "ACCESS", "bina": "B03", "kat": 1})
+    assert r.status_code == 201, r.text
+    r = c.patch("/api/kampusler/kurgu-osm/binalar/B03", json={"ag_kapsaminda": False})
+    assert r.status_code == 422 and r.json()["hatalar"][0]["kural"] == "kapsam-disi-cihaz", r.text
 
 
 def test_tekrar_reddedilir_yeniden_bastan_yazar(oturum, motor):
@@ -100,6 +123,7 @@ def test_kat_degisince_3b_yuksekligi_de_degisir(oturum, motor):
     assert f["properties"]["parcalar"][0]["yukseklik_m"] == 17.5
     b = next(x for x in c.get("/api/kampusler/kurgu-osm/binalar").json() if x["kod"] == "B03")
     assert (b["ad"], b["tur"], b["kat"], b["kullanici"]) == ("Rektörlük", "Rektörlük", 5, 300)
+    assert b["ad_kaynagi"] == "elle"                       # ADR-035: ad elle değişti ("varsayılan" idi)
 
 
 def test_komut_satiri_dosyadan(oturum, motor, tmp_path, monkeypatch, capsys):
@@ -113,3 +137,56 @@ def test_komut_satiri_dosyadan(oturum, motor, tmp_path, monkeypatch, capsys):
     assert "5 bina" in cikti and "© OpenStreetMap katkıcıları" in cikti
     assert _komut_satiri(["--kampus", "kurgu-osm", "--ad", AD, "--osm-sinir", "way/100", "--dosya", str(dosya)]) == 1
     assert "zaten var" in capsys.readouterr().err
+
+
+# --- Overture kaynağı (ADR-035; uydurma örnek: tests/alan/overture_ornek.py) ---------------------------------
+
+def overture_aktar(oturum, kod="kurgu-ov", **kw):
+    return overture_kampus_aktar(oturum, kod, "Kurgusal Üniversite (Overture)", ov.BINALAR, ov.YERLER,
+                                 o.yanit(), SINIR, "2026-11-18.0", **kw)
+
+
+def test_overture_kampusu_yazilir(oturum, motor):
+    ozet = overture_aktar(oturum)
+    assert (ozet.bina, ozet.kucuk_yapi, ozet.elenen_kucuk) == (9, 3, 0)          # eşik 0: hepsi; 3'ü 100 m² altı
+    assert ozet.kaynaklar == {"OpenStreetMap": 3, "Microsoft ML Buildings": 5, "Google Open Buildings": 1}
+    k = oturum.scalars(select(Kampus).where(Kampus.kod == "kurgu-ov")).one()
+    assert k.ek["kaynak"] == "overture" and k.ek["overture"]["surum"] == "2026-11-18.0"
+    assert "Overture Maps Foundation" in k.sinir_kaynagi and k.ek["csv_basliklari"]["topoloji"][-2:] == [
+        "ag_kapsaminda", "ad_kaynagi"]
+    vet = oturum.scalars(select(Bina).where(Bina.kampus_id == k.id, Bina.ad == "Kurgu Üniversitesi Veteriner Fakültesi")).one()
+    assert (vet.sekil_kaynagi, vet.ad_kaynagi, vet.ag_kapsaminda) == ("Microsoft ML Buildings", "Meta (Overture yerleri)",
+                                                                     False)
+    c = api_istemcisi(lambda kod: SqlDeposu(motor, kod), SqlKampusDeposu(motor))
+    assert c.get("/api/kampusler/kurgu-ov/uyarilar").json()["sayilar"] == {}
+    sekil = next(f for f in c.get("/api/kampusler/kurgu-ov/bina-sekilleri").json()["features"]
+                 if f["properties"]["kod"] == vet.kod)["properties"]
+    assert sekil["gercek"] is True and "Overture Maps Foundation" in sekil["atif"]
+
+
+def test_overture_esik_komut_satirindan(oturum, motor, tmp_path, monkeypatch, capsys):
+    klasor = tmp_path / "ov"
+    klasor.mkdir()
+    (klasor / "binalar.geojson").write_text(json.dumps(ov.BINALAR), encoding="utf-8")
+    (klasor / "yerler.geojson").write_text(json.dumps(ov.YERLER), encoding="utf-8")
+    (klasor / "binalar.geojson.state").write_text(json.dumps({"last_release": "2026-11-18.0"}), encoding="utf-8")
+    sinir = tmp_path / "sinir.json"
+    sinir.write_text(json.dumps(o.yanit()), encoding="utf-8")
+    from backend.app.altyapi import veritabani
+    monkeypatch.setattr(veritabani, "motor", lambda: motor)
+    arg = ["--kampus", "kurgu-ov", "--ad", AD, "--osm-sinir", "way/100", "--kaynak", "overture", "--dosya", str(klasor),
+           "--sinir-dosyasi", str(sinir)]
+    assert _komut_satiri(arg + ["--en-kucuk-alan", "100"]) == 0, capsys.readouterr().err
+    cikti = capsys.readouterr().out
+    assert "8 bina" in cikti and "alınmayan: 1" in cikti and "Overture Maps Foundation" in cikti
+    assert _komut_satiri(arg + ["--yeniden"]) == 0
+    assert "9 bina" in capsys.readouterr().out
+
+
+def test_overture_surumsuz_klasor_reddedilir(oturum, tmp_path, capsys):
+    (tmp_path / "binalar.geojson").write_text(json.dumps(ov.BINALAR), encoding="utf-8")
+    sinir = tmp_path / "sinir.json"
+    sinir.write_text(json.dumps(o.yanit()), encoding="utf-8")
+    assert _komut_satiri(["--kampus", "kurgu-ov", "--ad", AD, "--osm-sinir", "way/100", "--kaynak", "overture",
+                          "--dosya", str(tmp_path), "--sinir-dosyasi", str(sinir)]) == 1
+    assert "--overture-surum" in capsys.readouterr().err and kampus_sayisi(oturum) == 0

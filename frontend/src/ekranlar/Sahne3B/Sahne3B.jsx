@@ -5,13 +5,17 @@ import * as THREE from 'three'
 import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
-import { adliBinaMi, binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, sinirHalkalari } from '../../alan/sahne3b.js'
+import { adliBinaMi, binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
+import { overtureAtifMetni } from '../../alan/harita_sekli.js'
+import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import Bina from './Bina.jsx'
+import BirlesikBinalar from './BirlesikBinalar.jsx'
+import Kenarlar from './Kenarlar.jsx'
 import Hat from './Hat.jsx'
 import Cevre from './Cevre.jsx'
 import Pencereler from './Pencereler.jsx'
 import Etiketler from './Etiketler.jsx'
-import { DURUM_RENK_3B, CEPHE_STILLERI } from '../../tasarim/renkler.js'
+import { DURUM_RENK_3B, CEPHE_STILLERI, KAPSAM_DISI_3B, SAHNE_3B } from '../../tasarim/renkler.js'
 import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
 import { kutuSekli } from '../../alan/bina_kutusu.js'
 import { OMURGA_RENK } from '../../alan/kampus_turetme.js'
@@ -23,6 +27,7 @@ const KAMERA_FOV = 38
 // Kamera kümeleri (bölge düğmeleri) artık veriden gelir: alan/kampus_turetme.js: kameraKumeleri
 // (binaların "bolge" alanı; yalnız veri merkezinden oluşan bölge en yakın kümeye katılır).
 const TUM = 'TUM'
+const YOGUN_ODAK_ORANI = 0.75   // yoğun odak, bütün kampüs uzaklığının en çok bu kadarıysa kullanılır
 
 // Seçim değişince (ya da bölge/''Tüm kampüs'' düğmesiyle) kamerayı hedefe doğru YUMUŞAKÇA uçurur.
 // Varışa yakın kendini durdurur; sonrasında OrbitControls'a tamamen serbest bırakır
@@ -67,6 +72,52 @@ function SisAyari({ controlsRef }) {
   return null
 }
 
+// Güneş (14 Aralık, Seviye 1): sıcak yönlü ışık, KAMERANIN BAKTIĞI YERİ izler. Gölge haritası yalnız bu çevreyi kapsar
+// (yarı genişlik = bakış mesafesinin %70'i, 120–700 m): 2,5 km'lik kampüsün tamamına gölge haritası yaymak gölgeleri
+// bulanık ve pahalı yapardı; uzaktaki binaların gölgesi zaten ekranda birkaç pikseldir. Güneş güneybatıdan, 50° yukarıda.
+const GUNES_YON = new THREE.Vector3(-0.55, 0.85, 0.45).normalize()
+function Gunes({ controlsRef, gece }) {
+  const isik = useRef()
+  const { scene } = useThree()
+  const sonYari = useRef(0)
+  useEffect(() => {
+    if (!isik.current) return undefined
+    scene.add(isik.current.target)
+    return () => { scene.remove(isik.current?.target) }
+  }, [scene])
+  useFrame(({ camera }) => {
+    const l = isik.current, c = controlsRef.current
+    if (!l || !c) return
+    const hedef = c.target
+    l.position.copy(hedef).addScaledVector(GUNES_YON, 1500)
+    l.target.position.copy(hedef)
+    l.target.updateMatrixWorld()
+    const yari = Math.min(700, Math.max(120, camera.position.distanceTo(hedef) * 0.7))
+    if (Math.abs(yari - sonYari.current) / yari > 0.08) {      // her karede değil, belirgin değişince
+      const k = l.shadow.camera
+      k.left = -yari; k.right = yari; k.top = yari; k.bottom = -yari
+      k.updateProjectionMatrix()
+      sonYari.current = yari
+    }
+  })
+  return (
+    <directionalLight ref={isik} castShadow intensity={gece ? 0.7 : 1.55} color={gece ? '#B8C8EE' : '#FFF1DC'}
+      shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-camera-near={10} shadow-camera-far={4000}
+      shadow-bias={-0.0004} shadow-normalBias={0.6} shadow-radius={3} />
+  )
+}
+
+// Test ve ölçüm kancası: sahne ilk kez çizilince kaba data-ilk-kare yazılır (açılış süresi; Playwright).
+function IlkKare({ kapRef }) {
+  const yazildi = useRef(false)
+  useFrame(() => {
+    if (yazildi.current || !kapRef.current) return
+    yazildi.current = true
+    kapRef.current.setAttribute('data-ilk-kare', String(Math.round(performance.now())))
+  })
+  return null
+}
+
 // Verilen bina alt kümesinin (ya da null ise tümünün) 3B sınır küresine göre ~45° eğik,
 // fit-to-bounds bir kamera görünümü hesaplar.
 function gorunumHesapla(binaVerisi, kodListesi, pay) {
@@ -91,11 +142,11 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
 // omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka ve etiket rengi)
 // kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis} (bölgesi olmayan kampüste kumeler boş)
 // sinir: kampüs sınırı (GeoJSON Feature) ya da null; varsa zemin sınır şeklinde çizilir
-export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili, setSecili, toggleKopan, durum,
+export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif = null, kopan, secili, setSecili, toggleKopan, durum,
   veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(false)
-  const [kameraBolgesi, setKameraBolgesi] = useState(kameraKumeleri.acilis ?? TUM) // açılış: veri merkezinin kümesi
+  const [kameraBolgesi, setKameraBolgesi] = useState(TUM) // açılış: yoğun bölgeye odaklı genel bakış (14 Aralık)
   const controlsRef = useRef()
   const kapRef = useRef()   // test kancası: data-gorunur-etiketler (React yeniden çizimi olmadan yazılır)
   const [enBoy, setEnBoy] = useState(1.4)   // sahnenin en/boy oranı: "Tüm kampüs" kamerası buna göre sığdırılır
@@ -122,7 +173,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         yukseklik: pp.yukseklik_m, cam: pp.cam,
       }))
       let ankE, ankN
-      if (f.properties.kaynak === 'OpenStreetMap') {
+      if (gercekSekilMi(f)) {        // gerçek taban izi (OSM ya da Overture): çapa şeklin kendi merkezi
         const tum = parcalarHam.flatMap((p) => p.disYerel)
         ankE = tum.reduce((s, p) => s + p[0], 0) / tum.length
         ankN = tum.reduce((s, p) => s + p[1], 0) / tum.length
@@ -164,7 +215,9 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         : (tur === 'Fakülte' || tur === 'İdari') ? 'kiremit' : 'duz'
       // Her parça kendi çatısını alır: sınır kutusunu doldurmayan parçada (döndürülmüş/L/ince OSM şekli) kutuya
       // göre kurulan çatı binadan taşardı (B55, TEK); o parçada çatı şeklin üstüne düz çizilir.
-      parcalar.forEach((p) => { p.cati = p.cam ? null : parcaCatiCinsi(p.disYerel, catiTuru) })
+      const kapsamda = kapsamdaMi(t.b)
+      // Kapsam dışı bina sade: düz çatı şeklin üstünde (ADR-035; ≈300 binada mesh sayısını da düşürür)
+      parcalar.forEach((p) => { p.cati = p.cam ? null : kapsamda ? parcaCatiCinsi(p.disYerel, catiTuru) : 'sekil' })
       // Etiket/hat gibi şeylerin çatıya gömülmemesi için çatı dahil en üst nokta
       const catiPayi = (p) => {
         if (p.cam) return 0
@@ -179,7 +232,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       return {
         kod: t.b.kod, ad: t.b.ad, tur, sablon: t.f.properties.sablon, kaynak: t.f.properties.kaynak,
         durum: durum(t.b.kod), parcalar, govde, catiTuru, olcek, cepheStili,
-        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null,
+        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null, kapsamda, gercek: t.gercek,
         etiketPos: govde.merkez, yukseklikMax, yukseklikUst,
       }
     })
@@ -196,7 +249,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
 
   const pencereKonumlari = useMemo(() => {
     const liste = []
-    binaVerisi.forEach((v) => v.parcalar.forEach((p) => {
+    // Pencereler yalnız ağ kapsamındaki binalarda: kapsam dışı bina sade (ADR-035) ve ~330 binada binlerce örnek olurdu
+    binaVerisi.filter((v) => v.kapsamda).forEach((v) => v.parcalar.forEach((p) => {
       if (p.cam) return
       const katSayisi = Math.max(1, Math.round(p.yukseklik / 3.5))
       kenarPencereleri(p.disYerel, katSayisi).forEach((pk) => liste.push({ ...pk, renk: v.cepheStili.pencereGunduz }))
@@ -238,13 +292,30 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
 
   // "Tüm kampüs": hedef aynı (binaların ortası), uzaklık binaların köşeleri ekranın %90'ına sığacak kadar
   // (alan/sahne3b.js: kameraUzakligi). Kampüs sınırına değil binalara göre. Bölge görünümleri eski hesapla kalır.
-  const tumGorunum = useMemo(() => {
-    const g = gorunumHesapla(binaVerisi, null, 1.08)
-    if (!g) return null
-    const noktalar = binaVerisi.flatMap((v) => v.parcalar.flatMap((p) => p.disYerel.flatMap(([x, y]) => [[x, 0, -y], [x, p.yukseklik, -y]])))
+  // 14 Aralık (Seviye 1): açılış ve "Tüm kampüs" = binaların YOĞUN olduğu bölge (taban alanının %80'i; alan/sahne3b.js:
+  // yogunOdak), 45° eğik kuş bakışı (yön [0.5, 0.71, 0.5]). tamGorunum (bütün binalar) yalnız uzaklaşma sınırı içindir.
+  const { tumGorunum, tamMesafe } = useMemo(() => {
     const yon = [0.5, Math.SQRT1_2, 0.5]
-    const mesafe = kameraUzakligi({ noktalar, hedef: g.target, yon, fovDerece: KAMERA_FOV, enBoy })
-    return { ...g, mesafe, pos: g.target.map((t, i) => t + yon[i] * mesafe) }
+    const sigdir = (liste, hedef) => {
+      const noktalar = liste.flatMap((v) => v.parcalar.flatMap((p) => p.disYerel.flatMap(([x, y]) => [[x, 0, -y], [x, p.yukseklik, -y]])))
+      return kameraUzakligi({ noktalar, hedef, yon, fovDerece: KAMERA_FOV, enBoy })
+    }
+    const tam = gorunumHesapla(binaVerisi, null, 1.08)
+    if (!tam) return { tumGorunum: null, tamMesafe: 0 }
+    const tamMesafe = sigdir(binaVerisi, tam.target)
+    const odak = yogunOdak(binaVerisi.map((v) => ({
+      kod: v.kod, x: v.govde.merkez[0], z: v.govde.merkez[1],
+      alan: v.parcalar.reduce((s, p) => s + (p.cam ? 0 : poligonAlani(p.disYerel)), 0),
+    })))
+    const secilen = binaVerisi.filter((v) => odak.kodlar.includes(v.kod))
+    const hedef = [odak.merkez[0], tam.target[1], odak.merkez[1]]
+    const yogunMesafe = sigdir(secilen, hedef)
+    // Yoğun bölge kampüsün çoğuysa (Fırat örnek kampüsü: 20 bina yayılmış) bütün binalar gösterilir; yoğun odak ancak
+    // belirgin biçimde yakınlaştırıyorsa (YOGUN_ODAK_ORANI) kullanılır. Yoksa kenardaki binalar (MUH, BIDB) kadraj dışı kalıyordu.
+    if (yogunMesafe > tamMesafe * YOGUN_ODAK_ORANI) {
+      return { tumGorunum: { ...tam, mesafe: tamMesafe, pos: tam.target.map((t, i) => t + yon[i] * tamMesafe) }, tamMesafe }
+    }
+    return { tumGorunum: { ...tam, target: hedef, mesafe: yogunMesafe, pos: hedef.map((t, i) => t + yon[i] * yogunMesafe) }, tamMesafe }
   }, [binaVerisi, enBoy])
 
   const gorunumler = useMemo(() => ({
@@ -252,7 +323,11 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
     [TUM]: tumGorunum,
   }), [binaVerisi, kameraKumeleri, tumGorunum])
 
-  const genelBakis = gorunumler[kameraKumeleri.acilis] || gorunumler[TUM]
+  const genelBakis = gorunumler[TUM]
+
+  // Kapsam dışı binalar tek birleşik ağda (BirlesikBinalar); seçili olan ayrı çizilir (vurgu rengi alsın)
+  const birlesik = useMemo(() => binaVerisi.filter((v) => !v.kapsamda && v.kod !== secili), [binaVerisi, secili])
+  const tekTek = useMemo(() => binaVerisi.filter((v) => v.kapsamda || v.kod === secili), [binaVerisi, secili])
 
   const hedefUcus = useMemo(() => {
     if (secili) {
@@ -288,28 +363,25 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
 
   return (
     <div className="harita" ref={kapRef} data-zemin={sinirYerel.length ? 'sinir' : 'kare'}>
-      <Canvas shadows camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
-        <color attach="background" args={[gece ? '#0F1420' : '#EEF1F4']} />
-        <fog attach="fog" args={[gece ? '#0F1420' : '#EEF1F4', genelBakis.mesafe * 1.6, genelBakis.mesafe * 5.5]} />
-        <ambientLight intensity={gece ? 0.16 : 0.6} />
-        <hemisphereLight args={[gece ? '#1B2330' : '#E4ECF7', gece ? '#0C0E12' : '#CFCFCF', gece ? 0.22 : 0.45]} />
-        <directionalLight
-          position={[merkezX + kureYaricap, kureYaricap * 1.6, merkezZ + kureYaricap * 0.5]}
-          intensity={gece ? 0.22 : 1.15}
-          color={gece ? '#AEC2E8' : '#FFFFFF'}
-          castShadow
-          shadow-mapSize-width={2048} shadow-mapSize-height={2048}
-          shadow-camera-left={-kureYaricap * 1.5} shadow-camera-right={kureYaricap * 1.5}
-          shadow-camera-top={kureYaricap * 1.5} shadow-camera-bottom={-kureYaricap * 1.5}
-          shadow-camera-far={kureYaricap * 6}
-        />
+      <Canvas shadows="percentage" camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
+        {/* Gökyüzü ve sis aynı renk: ufuk yumuşakça kaybolur (derinlik). Seviye 1, 14 Aralık */}
+        <color attach="background" args={[gece ? SAHNE_3B.gokyuzu.gece : SAHNE_3B.gokyuzu.gunduz]} />
+        <fog attach="fog" args={[gece ? SAHNE_3B.gokyuzu.gece : SAHNE_3B.gokyuzu.gunduz, genelBakis.mesafe * 1.4, genelBakis.mesafe * 5]} />
+        {/* Gece: ay ışığı (soğuk, düşük); binalar ve zemin seçilsin, pencereler yine öne çıksın */}
+        <ambientLight intensity={gece ? 1.1 : 0.42} color={gece ? '#9FB2D6' : '#FFFFFF'} />
+        <hemisphereLight args={[gece ? '#5A6E96' : '#DCE8F6', gece ? '#15181D' : '#B9B4A4', gece ? 0.9 : 0.55]} />
+        <Gunes controlsRef={controlsRef} gece={gece} />
+        <IlkKare kapRef={kapRef} />
 
         <Cevre merkezX={merkezX} merkezZ={merkezZ} boyut={Math.max(yaricap, kureYaricap) * 2.8} disla={aglantiDislama} gece={gece}
           sinirYerel={sinirYerel} />
         <Pencereler konumlar={pencereKonumlari} gece={gece}
           merkez3B={[merkezX, 10, merkezZ]} esikMesafe={kureYaricap * 1.8} />
 
-        {binaVerisi.map((v) => (
+        <BirlesikBinalar binalar={birlesik} gece={gece} onClick={(kod) => setSecili(kod)}
+          onHoverDegis={(e, kod, acik) => (acik ? ipucuGoster(e, { kod, tip: 'bina' }) : ipucuGizle())} />
+        <Kenarlar binalar={binaVerisi} gece={gece} />
+        {tekTek.map((v) => (
           <Bina
             key={v.kod} veri={v} gece={gece}
             secili={secili === v.kod} hoverli={ipucu?.kod === v.kod}
@@ -338,7 +410,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         })}
 
         <OrbitControls ref={controlsRef} enableDamping dampingFactor={0.08}
-          maxPolarAngle={Math.PI / 2.05} minDistance={kureYaricap * 0.08} maxDistance={gorunumler.TUM.mesafe * 1.8} />
+          maxPolarAngle={Math.PI / 2.05} minDistance={kureYaricap * 0.08} maxDistance={Math.max(gorunumler.TUM.mesafe * 1.8, tamMesafe * 1.3)} />
         <KameraUcusu hedef={hedefUcus} controlsRef={controlsRef} />
         <SisAyari controlsRef={controlsRef} />
       </Canvas>
@@ -382,12 +454,20 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       </div>
 
       <div className="lejant">
-        <div><span className="nokta" style={{ background: DURUM_RENK_3B.ayakta }} />Ayakta</div>
-        <div><span className="nokta" style={{ background: DURUM_RENK_3B.kismi }} />Kısmi</div>
-        <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
+        {/* Ağı olan bina yoksa (haritadan yeni gelen kampüs) durum ve omurga satırları gösterilmez */}
+        {binaVerisi.some((v) => v.kapsamda) && <>
+          <div><span className="nokta" style={{ background: DURUM_RENK_3B.ayakta }} />Ayakta</div>
+          <div><span className="nokta" style={{ background: DURUM_RENK_3B.kismi }} />Kısmi</div>
+          <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
+        </>}
         {veriMerkezi && <div><span className="nokta" style={{ background: OMURGA_RENK.veriMerkezi }} />Veri merkezi ({veriMerkezi})</div>}
-        <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>
-        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; şekli olmayan binalar basit kutu; yükseklikler kat sayısından tahminidir. Temsilî binalar okunabilirlik için büyütülmüştür; OpenStreetMap şekilleri gerçek ölçektedir; konumlar gerçektir.</div>
+        {Object.values(omurgaRenk).includes(OMURGA_RENK.dagitim) && <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>}
+        {binaVerisi.some((v) => !v.kapsamda) && <div><span className="nokta" style={{ background: KAPSAM_DISI_3B }} />Ağ kapsamı dışında</div>}
+        <div className="lejant-kaynak">
+          Bina şekilleri: © OpenStreetMap katkıcıları{overtureAtif ? `, ${overtureAtifMetni(overtureAtif)}` : ''}
+          {binaVerisi.some((v) => !v.gercek) ? ' ve temsilî modeller (okunabilirlik için ölçeklenmiş; şekli olmayan bina basit kutu)' : ''}.
+          {' '}Gerçek şekiller gerçek ölçektedir; yükseklikler kat sayısından tahminidir; konumlar gerçektir.
+        </div>
       </div>
     </div>
   )

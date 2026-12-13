@@ -80,6 +80,8 @@ class BinaEkle(_BinaAlanlari):
     bolge: str = Field("", max_length=60, examples=["Orta"])
     yerleske: str = Field("", max_length=120)
     konum_kaynagi: str = Field("", max_length=200)
+    ag_kapsaminda: bool = Field(True, description="Ağ kapsamında mı (ADR-035): kapsam dışı binaya cihaz eklenemez ve "
+                                                  "bina analiz uyarılarına girmez")
 
     def satir(self) -> dict[str, str]:
         """Eklemede bütün alanlar (verilmeyenler varsayılanıyla) yazılır."""
@@ -100,6 +102,8 @@ class BinaGuncelle(_BinaAlanlari):
     bolge: str | None = Field(None, max_length=60)
     yerleske: str | None = Field(None, max_length=120)
     konum_kaynagi: str | None = Field(None, max_length=200)
+    ag_kapsaminda: bool | None = Field(None, description="Ağ kapsamını aç/kapat (ADR-035). Cihazı olan bina kapsam "
+                                                         "dışına alınamaz (422: önce cihazları taşıyın/silin)")
 
     @model_validator(mode="after")
     def _bos_ve_null_yok(self):

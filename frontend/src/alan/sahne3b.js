@@ -8,13 +8,20 @@
 // kalmalıdır. Değerler P1 öncesinden (tasarım tercihi; ölçüm değil).
 export const HEDEF_OLCEK = 1.6
 export const MIN_BOSLUK_M = 8
+// Temsilî şablon gerçek boyutta bile komşusuna 8 m'den yakınsa bu orana kadar KÜÇÜLTÜLÜR (14 Aralık). Neden olur?
+// Şablonun boyutu tür ortalamasından uydurulmuştur (gerçek taban izi değil); küçültmek yanlış bilgi vermez, üst üste
+// binen iki bina (Fırat'ta MUH–AKM, IIBF–SUR) ise sahnede tek kütle gibi görünüyordu. Gerçek şekil asla küçülmez.
+export const EN_KUCUK_OLCEK = 0.4
 
 /**
- * Şekil gerçek mi? OpenStreetMap'ten gelen şekil binanın gerçek taban izidir; büyütülürse yanlış bilgi verir
- * (danışmanın itirazı tam da şekillerin gerçeğe uymamasıydı). Karar kampüse göre değil, şeklin kaynağına göre.
+ * Şekil gerçek mi? OpenStreetMap'ten ya da Overture'dan (OSM + Microsoft ML Buildings …; ADR-035) gelen şekil binanın
+ * gerçek taban izidir; büyütülürse yanlış bilgi verir (danışmanın itirazı tam da şekillerin gerçeğe uymamasıydı).
+ * Karar kampüse göre değil, şeklin kaynağına göre: backend gerçek şekle properties.gercek = true yazar; eski OSM
+ * aktarımında bu alan yok, kaynak adı yeter.
  */
 export function gercekSekilMi(sekil) {
-  return sekil?.properties?.kaynak === 'OpenStreetMap'
+  const p = sekil?.properties
+  return p?.gercek === true || p?.kaynak === 'OpenStreetMap'
 }
 
 export function sinirKutusu(noktalar) {
@@ -52,25 +59,31 @@ export function ikiBinaMesafe(t1, t2, s1, s2 = s1) {
  * - Temsilî şekil: HEDEF_OLCEK'e kadar; her komşuyla en az MIN_BOSLUK_M kalacak en büyük ölçek ikili aramayla.
  *   Komşuyu da aynı ölçekte varsayar (P1'den beri aynı hesap). Komşu gerçek şekilse aslında 1.0'da kalır, yani
  *   gerçek boşluk daha büyüktür: hesap güvenli tarafta kalır ve temsilî binaların ölçeği eskisiyle aynı olur.
- * Asla 1.0'ın altına inmez (gerçekte zaten çakışan iki bina küçültülerek ayrılmaz).
+ * Gerçek boyutta bile 8 m'den yakın temsilî bina EN_KUCUK_OLCEK'e kadar küçültülür (şablon boyutu uydurmadır).
+ * Gerçek şekil asla küçülmez; o hâlde gerçek komşuyla aradaki boşluğu yalnız temsilî taraf açar.
  */
-export function binaOlcekleri(taslaklar, { hedef = HEDEF_OLCEK, minBosluk = MIN_BOSLUK_M } = {}) {
+export function binaOlcekleri(taslaklar, { hedef = HEDEF_OLCEK, minBosluk = MIN_BOSLUK_M, enKucuk = EN_KUCUK_OLCEK } = {}) {
   const olcek = {}
   taslaklar.forEach((t1) => {
     if (t1.gercek) { olcek[t1.kod] = 1.0; return }
     let guvenli = hedef
     taslaklar.forEach((t2) => {
       if (t1 === t2) return
-      if (ikiBinaMesafe(t1, t2, guvenli) >= minBosluk) return
-      if (ikiBinaMesafe(t1, t2, 1.0) < minBosluk) { guvenli = Math.min(guvenli, 1.0); return }
+      const s2 = (s) => (t2.gercek ? 1.0 : s)          // gerçek komşu kendi ölçeğinde (1.0) kalır
+      if (ikiBinaMesafe(t1, t2, guvenli, s2(guvenli)) >= minBosluk) return
       let lo = 1.0, hi = guvenli
+      if (ikiBinaMesafe(t1, t2, 1.0, s2(1.0)) < minBosluk) {
+        // gerçek boyutta bile yakın: küçült (ikili arama enKucuk–1.0 arasında); en küçükte de yakınsa en küçük
+        lo = enKucuk; hi = 1.0
+        if (ikiBinaMesafe(t1, t2, enKucuk, s2(enKucuk)) < minBosluk) { guvenli = Math.min(guvenli, enKucuk); return }
+      }
       for (let i = 0; i < 24; i++) {
         const orta = (lo + hi) / 2
-        if (ikiBinaMesafe(t1, t2, orta) >= minBosluk) lo = orta; else hi = orta
+        if (ikiBinaMesafe(t1, t2, orta, s2(orta)) >= minBosluk) lo = orta; else hi = orta
       }
       guvenli = Math.min(guvenli, lo)
     })
-    olcek[t1.kod] = Math.max(1.0, Math.min(hedef, guvenli))
+    olcek[t1.kod] = Math.max(enKucuk, Math.min(hedef, guvenli))
   })
   return olcek
 }
@@ -182,3 +195,57 @@ export function kameraUzakligi({ noktalar, hedef, yon, fovDerece, enBoy, doluluk
 const nokta = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const capraz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const normal = (a) => { const u = Math.hypot(...a); return a.map((v) => v / u) }
+
+/**
+ * Açılış kamerasının odağı (14 Aralık): binaların YOĞUN olduğu bölge. Neden? Haritadan gelen kampüste (firat-osm)
+ * sınır 2,5 km; binaların çoğu güneyde toplanmış, kuzey boş. Bütün binalara sığdırınca yoğun bölge küçük kalıyordu.
+ * Nasıl? Her bina merkezi aday; adayın YARICAP_M çevresindeki taban alanı toplamı en büyük olan "çekirdek". Sonra
+ * binalar çekirdeğe uzaklık sırasıyla eklenir, toplam taban alanının `oran`ına ulaşınca durulur.
+ * Girdi: [{kod, x, z, alan}] (yerel metre; alan m²). Çıktı: {merkez: [x, z], kodlar: [...]} ya da boş girdide null.
+ * Örnek: üç bina kümede, biri 2 km uzakta (küçük) → odak kümenin ortası, uzak bina dışarıda.
+ */
+export const ODAK_YARICAP_M = 250
+export function yogunOdak(binalar, { oran = 0.8, yaricap = ODAK_YARICAP_M } = {}) {
+  if (!binalar.length) return null
+  const toplam = binalar.reduce((s, b) => s + b.alan, 0)
+  let cekirdek = binalar[0], enCok = -1
+  for (const a of binalar) {
+    let s = 0
+    for (const b of binalar) if (Math.hypot(a.x - b.x, a.z - b.z) <= yaricap) s += b.alan
+    if (s > enCok) { enCok = s; cekirdek = a }
+  }
+  const sirali = [...binalar].sort((a, b) => Math.hypot(a.x - cekirdek.x, a.z - cekirdek.z)
+    - Math.hypot(b.x - cekirdek.x, b.z - cekirdek.z) || (a.kod < b.kod ? -1 : 1))
+  const secilen = []
+  let birikim = 0
+  for (const b of sirali) {
+    secilen.push(b)
+    birikim += b.alan
+    if (birikim >= toplam * oran) break
+  }
+  const agirlik = secilen.reduce((s, b) => s + b.alan, 0) || 1
+  return {
+    merkez: [secilen.reduce((s, b) => s + b.x * b.alan, 0) / agirlik, secilen.reduce((s, b) => s + b.z * b.alan, 0) / agirlik],
+    kodlar: secilen.map((b) => b.kod),
+  }
+}
+
+// Kenar çizgisinde köşe dikmesi bu açıdan (derece) fazla dönen köşelere konur (Sahne3B/Kenarlar.jsx).
+export const KOSE_ESIGI_DERECE = 20
+/** b noktası, a→b→c yolunda gerçek bir köşe mi (yön değişimi eşikten büyük)? Aynı noktalar köşe sayılmaz. */
+export function koseMi(a, b, c, esik = KOSE_ESIGI_DERECE) {
+  const [ux, uy] = [b[0] - a[0], b[1] - a[1]], [vx, vy] = [c[0] - b[0], c[1] - b[1]]
+  const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy)
+  if (!lu || !lv) return false
+  const cos = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv)))
+  return (Math.acos(cos) * 180) / Math.PI > esik
+}
+
+// Çatı rengi bina TÜRÜNE göre (14 Aralık, Tuğba): Fakülte, Rektörlük ve Yurt kiremit, diğerleri gri. GÖRSEL TERCİHTİR:
+// OSM/Overture'da çatı rengi yok; kampüse göre değil türe göre verilir ki Fırat ve firat-osm aynı kurala uysun.
+// Çatının BİÇİMİ (kırma, tonoz, düz) ayrı karardır (şablon ve parça şekli); bu yalnız rengi seçer.
+export const KIREMIT_TURLERI = new Set(['Fakülte', 'Rektörlük', 'Yurt'])
+/** 'kiremit' | 'gri'. Örnek: catiRengiCinsi('Fakülte') → 'kiremit'; catiRengiCinsi('Belirsiz') → 'gri' */
+export function catiRengiCinsi(tur) {
+  return KIREMIT_TURLERI.has(tur) ? 'kiremit' : 'gri'
+}

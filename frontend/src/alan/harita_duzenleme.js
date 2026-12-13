@@ -23,6 +23,7 @@ export function binaGovdesi(form, yer) {
   if (metin('ad')) govde.ad = metin('ad')
   if (metin('tur')) govde.tur = metin('tur')
   ;['kat', 'kullanici'].forEach((a) => { if (metin(a) !== '') govde[a] = Number(metin(a)) })
+  if (form.ag_kapsaminda === false) govde.ag_kapsaminda = false     // varsayılan (true) gönderilmez
   return { ...govde, enlem: yer.enlem, boylam: yer.boylam }
 }
 
@@ -49,6 +50,10 @@ export function binaDegisenAlanlar(eski, yeni) {
     if (y === '') { if (metin(eski[a]) !== '') govde[a] = '' }
     else if (Number(y) !== Number(eski[a])) govde[a] = Number(y)
   })
+  // Ağ kapsamı (ADR-035): alan yoksa kapsamda sayılır; yalnız değiştiyse gönderilir
+  if (typeof yeni.ag_kapsaminda === 'boolean' && yeni.ag_kapsaminda !== (eski.ag_kapsaminda !== false)) {
+    govde.ag_kapsaminda = yeni.ag_kapsaminda
+  }
   return govde
 }
 

@@ -100,7 +100,11 @@ class Bina(SQLModel, table=True):
     deger_turu: str | None = None              # 'hesaplanan' ya da elle girilen alanların listesi
     elle_degerler: dict | None = Field(default=None, sa_type=JSONB)   # ör. BIDB: {"ap":6,"kablolu":60,"sw":2}
     sekil: dict | None = Field(default=None, sa_type=JSONB)           # 3B taban parçaları, şablon, çatı türü
-    sekil_kaynagi: str | None = None           # 'OpenStreetMap' / 'temsilî' / ...
+    sekil_kaynagi: str | None = None           # 'OpenStreetMap' / 'Microsoft ML Buildings' / 'temsilî' / ...
+    # ADR-035 (göç 0006): ağ kapsamı (kapsam dışı bina analize girmez, cihaz eklenemez; eski satırlar true) ve
+    # adın kaynağı ('OpenStreetMap', 'Meta (Overture yerleri)', 'varsayılan', 'elle'; CSV'den gelen kampüste boş)
+    ag_kapsaminda: bool = Field(default=True, sa_column_kwargs={"server_default": text("true")})
+    ad_kaynagi: str | None = None
     ek: dict | None = Field(default=None, sa_type=JSONB)
 
 

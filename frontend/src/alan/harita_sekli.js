@@ -42,7 +42,29 @@ export function binaPoligonlari(sekiller) {
   return sonuc
 }
 
-/** Şekillerden en az biri OpenStreetMap'ten mi? Öyleyse haritada OSM atfı her zaman görünür (ODbL). */
+/** Şekillerden en az biri OpenStreetMap'ten (ya da Overture'dan: OSM verisi içerir) mi? Öyleyse haritada OSM atfı
+ * her zaman görünür (ODbL). */
 export function osmSekliVar(sekiller) {
-  return (sekiller?.features ?? []).some((f) => f.properties?.kaynak === 'OpenStreetMap')
+  return (sekiller?.features ?? []).some((f) => f.properties?.kaynak === 'OpenStreetMap' || f.properties?.overture)
+}
+
+/**
+ * Overture'dan gelen şekillerin atıf satırı (ADR-035; ODbL): "Overture Maps Foundation (2026-11-18.0)" + kaynak
+ * veri setleri. Overture şekli yoksa null. Atıf metni şekilden okunur (properties.atif: backend yazar).
+ * Örnek: overtureAtfi({features: [{properties: {overture: 'x', kaynak: 'Microsoft ML Buildings',
+ *          atif: '© OpenStreetMap katkıcıları, Overture Maps Foundation (2026-11-18.0); Microsoft …'}}]})
+ *        → { surum: '2026-11-18.0', kaynaklar: ['Microsoft ML Buildings'] }
+ */
+export function overtureAtfi(sekiller) {
+  const ov = (sekiller?.features ?? []).filter((f) => f.properties?.overture)
+  if (!ov.length) return null
+  const surum = ov.map((f) => /\(([0-9][0-9.-]*)\)/.exec(f.properties.atif ?? '')?.[1]).find(Boolean) ?? null
+  const kaynaklar = [...new Set(ov.map((f) => f.properties.kaynak).filter(Boolean))].sort()
+  return { surum, kaynaklar }
+}
+
+/** Atıf metni (2B Leaflet ve 3B lejantı aynı metni kullanır). */
+export function overtureAtifMetni(atif) {
+  if (!atif) return ''
+  return `Overture Maps Foundation${atif.surum ? ` (${atif.surum})` : ''}: ${atif.kaynaklar.join(', ')}; ODbL`
 }

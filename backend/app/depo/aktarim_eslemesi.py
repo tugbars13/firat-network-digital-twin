@@ -89,6 +89,8 @@ BINA_ESLEMI: Eslem = {
     "enlem": ("enlem", float), "boylam": ("boylam", float),
     "konum_kaynagi": ("konum_kaynagi", str), "deger_turu": ("deger_turu", str),
     "kritik": ("kritik", _bool),
+    # ADR-035: yalnız haritadan (OSM/Overture) kurulan kampüsün başlıklarında var; Fırat'ın topoloji.csv'sinde yok
+    "ag_kapsaminda": ("ag_kapsaminda", _bool), "ad_kaynagi": ("ad_kaynagi", str),
 }
 CIHAZ_ESLEMI: Eslem = {
     "device_id": ("kod", str), "device_name": ("ad", str), "device_type": ("tur", str),

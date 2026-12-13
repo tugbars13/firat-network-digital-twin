@@ -9,11 +9,14 @@ import { useKampus } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import s from './BinaPaneli.module.css'
 
+// Ad kaynağının ekrandaki adı (ADR-035); bilinmeyen değer olduğu gibi gösterilir (ör. "Meta (Overture yerleri)")
+const AD_KAYNAGI_AD = { 'varsayılan': 'yok (Bina N verildi)', elle: 'elle girildi' }
+
 // P5: yazilabilir iken seçili binada "Düzenle" (ad, tür, kat, kullanıcı), "Taşı" (sürükleme) ve "Sil" (boşsa kısa onay,
 // içi doluysa 409 → silinecekler listesiyle onay). Proje kuralı (Tuğba, 8 Aralık): düzenleme yalnız 2B'de, 3B görüntülemedir.
 // 3B'de yazma düğmeleri yoktur; yerine aynı seçimle Harita'yı açan "Harita'da düzenle" bağlantısı vardır. ("Arızalı yap"
 // yazma değil simülasyondur, 3B'de de kalır.)
-export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, yazilabilir = false, tasiniyor = null,
+export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, sekilKaynagi = {}, yazilabilir = false, tasiniyor = null,
   onTasi = () => {}, onSil = () => {}, onDuzenle = () => {} }) {
   const sim = useSimulasyon()
   const kampus = useKampus()
@@ -58,7 +61,9 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, yazilab
       {bina && (
         <section>
           <h2>{bina.ad}</h2>
-          <p className={`${s.durum} ${s[sim.binaDurumu(bina.kod)]}`}>● {DURUM_AD[sim.binaDurumu(bina.kod)]}</p>
+          {bina.ag_kapsaminda === false
+            ? <p className={s.durum}>○ Ağ kapsamı dışında · analiz uyarılarına girmez</p>
+            : <p className={`${s.durum} ${s[sim.binaDurumu(bina.kod)]}`}>● {DURUM_AD[sim.binaDurumu(bina.kod)]}</p>}
           {/* Eylemler başlığın altında: yazmadan sonra sağ alttaki bildirim (uyarı listesiyle uzun) onları örtmesin */}
           {yazilabilir && gorunum === '3B' && (
             <p className={s.eylemler}>
@@ -82,6 +87,9 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, yazilab
             <dt>Wi-Fi (AP)</dt><dd>{bina.ap}</dd>
             <dt>Switch</dt><dd>{bina.switch}</dd>
             <dt>Yedek hat</dt><dd>{bina.yedek_hat ? 'Var' : 'Yok'}</dd>
+            <dt>Ağ kapsamı</dt><dd>{bina.ag_kapsaminda === false ? 'Kapsam dışı' : 'Kapsamda'}</dd>
+            {bina.ad_kaynagi && <><dt>Ad kaynağı</dt><dd>{AD_KAYNAGI_AD[bina.ad_kaynagi] ?? bina.ad_kaynagi}</dd></>}
+            <dt>Şekil kaynağı</dt><dd>{sekilKaynagi[bina.kod] ?? 'şekil yok (kutu)'}</dd>
           </dl>
           <h3>Cihazlar</h3>
           <ul className={s.cihazlar}>

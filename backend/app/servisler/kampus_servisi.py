@@ -24,6 +24,7 @@ from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
+from backend.app.alan.ag_kapsami import kapsam_disi_kodlar, kapsamda_mi
 from backend.app.alan.analiz import N1_TUR_ADI, kapasite_tablosu, n1_adaylari, n1_tablosu
 from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
@@ -86,7 +87,8 @@ class KampusModeli:
         """Bina başına 20:1 tablosu (H3 P8a; alan/analiz.py). Neden burada (cached_property)? Model önbellekte
         tutulduğu için analiz bir kez hesaplanır; her yazma modeli önbellekten attığı için sonuç da kendiliğinden
         temizlenir (ayrı bir önbellek ve temizleme kodu gerekmez)."""
-        return kapasite_tablosu(self.ctx, {b["kod"]: b.get("ad") or b["kod"] for b in self.binalar})
+        return kapasite_tablosu(self.ctx, {b["kod"]: b.get("ad") or b["kod"] for b in self.binalar},
+                                kapsam_disi_kodlar(self.binalar))
 
     @cached_property
     def yedeklilik_analizi(self) -> dict[str, Any]:
@@ -176,6 +178,8 @@ def bina_gorunumu(b: Satir) -> dict[str, Any]:
         "bolge": b["bolge"], "yerleske": b["yerleske"],
         "yedek_hat": b["yedek"] not in ("Yok", "—"),
         "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
+        # ADR-035: ağ kapsamı (sütun yoksa kapsamda) ve adın kaynağı (yalnız haritadan kurulan kampüste; yoksa None)
+        "ag_kapsaminda": kapsamda_mi(b), "ad_kaynagi": b.get("ad_kaynagi") or None,
     }
 
 

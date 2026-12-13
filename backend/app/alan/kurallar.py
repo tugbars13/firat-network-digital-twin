@@ -173,7 +173,8 @@ class YedekGerekenBinaYedeksiz:
         bulgular = []
         for b in sonra.binalar:
             kod = b["kod"]
-            if kod == sonra.veri_merkezi or b.get("kullanici", "") == "" or (kod in birincil and kod in yedek):
+            if (kod == sonra.veri_merkezi or b.get("kullanici", "") == "" or (kod in birincil and kod in yedek)
+                    or kod in sonra.kapsam_disi):         # ADR-035: kapsam dışı bina uyarıya girmez
                 continue
             kullanici, kritik = int(b["kullanici"]), str(b.get("kritik")) == "True"
             if yedek_gerekli_mi(kullanici, kritik, ayar):
@@ -200,7 +201,8 @@ class _OnerininAltinda:
         return [Bulgu(self.kod, self.seviye,
                       f"{kod}: {h[self.sayilan]} {self.ad} var, {self.kural} kuralı {h[self.onerilen]} {self.ad} öneriyor",
                       kod)
-                for kod, h in sonra.bina_hesabi.items() if int(h[self.sayilan]) < h[self.onerilen]]
+                for kod, h in sonra.bina_hesabi.items()
+                if int(h[self.sayilan]) < h[self.onerilen] and kod not in sonra.kapsam_disi]   # ADR-035
 
 
 class ApOnerininAltinda(_OnerininAltinda):
@@ -318,6 +320,25 @@ class CihazBinadaVeKatta:
                 bulgular.append(Bulgu(self.kod, self.seviye,
                                       f"{d['device_id']}: kat {kat}, {bina} binası {katlar[bina]} katlı", d["device_id"]))
         return bulgular
+
+
+class KapsamDisiBinadaCihaz:
+    """Ağ yalnız ağ kapsamındaki binalarda kurulur (ADR-035): kapsam dışı binada cihaz olamaz → GECERSIZ (422).
+    Hem kapsam dışı binaya cihaz eklemeyi hem de cihazı olan binayı kapsam dışına almayı yakalar. Neden kural (ve
+    sessizce kapsama almak değil)? Kapsam, ağ yöneticisinin bilerek verdiği bir karardır; Harita'da binayı Düzenle →
+    "Ağ kapsamında" ile açılır. Ağ mühendisliğindeki karşılığı: tasarım kapsamı (scope) dışındaki yapıya cihaz konmaz."""
+    kod = "kapsam-disi-cihaz"
+    kural_adi = "Ağ kapsamı dışındaki binada cihaz"
+    seviye = Seviye.GECERSIZ
+
+    def ipucu(self, model):
+        return ("Önce binayı ağ kapsamına alın: Harita'da binayı seçin → Düzenle → \"Ağ kapsamında\" kutusunu işaretleyin. "
+                "Binayı kapsam dışına almak istiyorsanız önce cihazlarını taşıyın ya da silin.")
+
+    def denetle(self, once, sonra, degisiklikler):
+        return [Bulgu(self.kod, self.seviye, f"{d['device_id']}: {d.get('building_id')} binası ağ kapsamı dışında",
+                      d["device_id"])
+                for d in sonra.cihazlar if d.get("building_id") in sonra.kapsam_disi]
 
 
 class PortDolu:
@@ -516,7 +537,7 @@ class AsiriAbonelik:
 
 # Servisin varsayılan kural listesi. Sıra yalnız yanıttaki bulguların sırasını belirler.
 VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli(), CihazBinadaVeKatta(),
-                                          TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), AyniKabloTekrari(),
+                                          KapsamDisiBinadaCihaz(), TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), AyniKabloTekrari(),
                                           UstHatSiniri(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
                                           SwitchOnerininAltinda(), KabloMesafeSiniri(), PortAsimi(),
