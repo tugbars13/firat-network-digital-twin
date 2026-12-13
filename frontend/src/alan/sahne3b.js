@@ -1,0 +1,184 @@
+// 3B sahnesinin saf kararları: hangi bina ne kadar büyütülür, hangi çatıyı alır, hangi etiket görünür,
+// bir nokta kampüs sınırının içinde mi. React ve Three.js importu yok; Vitest ile ve bina çakışma testinde
+// (scripts/bina_cakisma_testi.mjs) aynen kullanılır. Böylece testteki algoritma sahnedekinin kopyası olmaz.
+//
+// Koordinatlar: [doğu_m, kuzey_m] (veri merkezine göre yerel metre; ekranlar/Sahne3B/geo3d.js: halkaYerelMetre).
+
+// Temsilî (tür şablonu) binalar okunabilirlik için en çok bu kadar büyütülür; iki bina arasında en az MIN_BOSLUK_M
+// kalmalıdır. Değerler P1 öncesinden (tasarım tercihi; ölçüm değil).
+export const HEDEF_OLCEK = 1.6
+export const MIN_BOSLUK_M = 8
+
+/**
+ * Şekil gerçek mi? OpenStreetMap'ten gelen şekil binanın gerçek taban izidir; büyütülürse yanlış bilgi verir
+ * (danışmanın itirazı tam da şekillerin gerçeğe uymamasıydı). Karar kampüse göre değil, şeklin kaynağına göre.
+ */
+export function gercekSekilMi(sekil) {
+  return sekil?.properties?.kaynak === 'OpenStreetMap'
+}
+
+export function sinirKutusu(noktalar) {
+  const xs = noktalar.map((p) => p[0]), ys = noktalar.map((p) => p[1])
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+}
+
+// İki eksen hizalı dikdörtgenin en kısa kenar-kenar mesafesi (iç içe ya da çakışıyorsa 0)
+function dikdortgenMesafe(a, b) {
+  const dx = Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX))
+  const dy = Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY))
+  return Math.hypot(dx, dy)
+}
+
+function olcekliSinir(disYerel, ankE, ankN, s) {
+  return sinirKutusu(disYerel.map(([x, y]) => [ankE + (x - ankE) * s, ankN + (y - ankN) * s]))
+}
+
+/** t1 ile t2'nin bütün parçaları arasındaki en kısa mesafe; t1 s1, t2 s2 ölçeğinde (kendi çapası etrafında). */
+export function ikiBinaMesafe(t1, t2, s1, s2 = s1) {
+  let enKisa = Infinity
+  for (const pA of t1.parcalarHam) {
+    const rA = olcekliSinir(pA.disYerel, t1.ankE, t1.ankN, s1)
+    for (const pB of t2.parcalarHam) {
+      const d = dikdortgenMesafe(rA, olcekliSinir(pB.disYerel, t2.ankE, t2.ankN, s2))
+      if (d < enKisa) enKisa = d
+    }
+  }
+  return enKisa
+}
+
+/**
+ * Bina başına görsel ölçek. Girdi: [{kod, ankE, ankN, gercek, parcalarHam: [{disYerel}]}]. Çıktı: {kod: ölçek}.
+ * - Gerçek (OSM) şekil: her zaman 1.0 (gerçek ölçek).
+ * - Temsilî şekil: HEDEF_OLCEK'e kadar; her komşuyla en az MIN_BOSLUK_M kalacak en büyük ölçek ikili aramayla.
+ *   Komşuyu da aynı ölçekte varsayar (P1'den beri aynı hesap). Komşu gerçek şekilse aslında 1.0'da kalır, yani
+ *   gerçek boşluk daha büyüktür: hesap güvenli tarafta kalır ve temsilî binaların ölçeği eskisiyle aynı olur.
+ * Asla 1.0'ın altına inmez (gerçekte zaten çakışan iki bina küçültülerek ayrılmaz).
+ */
+export function binaOlcekleri(taslaklar, { hedef = HEDEF_OLCEK, minBosluk = MIN_BOSLUK_M } = {}) {
+  const olcek = {}
+  taslaklar.forEach((t1) => {
+    if (t1.gercek) { olcek[t1.kod] = 1.0; return }
+    let guvenli = hedef
+    taslaklar.forEach((t2) => {
+      if (t1 === t2) return
+      if (ikiBinaMesafe(t1, t2, guvenli) >= minBosluk) return
+      if (ikiBinaMesafe(t1, t2, 1.0) < minBosluk) { guvenli = Math.min(guvenli, 1.0); return }
+      let lo = 1.0, hi = guvenli
+      for (let i = 0; i < 24; i++) {
+        const orta = (lo + hi) / 2
+        if (ikiBinaMesafe(t1, t2, orta) >= minBosluk) lo = orta; else hi = orta
+      }
+      guvenli = Math.min(guvenli, lo)
+    })
+    olcek[t1.kod] = Math.max(1.0, Math.min(hedef, guvenli))
+  })
+  return olcek
+}
+
+/** Basit poligonun alanı (shoelace; yön önemsiz). */
+export function poligonAlani(noktalar) {
+  let a = 0
+  for (let i = 0; i < noktalar.length; i++) {
+    const [x0, y0] = noktalar[i], [x1, y1] = noktalar[(i + 1) % noktalar.length]
+    a += x0 * y1 - x1 * y0
+  }
+  return Math.abs(a) / 2
+}
+
+/** Parçanın, eksen hizalı sınır kutusunu ne kadar doldurduğu (0–1). Temsilî şablonların kanatları 1.0'dır. */
+export function kutuDolulugu(noktalar) {
+  const k = sinirKutusu(noktalar)
+  const kutu = (k.maxX - k.minX) * (k.maxY - k.minY)
+  return kutu > 0 ? poligonAlani(noktalar) / kutu : 0
+}
+
+// Kiremit, tonoz ve parapetli düz çatı parçanın sınır kutusuna göre kurulur. Kutuyu bu orandan az dolduran
+// parçada (döndürülmüş, L, ince uzun OSM şekilleri) çatı binadan taşar: B55 ve Fırat'taki TEK, KUT.
+export const KUTU_CATI_ESIGI = 0.95
+
+/**
+ * Parçanın çatı cinsi. `binaCinsi` binanın türünden/şablonundan gelen istek ('kiremit' | 'tonoz' | 'duz').
+ * Parça kutusunu doldurmuyorsa 'sekil' döner: çatı gerçek şeklin üstüne ince ve düz çizilir (OSM'de çatı biçimi
+ * bilinmez; uydurmak yerine düz bırakılır).
+ */
+export function parcaCatiCinsi(disYerel, binaCinsi) {
+  return kutuDolulugu(disYerel) >= KUTU_CATI_ESIGI ? binaCinsi : 'sekil'
+}
+
+/** Ad "Bina 12" gibi otomatik verilmiş değilse bina adlıdır (OSM aktarımı adsız binalara böyle ad verir). */
+export function adliBinaMi(ad) {
+  return Boolean(ad) && !/^Bina \d+$/.test(ad.trim())
+}
+
+// Adsız binaların etiketi kamera bu mesafeden (m) yakınsa görünür.
+export const ADSIZ_ETIKET_MESAFESI_M = 450
+
+/**
+ * Hangi etiketler görünür? Etiket hep kendi binasının üstünde durur; çakışan etiket itilmez, gizlenir.
+ * Girdi: [{kod, x, y (ekran px), genislik, yukseklik (px), mesafe (m), adli, vurgulu}] (ekran dışı olanlar verilmez).
+ * Sıra: vurgulu (seçili ya da üzerine gelinen) her zaman görünür; sonra adlılar, sonra yakınlaşılmışsa adsızlar;
+ * her grupta kameraya yakın olan önce. Önceki bir etiketle çakışan gizlenir.
+ * Çıktı: görünür kodların kümesi.
+ */
+export function gorunurEtiketler(adaylar, { adsizMesafe = ADSIZ_ETIKET_MESAFESI_M } = {}) {
+  const sira = adaylar
+    .filter((e) => e.vurgulu || e.adli || e.mesafe <= adsizMesafe)
+    .map((e) => ({ ...e, oncelik: e.vurgulu ? 0 : e.adli ? 1 : 2 }))
+    .sort((a, b) => a.oncelik - b.oncelik || a.mesafe - b.mesafe)
+  const yerlesen = []
+  for (const e of sira) {
+    const cakisir = yerlesen.some((y) => Math.abs(e.x - y.x) < (e.genislik + y.genislik) / 2
+      && Math.abs(e.y - y.y) < (e.yukseklik + y.yukseklik) / 2)
+    if (!cakisir || e.vurgulu) yerlesen.push(e)
+  }
+  return new Set(yerlesen.map((e) => e.kod))
+}
+
+/** Nokta poligonun içinde mi (ışın yöntemi). Ağaçları kampüs sınırının içine koymak için. */
+export function noktaIcinde([x, y], halka) {
+  let ic = false
+  for (let i = 0, j = halka.length - 1; i < halka.length; j = i++) {
+    const [xi, yi] = halka[i], [xj, yj] = halka[j]
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ic = !ic
+  }
+  return ic
+}
+
+/**
+ * Kampüs sınırı (GeoJSON Feature: Polygon ya da MultiPolygon) → dış halkalar listesi, yerel metrede.
+ * `donustur(halkaLonLat)` → [[doğu, kuzey], ...] (sahnede halkaYerelMetre). Sınır yoksa boş liste.
+ */
+export function sinirHalkalari(sinir, donustur) {
+  const g = sinir?.geometry
+  if (!g) return []
+  const poligonlar = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
+  return poligonlar.filter((p) => p?.[0]?.length >= 3).map((p) => donustur(p[0]))
+}
+
+/**
+ * "Tüm kampüs" kamerası: hedefe `yon` yönünden bakan kameranın, bütün `noktalar` ([x, y, z] dünya) ekranın
+ * `doluluk` oranına sığacak en kısa uzaklığı (ikili arama). Eski hesap binaları bir küreyle çevreliyordu: ekranın
+ * en-boy oranını ve eğik bakışı hesaba katmadığı için geniş yayılan kampüste binalar ekranın küçük bir köşesinde
+ * kalıyordu. Burada noktalar gerçekten izdüşürülür (perspektif). yon birim vektör, yukarı +y.
+ */
+export function kameraUzakligi({ noktalar, hedef, yon, fovDerece, enBoy, doluluk = 0.9 }) {
+  const ileri = yon.map((v) => -v)
+  const sag = normal(capraz(ileri, [0, 1, 0]))
+  const yukari = capraz(sag, ileri)
+  const tanD = Math.tan((fovDerece * Math.PI) / 360), tanY = tanD * enBoy
+  const sigar = (D) => noktalar.every((p) => {
+    const r = [0, 1, 2].map((i) => p[i] - (hedef[i] + yon[i] * D))
+    const z = nokta(r, ileri)
+    if (z <= 0.1) return false
+    return Math.abs(nokta(r, sag) / (z * tanY)) <= doluluk && Math.abs(nokta(r, yukari) / (z * tanD)) <= doluluk
+  })
+  let hi = 1
+  while (!sigar(hi) && hi < 1e7) hi *= 2
+  let lo = hi / 2
+  for (let i = 0; i < 40; i++) { const orta = (lo + hi) / 2; if (sigar(orta)) hi = orta; else lo = orta }
+  return hi
+}
+
+const nokta = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const capraz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const normal = (a) => { const u = Math.hypot(...a); return a.map((v) => v / u) }

@@ -66,6 +66,17 @@ function canatCatisiGeometrisi(w, d, rh) {
   return geo
 }
 
+// Sınır kutusunu doldurmayan parçanın (döndürülmüş, L, ince uzun OSM şekli) çatısı: şeklin kendisi, ince ve düz.
+// Kutuya göre kurulan kiremit/düz çatı bu parçalarda binadan taşıyordu (B55 kahverengi eşkenar dörtgen, TEK).
+function SekilCatisi({ p }) {
+  const geometry = useMemo(() => new THREE.ExtrudeGeometry(parcaShape(p), { depth: 0.4, bevelEnabled: false, steps: 1 }), [p])
+  return (
+    <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]} position={[0, p.yukseklik, 0]} castShadow receiveShadow>
+      <meshStandardMaterial color={DUZ_CATI_RENK} roughness={0.9} />
+    </mesh>
+  )
+}
+
 // Opak bir kanadın üstüne, türüne göre çatı (kiremit/tonoz/düz+parapet) ve küçük teknik
 // üniteler ekler. HER KANAT kendi çatısını alır (L/U/avlu'da artık her parça basit bir
 // dikdörtgen olduğu için bu otomatik olarak doğru çalışır).
@@ -198,7 +209,8 @@ export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegi
           onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}>
           <Parca p={p} duvarRenk={veri.cepheStili.duvar} renkBindirme={hoverli ? '#DCE6FF' : secili ? '#E7E2F5' : null} />
-          {!p.cam && <Cati p={p} cins={veri.catiTuru} kod={veri.kod} veriMerkezi={veri.veriMerkezi} />}
+          {!p.cam && (p.cati === 'sekil' ? <SekilCatisi p={p} />
+            : <Cati p={p} cins={p.cati} kod={veri.kod} veriMerkezi={veri.veriMerkezi} />)}
         </group>
       ))}
 

@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
+import { adliBinaMi, binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, sinirHalkalari } from '../../alan/sahne3b.js'
 import Bina from './Bina.jsx'
 import Hat from './Hat.jsx'
 import Cevre from './Cevre.jsx'
@@ -15,11 +16,8 @@ import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
 import { kutuSekli } from '../../alan/bina_kutusu.js'
 import { OMURGA_RENK } from '../../alan/kampus_turetme.js'
 
-// Okunabilirlik için binalar görsel olarak büyütülür (taban + yükseklik); konumlar gerçek kalır.
-// Hedef katsayı 1.6; birbirine çok yakın binalarda (örn. EGT/KUT, gerçekte ~131 m ayrı) çakışmayı
-// önlemek çakışmama kuralı asıl öncelik olduğu için ölçek gerçek boyuta (1.0x) kadar küçülebilir.
-const HEDEF_OLCEK = 1.6
-const MIN_BOSLUK_M = 8
+// Temsilî şekilli binalar okunabilirlik için büyütülür (en çok 1.6x, binalar arası en az 8 m); OpenStreetMap
+// şekilleri gerçek ölçektedir. Karar ve hesap alan/sahne3b.js: binaOlcekleri (bina çakışma testi de onu kullanır).
 const KAMERA_FOV = 38
 
 // Kamera kümeleri (bölge düğmeleri) artık veriden gelir: alan/kampus_turetme.js: kameraKumeleri
@@ -47,7 +45,10 @@ function KameraUcusu({ hedef, controlsRef }) {
     camera.position.lerp(hedefPos.current, 0.07)
     controlsRef.current.target.lerp(hedefBak.current, 0.07)
     controlsRef.current.update()
-    if (camera.position.distanceTo(hedefPos.current) < 1.5) aktif.current = false
+    // Konum VE bakış noktası varınca durur. Eskiden yalnız konuma bakılıyordu: sahne zaten hedef konumda
+    // açıldığı için uçuş ilk karede bitiyor, bakış noktası orijinde (veri merkezi ya da ilk bina) kalıyordu.
+    if (camera.position.distanceTo(hedefPos.current) < 1.5
+      && controlsRef.current.target.distanceTo(hedefBak.current) < 1.5) aktif.current = false
   })
   return null
 }
@@ -86,41 +87,18 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
   return { pos: [cx + mesafe * yon[0], cy + mesafe * yon[1], cz + mesafe * yon[2]], target: [cx, cy, cz], mesafe, r }
 }
 
-// İki dikdörtgenin (AABB) en kısa kenar-kenar mesafesi — iç içe/çakışıyorsa 0
-function dikdortgenMesafe(a, b) {
-  const dx = Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX))
-  const dy = Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY))
-  return Math.hypot(dx, dy)
-}
-
-function olcekliSinir(disYerel, ankE, ankN, s) {
-  return sinirKutusu(disYerel.map(([x, y]) => [ankE + (x - ankE) * s, ankN + (y - ankN) * s]))
-}
-
-// t1, t2'nin TÜM kanatları arasındaki en kısa mesafe, verilen ölçekte (her ikisi de kendi
-// anchor'u etrafında s ile büyütülmüş varsayılarak)
-function ikiBinaMesafe(t1, t2, s) {
-  let enKisa = Infinity
-  t1.parcalarHam.forEach((pA) => {
-    const rA = olcekliSinir(pA.disYerel, t1.ankE, t1.ankN, s)
-    t2.parcalarHam.forEach((pB) => {
-      const rB = olcekliSinir(pB.disYerel, t2.ankE, t2.ankN, s)
-      const d = dikdortgenMesafe(rA, rB)
-      if (d < enKisa) enKisa = d
-    })
-  })
-  return enKisa
-}
-
 // veriMerkezi: veri merkezi binasının kodu (3B orijini ve çatıdaki soğutma üniteleri)
 // omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka ve etiket rengi)
-// kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis}
+// kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis} (bölgesi olmayan kampüste kumeler boş)
+// sinir: kampüs sınırı (GeoJSON Feature) ya da null; varsa zemin sınır şeklinde çizilir
 export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili, setSecili, toggleKopan, durum,
-  veriMerkezi, omurgaRenk, kameraKumeleri }) {
+  veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(false)
   const [kameraBolgesi, setKameraBolgesi] = useState(kameraKumeleri.acilis ?? TUM) // açılış: veri merkezinin kümesi
   const controlsRef = useRef()
+  const kapRef = useRef()   // test kancası: data-gorunur-etiketler (React yeniden çizimi olmadan yazılır)
+  const [enBoy, setEnBoy] = useState(1.4)   // sahnenin en/boy oranı: "Tüm kampüs" kamerası buna göre sığdırılır
 
   // 3B orijini veri merkezidir (yoksa ilk bina): bütün yerel metre koordinatları buna göre
   const merkez = useMemo(() => binalar.find((b) => b.kod === veriMerkezi) ?? binalar[0], [binalar, veriMerkezi])
@@ -151,31 +129,12 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       } else {
         ;[ankE, ankN] = enlemBoylamMetre(Number(b.enlem), Number(b.boylam), merkez)
       }
-      return { b, f, ankE, ankN, parcalarHam }
+      return { b, f, ankE, ankN, parcalarHam, gercek: gercekSekilMi(f) }
     }).filter(Boolean)
 
-    // 2. geçiş: çakışma kontrolünü binaların SON (şablon+dönüş+ölçek uygulanmış) taban
-    // poligonlarıyla yap — kanatlar hep eksen hizalı dikdörtgen olduğu için bu TAM (yaklaşık
-    // değil) bir hesaptır. İki bina arasında en az MIN_BOSLUK_M olacak şekilde, ikili arama ile
-    // her çift için güvenli ölçeği bul; HEDEF_OLCEK (1.6) bir hedeftir ama çakışmama kuralı
-    // ondan önce gelir — aşırı yakın çiftlerde (örn. EGT–KUT, gerçekte ~131 m) ölçek gerçek
-    // boyuta (1.0x) kadar inebilir, asla 1.0'ın altına inmez.
-    const olcekByKod = {}
-    taslaklar.forEach((t1) => {
-      let guvenli = HEDEF_OLCEK
-      taslaklar.forEach((t2) => {
-        if (t1 === t2) return
-        if (ikiBinaMesafe(t1, t2, guvenli) >= MIN_BOSLUK_M) return // mevcut güvenli değerde zaten sorun yok
-        if (ikiBinaMesafe(t1, t2, 1.0) < MIN_BOSLUK_M) { guvenli = Math.min(guvenli, 1.0); return }
-        let lo = 1.0, hi = guvenli
-        for (let i = 0; i < 24; i++) {
-          const orta = (lo + hi) / 2
-          if (ikiBinaMesafe(t1, t2, orta) >= MIN_BOSLUK_M) lo = orta; else hi = orta
-        }
-        guvenli = Math.min(guvenli, lo)
-      })
-      olcekByKod[t1.b.kod] = Math.max(1.0, Math.min(HEDEF_OLCEK, guvenli))
-    })
+    // 2. geçiş: görsel ölçek. Temsilî şekil en çok 1.6x (komşuyla en az 8 m kalacak kadar), OpenStreetMap şekli
+    // gerçek ölçek (1.0x). Kanat kutuları arasındaki tam mesafeyle hesaplanır; bkz. alan/sahne3b.js.
+    const olcekByKod = binaOlcekleri(taslaklar.map((t) => ({ ...t, kod: t.b.kod })))
 
     // 3. geçiş: gerçek (çakışmasız) geometriyi, gövde (bütün kanatların birleşik sınır kutusu),
     // çatı dahil en üst yüksekliği ve cephe stilini üret
@@ -184,13 +143,13 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       const buyut = (pts) => pts.map(([x, y]) => [t.ankE + (x - t.ankE) * olcek, t.ankN + (y - t.ankN) * olcek])
       const parcalar = t.parcalarHam.map((pp) => {
         const disYerel = buyut(pp.disYerel)
-        const sinir = sinirKutusu(disYerel)
-        const genislik = sinir.maxX - sinir.minX
-        const derinlik = sinir.maxY - sinir.minY
+        const kutu = sinirKutusu(disYerel)
+        const genislik = kutu.maxX - kutu.minX
+        const derinlik = kutu.maxY - kutu.minY
         return {
           disYerel, yukseklik: pp.yukseklik * olcek, cam: pp.cam,
           genislik, derinlik, alan: genislik * derinlik,
-          merkez: [(sinir.minX + sinir.maxX) / 2, -(sinir.minY + sinir.maxY) / 2],
+          merkez: [(kutu.minX + kutu.maxX) / 2, -(kutu.minY + kutu.maxY) / 2],
         }
       })
       const opaklar = parcalar.filter((p) => !p.cam)
@@ -203,11 +162,15 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
       // Fakülte ve idari binalar kiremit, tonoz şablonu tonoz, diğerleri (veri merkezi, destek binaları) düz çatı
       const catiTuru = t.f.properties.sablon === 'TONOZ' ? 'tonoz' : t.f.properties.sablon === 'KUTU' ? 'duz'
         : (tur === 'Fakülte' || tur === 'İdari') ? 'kiremit' : 'duz'
+      // Her parça kendi çatısını alır: sınır kutusunu doldurmayan parçada (döndürülmüş/L/ince OSM şekli) kutuya
+      // göre kurulan çatı binadan taşardı (B55, TEK); o parçada çatı şeklin üstüne düz çizilir.
+      parcalar.forEach((p) => { p.cati = p.cam ? null : parcaCatiCinsi(p.disYerel, catiTuru) })
       // Etiket/hat gibi şeylerin çatıya gömülmemesi için çatı dahil en üst nokta
       const catiPayi = (p) => {
         if (p.cam) return 0
-        if (catiTuru === 'tonoz') return Math.min(p.genislik, p.derinlik) / 2
-        if (catiTuru === 'kiremit') return Math.max(2.4, Math.min(30, Math.min(p.genislik, p.derinlik) * 0.35))
+        if (p.cati === 'sekil') return 0.4
+        if (p.cati === 'tonoz') return Math.min(p.genislik, p.derinlik) / 2
+        if (p.cati === 'kiremit') return Math.max(2.4, Math.min(30, Math.min(p.genislik, p.derinlik) * 0.35))
         return 1.4 // düz + parapet payı
       }
       const yukseklikUst = Math.max(...parcalar.map((p) => p.yukseklik + catiPayi(p)))
@@ -243,7 +206,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
 
   const etiketListesi = useMemo(
     () => binaVerisi.map((v) => ({
-      kod: v.kod, renk: v.omurgaRenk || '#20242B',
+      kod: v.kod, renk: v.omurgaRenk || '#20242B', adli: adliBinaMi(v.ad),
       pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
     })),
     [binaVerisi]
@@ -267,10 +230,27 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
     }
   }, [binaVerisi])
 
+  // Kampüs sınırı yerel metrede (dış halkalar); zemin bu şekilde çizilir. Kamera binalara göre kalır.
+  const sinirYerel = useMemo(
+    () => (merkez ? sinirHalkalari(sinir, (halka) => halkaYerelMetre(halka, merkez)) : []),
+    [sinir, merkez]
+  )
+
+  // "Tüm kampüs": hedef aynı (binaların ortası), uzaklık binaların köşeleri ekranın %90'ına sığacak kadar
+  // (alan/sahne3b.js: kameraUzakligi). Kampüs sınırına değil binalara göre. Bölge görünümleri eski hesapla kalır.
+  const tumGorunum = useMemo(() => {
+    const g = gorunumHesapla(binaVerisi, null, 1.08)
+    if (!g) return null
+    const noktalar = binaVerisi.flatMap((v) => v.parcalar.flatMap((p) => p.disYerel.flatMap(([x, y]) => [[x, 0, -y], [x, p.yukseklik, -y]])))
+    const yon = [0.5, Math.SQRT1_2, 0.5]
+    const mesafe = kameraUzakligi({ noktalar, hedef: g.target, yon, fovDerece: KAMERA_FOV, enBoy })
+    return { ...g, mesafe, pos: g.target.map((t, i) => t + yon[i] * mesafe) }
+  }, [binaVerisi, enBoy])
+
   const gorunumler = useMemo(() => ({
     ...Object.fromEntries(kameraKumeleri.kumeler.map((k) => [k.anahtar, gorunumHesapla(binaVerisi, k.kodlar, 1.15)])),
-    [TUM]: gorunumHesapla(binaVerisi, null, 1.08),
-  }), [binaVerisi, kameraKumeleri])
+    [TUM]: tumGorunum,
+  }), [binaVerisi, kameraKumeleri, tumGorunum])
 
   const genelBakis = gorunumler[kameraKumeleri.acilis] || gorunumler[TUM]
 
@@ -287,7 +267,18 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
     return gorunumler[kameraBolgesi] || gorunumler.TUM
   }, [secili, binaVerisi, gorunumler, kameraBolgesi])
 
-  if (!merkez || !binaSekilleri || !genelBakis) {
+  const hazir = Boolean(merkez && binaSekilleri && genelBakis)
+  useEffect(() => {
+    const kap = kapRef.current
+    if (!hazir || !kap) return undefined
+    const olc = () => { if (kap.clientHeight > 0) setEnBoy(kap.clientWidth / kap.clientHeight) }
+    olc()
+    const g = new ResizeObserver(olc)
+    g.observe(kap)
+    return () => g.disconnect()
+  }, [hazir])
+
+  if (!hazir) {
     return <div className="harita"><div className="yukleniyor-3b">3B sahne hazırlanıyor…</div></div>
   }
 
@@ -296,7 +287,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
   const bolgeyeGit = (bolge) => { setSecili(null); setKameraBolgesi(bolge) }
 
   return (
-    <div className="harita">
+    <div className="harita" ref={kapRef} data-zemin={sinirYerel.length ? 'sinir' : 'kare'}>
       <Canvas shadows camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
         <color attach="background" args={[gece ? '#0F1420' : '#EEF1F4']} />
         <fog attach="fog" args={[gece ? '#0F1420' : '#EEF1F4', genelBakis.mesafe * 1.6, genelBakis.mesafe * 5.5]} />
@@ -313,7 +304,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
           shadow-camera-far={kureYaricap * 6}
         />
 
-        <Cevre merkezX={merkezX} merkezZ={merkezZ} boyut={Math.max(yaricap, kureYaricap) * 2.8} disla={aglantiDislama} gece={gece} />
+        <Cevre merkezX={merkezX} merkezZ={merkezZ} boyut={Math.max(yaricap, kureYaricap) * 2.8} disla={aglantiDislama} gece={gece}
+          sinirYerel={sinirYerel} />
         <Pencereler konumlar={pencereKonumlari} gece={gece}
           merkez3B={[merkezX, 10, merkezZ]} esikMesafe={kureYaricap * 1.8} />
 
@@ -326,7 +318,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
           />
         ))}
 
-        <Etiketler liste={etiketListesi} />
+        <Etiketler liste={etiketListesi} vurgulu={[secili, ipucu?.tip === 'bina' ? ipucu.kod : null]}
+          onGorunurDegis={(kodlar) => kapRef.current?.setAttribute('data-gorunur-etiketler', kodlar)} />
 
         {hatlar.map((l) => {
           const m1 = binaMerkezByKod[l.a], m2 = binaMerkezByKod[l.b]
@@ -394,7 +387,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, kopan, secili,
         <div><span className="nokta" style={{ background: DURUM_RENK_3B.cevrimdisi }} />Çevrimdışı</div>
         {veriMerkezi && <div><span className="nokta" style={{ background: OMURGA_RENK.veriMerkezi }} />Veri merkezi ({veriMerkezi})</div>}
         <div><span className="nokta" style={{ background: OMURGA_RENK.dagitim }} />Dağıtım binası</div>
-        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; şekli olmayan binalar basit kutu; yükseklikler kat sayısından tahminidir. Binalar okunabilirlik için büyütülmüştür, konumlar gerçektir.</div>
+        <div className="lejant-kaynak">Bina şekilleri: © OpenStreetMap katkıcıları ve temsilî modeller; şekli olmayan binalar basit kutu; yükseklikler kat sayısından tahminidir. Temsilî binalar okunabilirlik için büyütülmüştür; OpenStreetMap şekilleri gerçek ölçektedir; konumlar gerçektir.</div>
       </div>
     </div>
   )

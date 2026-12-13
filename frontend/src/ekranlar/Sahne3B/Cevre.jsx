@@ -1,7 +1,10 @@
 import { useMemo, useRef, useLayoutEffect } from 'react'
-import { Grid } from '@react-three/drei'
+import { Grid, Line } from '@react-three/drei'
 import * as THREE from 'three'
 import { agacYerlesimi } from './geo3d.js'
+import { noktaIcinde, sinirKutusu } from '../../alan/sahne3b.js'
+
+const SINIR_RENK = '#22C55E' // 2B Harita'daki kampüs sınırıyla aynı yeşil
 
 // Low-poly ağaç: tek bir gövde + tek bir yaprak külahı. Instancing ile yüzlerce tanesi tek çizimde gider.
 function Agaclar({ noktalar, gece }) {
@@ -40,7 +43,36 @@ function Agaclar({ noktalar, gece }) {
   )
 }
 
-export default function Cevre({ merkezX, merkezZ, boyut, disla, gece }) {
+// Kampüs sınırı varsa (OSM'den aktarılan kampüs): zemin sınırın kendi şeklidir, kenarında yeşil çizgi; ağaçlar
+// sınırın içinde. Kare zemin, ızgara, yollar ve yeşil daireler çizilmez: onlar sınırı bilinmeyen kampüs için
+// süs (gerçek yol ya da park verisi değil) ve 2,5 km'lik bir kampüste dev bir kare gibi görünüyordu.
+function SinirZemini({ halkalar, disla, gece }) {
+  // halkalar: [[[doğu, kuzey], ...], ...]; dünyada x = doğu, z = -kuzey
+  const sekiller = useMemo(
+    () => halkalar.map((h) => new THREE.ShapeGeometry(new THREE.Shape(h.map(([x, y]) => new THREE.Vector2(x, y))))),
+    [halkalar]
+  )
+  const agacNoktalari = useMemo(() => {
+    const xz = halkalar.map((h) => h.map(([x, y]) => [x, -y]))
+    const k = sinirKutusu(xz.flat())
+    return agacYerlesimi(k, disla, 220, 1337).filter((n) => xz.some((h) => noktaIcinde([n.x, n.y], h)))
+  }, [halkalar, disla])
+  return (
+    <>
+      {sekiller.map((g, i) => (
+        <mesh key={`zemin-${i}`} geometry={g} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]} receiveShadow>
+          <meshStandardMaterial color={gece ? '#3A4048' : '#F1F3F5'} roughness={1} />
+        </mesh>
+      ))}
+      {halkalar.map((h, i) => (
+        <Line key={`sinir-${i}`} points={[...h, h[0]].map(([x, y]) => [x, 0.15, -y])} color={SINIR_RENK} lineWidth={2.5} />
+      ))}
+      <Agaclar noktalar={agacNoktalari} gece={gece} />
+    </>
+  )
+}
+
+export default function Cevre({ merkezX, merkezZ, boyut, disla, gece, sinirYerel = [] }) {
   const yollar = useMemo(() => ([
     { uzunluk: boyut * 0.85, genislik: 15, pos: [merkezX, merkezZ], rot: 0 },
     { uzunluk: boyut * 0.42, genislik: 13, pos: [merkezX - boyut * 0.18, merkezZ + boyut * 0.12], rot: Math.PI / 2.3 },
@@ -60,6 +92,8 @@ export default function Cevre({ merkezX, merkezZ, boyut, disla, gece }) {
     ),
     [merkezX, merkezZ, boyut, disla]
   )
+
+  if (sinirYerel.length) return <SinirZemini halkalar={sinirYerel} disla={disla} gece={gece} />
 
   return (
     <>

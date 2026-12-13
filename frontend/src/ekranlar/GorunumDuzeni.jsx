@@ -145,7 +145,7 @@ export default function GorunumDuzeni({ gorunum }) {
       <div className={s.gorunum}>
         {gorunum === '3B'
           ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
-              kameraKumeleri={turetilmis.kameraKumeleri} />
+              kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
               sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
               sinir={qSinir.data ?? null} duzen={duzen} />}

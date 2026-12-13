@@ -1,19 +1,17 @@
 // Bina çakışma doğrulama testi.
 //
-// Sahne3B.jsx'teki ölçekleme algoritmasının AYNISINI (anchor seçimi, ikili arama ile
-// güvenli ölçek, eksen-hizalı dikdörtgen kanatlar arası TAM mesafe hesabı) burada
-// bağımsız olarak çalıştırır; sonucu data/bina_sekilleri.geojson + data/topoloji.csv
-// üzerinden üretir. Bütün bina çiftleri için en kısa mesafeyi yazdırır; 8 m'nin altında
-// çift varsa çıkış kodu 1 ile biter.
+// 3B sahnesinin ölçekleme algoritmasını (frontend/src/alan/sahne3b.js: binaOlcekleri; Sahne3B.jsx de bunu
+// kullanır, kopya değil) data/bina_sekilleri.geojson + data/topoloji.csv üzerinde çalıştırır: anchor seçimi,
+// temsilî şekiller için ikili aramayla güvenli ölçek, OpenStreetMap şekilleri gerçek ölçek (1.0x, 13 Aralık).
+// Bütün bina çiftleri için en kısa mesafeyi yazdırır; 8 m'nin altında çift varsa çıkış kodu 1 ile biter.
 //
 // Çalıştırma: node scripts/bina_cakisma_testi.mjs
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { MIN_BOSLUK_M, binaOlcekleri, gercekSekilMi, sinirKutusu } from '../frontend/src/alan/sahne3b.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const HEDEF_OLCEK = 1.6
-const MIN_BOSLUK_M = 8
 const M_PER_DEG_LAT = 111320
 
 function mPerDegLon(lat) { return 111320 * Math.cos((lat * Math.PI) / 180) }
@@ -32,11 +30,6 @@ function halkaYerelMetre(halkaLonLat, merkez) {
   return pts
 }
 
-function sinirKutusu(noktalar) {
-  const xs = noktalar.map((p) => p[0]), ys = noktalar.map((p) => p[1])
-  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
-}
-
 function dikdortgenMesafe(a, b) {
   const dx = Math.max(0, Math.max(a.minX - b.maxX, b.minX - a.maxX))
   const dy = Math.max(0, Math.max(a.minY - b.maxY, b.minY - a.maxY))
@@ -47,24 +40,24 @@ function olcekliSinir(disYerel, ankE, ankN, s) {
   return sinirKutusu(disYerel.map(([x, y]) => [ankE + (x - ankE) * s, ankN + (y - ankN) * s]))
 }
 
-function ikiBinaMesafe(t1, t2, s) {
-  let enKisa = Infinity
-  for (const pA of t1.parcalarHam) {
-    const rA = olcekliSinir(pA.disYerel, t1.ankE, t1.ankN, s)
-    for (const pB of t2.parcalarHam) {
-      const rB = olcekliSinir(pB.disYerel, t2.ankE, t2.ankN, s)
-      const d = dikdortgenMesafe(rA, rB)
-      if (d < enKisa) enKisa = d
-    }
+// Tırnaklı alanları ("A, B") destekleyen CSV okuyucu. 13 Aralık'a kadar satırlar düz virgülden bölünüyordu;
+// topoloji.csv'de tırnak içinde virgül olan satırlarda (BIDB, AKM, SUR, …) koordinat yanlış sütundan okunuyordu.
+function csvSatiri(s) {
+  const alanlar = []; let alan = ''; let tirnak = false
+  for (const c of s) {
+    if (c === '"') tirnak = !tirnak
+    else if (c === ',' && !tirnak) { alanlar.push(alan); alan = '' }
+    else alan += c
   }
-  return enKisa
+  alanlar.push(alan)
+  return alanlar
 }
 
 function csvOku(metin) {
   const satirlar = metin.trim().split('\n')
-  const basliklar = satirlar[0].split(',')
+  const basliklar = csvSatiri(satirlar[0])
   return satirlar.slice(1).map((s) => {
-    const degerler = s.split(',')
+    const degerler = csvSatiri(s)
     return Object.fromEntries(basliklar.map((b, i) => [b, degerler[i]]))
   })
 }
@@ -87,29 +80,14 @@ const taslaklar = geojson.features.map((f) => {
   } else {
     ;[ankE, ankN] = enlemBoylamMetre(Number(b.enlem), Number(b.boylam), merkez)
   }
-  return { kod: p.kod, ankE, ankN, parcalarHam }
+  return { kod: p.kod, ankE, ankN, gercek: gercekSekilMi(f), parcalarHam }
 })
 
-const olcekByKod = {}
-taslaklar.forEach((t1) => {
-  let guvenli = HEDEF_OLCEK
-  taslaklar.forEach((t2) => {
-    if (t1 === t2) return
-    if (ikiBinaMesafe(t1, t2, guvenli) >= MIN_BOSLUK_M) return
-    if (ikiBinaMesafe(t1, t2, 1.0) < MIN_BOSLUK_M) { guvenli = Math.min(guvenli, 1.0); return }
-    let lo = 1.0, hi = guvenli
-    for (let i = 0; i < 24; i++) {
-      const orta = (lo + hi) / 2
-      if (ikiBinaMesafe(t1, t2, orta) >= MIN_BOSLUK_M) lo = orta; else hi = orta
-    }
-    guvenli = Math.min(guvenli, lo)
-  })
-  olcekByKod[t1.kod] = Math.max(1.0, Math.min(HEDEF_OLCEK, guvenli))
-})
+const olcekByKod = binaOlcekleri(taslaklar)
 
 console.log(`${'Kod'.padEnd(6)}Ölçek`)
 console.log('-'.repeat(20))
-taslaklar.forEach((t) => console.log(`${t.kod.padEnd(6)}${olcekByKod[t.kod].toFixed(3)}x`))
+taslaklar.forEach((t) => console.log(`${t.kod.padEnd(6)}${olcekByKod[t.kod].toFixed(3)}x${t.gercek ? '  (OpenStreetMap şekli: gerçek ölçek)' : ''}`))
 
 console.log(`\n${'Çift'.padEnd(16)}En kısa mesafe (final ölçekte)`)
 console.log('-'.repeat(46))

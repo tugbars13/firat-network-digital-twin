@@ -4,7 +4,7 @@
 //           → genislik.spec.js (Katalog, Analiz dahil), mantiksal.spec.js, uyarilar.spec.js, bildirim.spec.js,
 //             analiz.spec.js
 //   yazma : backend 8002 (DEPO_TURU=sql: geliştirme veritabanı) + Vite 5175 → yazma.spec.js, harita_yazma.spec.js,
-//           katalog_yazma.spec.js, simulasyon.spec.js
+//           katalog_yazma.spec.js, simulasyon.spec.js, osm_3b.spec.js (firat-osm 3B; yazmaz, firat-osm SQL'de)
 //           YALNIZ firat-deneme kampüsüne yazar (K10); asıl firat'a dokunmaz ve sonunda bunu denetler.
 //           Docker kapalıysa ya da firat-deneme yoksa atlanır. KORUNAN_KAMPUSLER=firat açıkça verilir (ADR-031):
 //           .env'de ne yazarsa yazsın asıl firat'a yazma 403 döner; korunan kampüs testi buna dayanır.
@@ -27,9 +27,9 @@ export default defineConfig({
   reporter: [['list']],
   use: { browserName: 'chromium', actionTimeout: 10_000 },
   projects: [
-    { name: 'okuma', testIgnore: /(yazma|simulasyon)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
+    { name: 'okuma', testIgnore: /(yazma|simulasyon|osm_3b)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
     // SQL sunucusu: yazma testi (firat-deneme) ve simülasyon testi (korunan firat; yazmaz, 403 almadığını gösterir)
-    { name: 'yazma', testMatch: /(yazma|simulasyon)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
+    { name: 'yazma', testMatch: /(yazma|simulasyon|osm_3b)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
   ],
   webServer: [
     sunucu(8001, 'csv'), vite(5174, 'http://127.0.0.1:8001'),

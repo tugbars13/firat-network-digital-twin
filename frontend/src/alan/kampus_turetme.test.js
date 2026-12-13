@@ -66,6 +66,13 @@ describe('genel kampüs (Fırat dışı)', () => {
     expect(binalarinMerkezi([])).toEqual([0, 0])
     expect(hazirSenaryolar([])).toEqual([])
   })
+  it('hiçbir binada bölge yoksa küme yok (yalnız "Tüm kampüs"); bölgesi olan tek bina varsa kümeler kurulur', () => {
+    const bolgesiz = b.map(({ bolge, ...x }) => ({ ...x, bolge: '' }))
+    expect(kameraKumeleri(bolgesiz)).toEqual({ kumeler: [], acilis: null })
+    expect(kameraKumeleri(bolgesiz.map(({ bolge, ...x }) => x))).toEqual({ kumeler: [], acilis: null })
+    expect(kameraKumeleri([{ ...bolgesiz[0], bolge: 'Kuzey' }, bolgesiz[2]]).kumeler.map((k) => k.anahtar))
+      .toEqual(['Diğer', 'Kuzey'])
+  })
   it('renk sabitleri değişmedi', () => {
     expect(OMURGA_RENK).toEqual({ veriMerkezi: '#4A3FBF', dagitim: '#1F7A6B' })
   })

@@ -2,25 +2,31 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text, Billboard } from '@react-three/drei'
 import * as THREE from 'three'
+import { gorunurEtiketler } from '../../alan/sahne3b.js'
 
 // Perspektifte görünen boyut ∝ (otantik_boy / REF) — mesafeden TAMAMEN bağımsız bir sabittir
 // (bkz. dosya sonu: ~950px yükseklikte, 38° FOV'da ~16px yazı boyu hedefiyle kalibre edildi).
 const REF_MESAFE = 480
-const DUSEY_ARALIK_PX = 24 // üst üste binen etiketler bu kadar piksel ayrılır
+const KUTU_YUKSEKLIK = 8
+const kutuGenislik = (kod) => Math.max(13, kod.length * 5.2)
 
-// Bütün bina etiketlerini TEK yerde yönetir: mesafeden bağımsız sabit ekran boyutu + ekranda
-// üst üste binen etiketleri dikey olarak ayırma (greedy, ekran-Y'ye göre sıralı yerleştirme).
-export default function Etiketler({ liste }) {
+// Bütün bina etiketlerini TEK yerde yönetir: mesafeden bağımsız sabit ekran boyutu. Etiket hep kendi binasının
+// üstünde durur; ekranda çakışan etiket itilmez (eskiden sütun sütun aşağı itiliyordu ve hangi binaya ait olduğu
+// kayboluyordu), gizlenir. Hangisinin görüneceği alan/sahne3b.js: gorunurEtiketler (seçili/üzerine gelinen her
+// zaman; sonra adlı binalar; adsızlar yakınlaşınca).
+// vurgulu: [seçili kod, üzerine gelinen kod] (null olabilir)
+// onGorunurDegis(kodlar): görünen etiket kümesi DEĞİŞİNCE çağrılır (her karede değil); sahne bunu kabın
+// data-gorunur-etiketler niteliğine yazar, Playwright oradan okur (canvas içi DOM'da görünmez).
+export default function Etiketler({ liste, vurgulu = [], onGorunurDegis }) {
   const grupRefs = useRef([])
-  const kaydirmaRefs = useRef([])
+  const sonAnahtar = useRef('')
   const vecs = useMemo(() => liste.map((l) => new THREE.Vector3(...l.pos)), [liste])
 
   useFrame(({ camera, size }) => {
     const fovRad = (camera.fov * Math.PI) / 180
     const pxBirimBasi = size.height / (2 * Math.tan(fovRad / 2)) / REF_MESAFE // 1 yerel birim kaç piksel
-    const yerBirimBasiPx = pxBirimBasi > 0 ? 1 / pxBirimBasi : 0
 
-    const ekranlar = []
+    const adaylar = []
     liste.forEach((l, i) => {
       const grup = grupRefs.current[i]
       if (!grup) return
@@ -28,30 +34,18 @@ export default function Etiketler({ liste }) {
       const s = Math.max(0.35, d / REF_MESAFE)
       grup.scale.setScalar(s)
       const proj = vecs[i].clone().project(camera)
-      if (proj.z > 1) return // kamera arkasında
-      ekranlar.push({
-        i, x: (proj.x * 0.5 + 0.5) * size.width, y: (-proj.y * 0.5 + 0.5) * size.height,
-        genislikPx: Math.max(34, l.kod.length * 7 + 18),
+      if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { grup.visible = false; return } // ekran dışı
+      const oran = (s * REF_MESAFE) / d // yakında küçülme sınırı (0.35) etkisi
+      adaylar.push({
+        kod: l.kod, i, mesafe: d, adli: l.adli !== false, vurgulu: vurgulu.includes(l.kod),
+        x: (proj.x * 0.5 + 0.5) * size.width, y: (-proj.y * 0.5 + 0.5) * size.height,
+        genislik: kutuGenislik(l.kod) * pxBirimBasi * oran, yukseklik: KUTU_YUKSEKLIK * pxBirimBasi * oran,
       })
     })
-
-    // Ekran-Y'ye göre sırala, yatayda yakın olup çakışanları aşağı kaydır (greedy yığma)
-    ekranlar.sort((a, b) => a.y - b.y)
-    const yerlesenler = []
-    ekranlar.forEach((e) => {
-      let kaymaPx = 0
-      yerlesenler.forEach((y) => {
-        const dx = Math.abs(e.x - y.x)
-        if (dx < (e.genislikPx + y.genislikPx) / 2) {
-          const gereken = y.yYerlesik + DUSEY_ARALIK_PX - e.y
-          if (gereken > kaymaPx) kaymaPx = gereken
-        }
-      })
-      e.yYerlesik = e.y + kaymaPx
-      yerlesenler.push(e)
-      const kaydirma = kaydirmaRefs.current[e.i]
-      if (kaydirma) kaydirma.position.y = -kaymaPx * yerBirimBasiPx // ekranda aşağı = yerelde -Y yönü
-    })
+    const gorunur = gorunurEtiketler(adaylar)
+    adaylar.forEach((e) => { grupRefs.current[e.i].visible = gorunur.has(e.kod) })
+    const anahtar = [...gorunur].sort().join(',')
+    if (anahtar !== sonAnahtar.current) { sonAnahtar.current = anahtar; onGorunurDegis?.(anahtar) }
   })
 
   return (
@@ -59,14 +53,14 @@ export default function Etiketler({ liste }) {
       {liste.map((l, i) => (
         <group key={l.kod} ref={(el) => (grupRefs.current[i] = el)} position={l.pos}>
           <Billboard>
-            <group ref={(el) => (kaydirmaRefs.current[i] = el)}>
+            <group>
               <mesh position={[0, 0, -0.05]} renderOrder={9999}>
-                <planeGeometry args={[Math.max(13, l.kod.length * 5.2), 8]} />
+                <planeGeometry args={[kutuGenislik(l.kod), KUTU_YUKSEKLIK]} />
                 <meshBasicMaterial color="#ffffff" transparent opacity={0.94} depthTest={false} depthWrite={false} fog={false} />
               </mesh>
               {/* Yazının malzemesi de derinlik testsiz (depthTest=false), kutuyla aynı: eskiden kutu her şeyin
                   üstünde çiziliyor ama yazı derinliğe uyuyordu; yoğun bölgede aşağı kaydırılan etiketin yazısı başka
-                  binanın arkasında kalınca kutu boş görünüyordu (P1 öncesinden kalan hata, 7 Aralık). */}
+                  binanın arkasında kalınca kutu boş görünüyordu (P1 öncesinden kalan hata, 7 Aralık; 13 Aralık'tan beri itme yok). */}
               <Text fontSize={6.2} color={l.renk} anchorX="center" anchorY="middle"
                 outlineWidth={0.05} outlineColor="#ffffff" renderOrder={10000}>
                 {l.kod}

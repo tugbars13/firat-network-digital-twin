@@ -51,9 +51,12 @@ const uzaklik2 = (a, b) => (a.enlem - b.enlem) ** 2 + (a.boylam - b.boylam) ** 2
  *   binanın kümesine katılır (tek binalık bir kamera görünümü işe yaramaz).
  * - Sıra doğudan batıya (ortalama boylam büyükten küçüğe): ekranda harita yönüyle aynı sırada durur.
  * - `acilis`: veri merkezini içeren küme (eski açılış görünümüyle aynı); veri merkezi yoksa ilk küme.
+ * - Hiçbir binada bölge yoksa (ör. OSM'den aktarılan kampüs) küme yoktur: ekranda yalnız "Tüm kampüs" düğmesi
+ *   kalır (eskiden bütün binalar tek bir "Diğer" kümesine düşüyor ve "Tüm kampüs"ün kopyası bir düğme çıkıyordu).
  * Dönüş: { kumeler: [{anahtar, etiket, kodlar}], acilis }
  */
 export function kameraKumeleri(binalar) {
+  if (!binalar.some((b) => b.bolge)) return { kumeler: [], acilis: null }
   const vm = veriMerkeziBinasi(binalar)
   const gruplar = new Map()
   binalar.forEach((b) => {
