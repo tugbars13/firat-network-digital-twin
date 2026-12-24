@@ -68,9 +68,9 @@ def test_kod_genisligi_bina_sayisina_gore():
     assert k.binalar[0]["kod"] == "B001" and k.binalar[-1]["kod"] == "B120"
 
 
-def test_ad_osm_adi_yoksa_bina_numarasi(k):
+def test_ad_osm_adi_yoksa_adsiz_yapi(k):
     assert bina(k, "way/203")["ad"] == "Kurgu Mühendislik Fakültesi"
-    assert bina(k, "way/201")["ad"] == "Bina 3"
+    assert bina(k, "way/201")["ad"] == "Adsız yapı"      # numara verilmez (ADR-038)
 
 
 def test_konum_alan_merkezi(k):

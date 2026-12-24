@@ -13,6 +13,9 @@
 //   aynı formun yeni hatası eskisinin yerine geçer, başarısı da eski hatayı kapatır (P7b, 8 Aralık: düzeltilip
 //   kaydedilen formun "Geçersiz istek" bildirimi "Kaydedildi"nin yanında 8 sn kalıyordu). Neden başlık değil de
 //   ayrı ad? Başlık girdiye göre değişir ("MUH-AS09 eklendi"); form aynı kalır. Başka formun hatası kapanmaz.
+//
+//   sessiz: başarı bildirimi çıkmaz (yeni uyarı varsa yine çıkar). Eşleşme onayında art arda 20 kayıt yapılır; sonucu kart
+//   gösterir, bildirimler haritanın ortasını kapatırdı (ADR-038). Hatalar her zaman bildirilir.
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { kampusAnahtari } from '../api/sorgular.js'
@@ -35,17 +38,17 @@ export function useYazma() {
     formHatalari.current.delete(form)
   }, [kapat])
 
-  const yaz = useCallback(async function calistir({ baslik, istek, zincirIstek, alanHatasi, form }) {
+  const yaz = useCallback(async function calistir({ baslik, istek, zincirIstek, alanHatasi, form, sessiz }) {
     try {
       const yanit = await istek()
       await qc.invalidateQueries({ queryKey: kampusAnahtari(kampus) })
       eskiHatayiKapat(form)
-      bildir(yazmaBildirimi(baslik, yanit))
+      if (!sessiz || yanit?.uyarilar?.length) bildir(yazmaBildirimi(baslik, yanit))
       return yanit
     } catch (hata) {
       const g = hataGosterimi(hata)
       if (g.tur === 'onay' && zincirIstek) {
-        if (await onayIste(g)) return calistir({ baslik, istek: zincirIstek, form })
+        if (await onayIste(g)) return calistir({ baslik, istek: zincirIstek, form, sessiz })
         return null
       }
       if (g.tur === 'serit') qc.invalidateQueries({ queryKey: ['saglik'] })

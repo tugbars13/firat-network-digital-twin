@@ -13,7 +13,7 @@ Kurallar (13 Aralık kararları; docs/mimari_kararlar.md ADR-034):
   köşesi sık çizilmiş kenara kayardı). U/L biçimli binada merkez binanın dışına düşebilir; kabul edildi.
 - Kod: B01, B02 … (öneki ve genişliği değiştirilebilir). Sıra: kuzeyden güneye 100 m'lik şeritler, şerit içinde
   batıdan doğuya; yan yana binalar yakın numara alır ve OSM verisi aynı kaldıkça numaralar değişmez.
-- Ad: OSM 'name' (yoksa 'name:tr'); yoksa "Bina <numara>".
+- Ad: OSM 'name' (yoksa 'name:tr'); yoksa "Adsız yapı".
 - Tür: yalnız binanın KENDİ etiketlerinden (TUR_KURALLARI); çıkarılamıyorsa "Belirsiz". Bina bir hastane alanının
   içinde diye "Hastane" sayılmaz: bu etiket değil konumdan tahmin olurdu.
 - Kat: 'building:levels' varsa o; yoksa VARSAYILAN_KAT (2, tasarım varsayımı; docs/kaynaklar.md).
@@ -223,7 +223,7 @@ def osm_kampusu_donustur(yanit: dict[str, Any], sinir: OsmKimligi, *, varsayilan
     """Overpass JSON yanıtı → OsmKampusu. Sınır yanıtta yoksa ya da sınırda hiç bina yoksa OsmKampusuHatasi.
 
     Örnek: osm_kampusu_donustur(yanit, OsmKimligi("way", 438269427)).binalar[0]
-           → {"kod": "B01", "ad": "Bina 1", "tur": "Belirsiz", "kat": 2, "kullanici": 0, "enlem": 38.69…, ...}"""
+           → {"kod": "B01", "ad": "Adsız yapı", "tur": "Belirsiz", "kat": 2, "kullanici": 0, "enlem": 38.69…, ...}"""
     ogeler = yanit.get("elements") or []
     sinir_ogesi = next((e for e in ogeler if e.get("type") == sinir.tur and e.get("id") == sinir.no), None)
     if sinir_ogesi is None:

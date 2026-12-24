@@ -1,0 +1,18 @@
+/* Alt ortada: üst orta bildirimlerin, haritanın ortası vurgulanan binanın yeridir */
+.kart { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 1000; width: min(600px, calc(100% - 24px));
+  padding: 12px 16px; border-radius: var(--kose); background: rgba(17, 26, 46, 0.97); border: 1px solid #F472B6; color: var(--metin);
+  box-shadow: var(--golge); outline: none; }
+.kart h2 { font-size: 17px; margin: 8px 0 4px; }
+.kart p { font-size: 13px; color: var(--metin-2); margin: 0 0 10px; }
+.kart button { background: var(--panel-2); border: 1px solid var(--kenar); color: var(--metin); font-size: 13px; font-weight: 600;
+  padding: 0 12px; min-height: 36px; border-radius: 8px; cursor: pointer; }
+.kart button:hover { border-color: var(--vurgu); }
+.kart kbd { font-family: var(--yazi-kod); font-size: 10.5px; opacity: 0.75; margin-left: 4px; }
+.ust { display: flex; align-items: center; gap: 10px; }
+.ust b { font-family: var(--yazi-kod); font-size: 15px; white-space: nowrap; }
+.ust progress { flex: 1; min-width: 40px; accent-color: #F472B6; }
+.dugmeler { display: flex; flex-wrap: wrap; gap: 8px; }
+.kart .evet { background: var(--vurgu); border-color: var(--vurgu); color: var(--zemin); }
+.sonuc { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 13px; }
+.sonuc li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+.sonuc button { min-height: 28px; font-size: 12px; }

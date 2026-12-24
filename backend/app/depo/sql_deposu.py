@@ -33,7 +33,8 @@ from sqlalchemy.orm import aliased
 from sqlmodel import Session
 
 from backend.app.alan.bina_hesabi import HESAPLANAN_SUTUNLAR, VERI_MERKEZI_TURU, hesaplanan_sutunlar
-from backend.app.alan.bina_sekli import sekli_kaydir, sekli_yukselt
+from backend.app.alan.bina_eslesme import ONCEKI_DEGER
+from backend.app.alan.bina_sekli import sekli_adlandir, sekli_kaydir, sekli_yukselt
 from backend.app.alan.depo_arayuzu import KampusBulunamadi, Satir, VarlikDegisikligi
 from backend.app.alan.graf import veri_merkezi_bul
 from backend.app.alan.fark import Degisiklik
@@ -275,6 +276,26 @@ class SqlDeposu:
                                   .join(CihazKatalogu, Cihaz.katalog_id == CihazKatalogu.id)
                                   .where(Cihaz.kampus_id == self.kampus_id)).all())
 
+    # --- bina eşleşmesi (ADR-038): notlar kampus.ek["eslesme"]'de, eski değerler bina.ek'te ---
+
+    def eslesme_kararlari(self) -> dict[str, str]:
+        with Session(self.motor) as s:
+            return dict((s.get(Kampus, self.kampus_id).ek or {}).get("eslesme", {}))
+
+    def eslesme_karari_yaz(self, kod: str, karar: str | None) -> None:
+        with Session(self.motor) as s:
+            kampus = s.get(Kampus, self.kampus_id)
+            kararlar = {k: v for k, v in (kampus.ek or {}).get("eslesme", {}).items() if k != kod}
+            if karar is not None:
+                kararlar[kod] = karar
+            kampus.ek = {**(kampus.ek or {}), "eslesme": kararlar}   # yeni sözlük: JSONB değişikliği görünsün
+            s.commit()
+
+    def eslesme_oncesi(self) -> dict[str, str]:
+        with Session(self.motor) as s:
+            return {kod: ek[ONCEKI_DEGER] for kod, ek in s.execute(
+                select(Bina.kod, Bina.ek).where(Bina.kampus_id == self.kampus_id)) if ek and ONCEKI_DEGER in ek}
+
     def surum(self) -> int:
         """Kampüsün güncel sürümü (her başarılı uygula'da +1; H4'te taslak çakışma kontrolü)."""
         with Session(self.motor) as s:
@@ -329,7 +350,13 @@ class SqlDeposu:
             eski_konum = (nesne.enlem, nesne.boylam) if varlik == "bina" else None
             eski_kat = nesne.kat if varlik == "bina" else None
             for sutun, metin in (d.veri or {}).items():
-                self._alani_guncelle(s, nesne, eslem, sutun, metin)
+                # Kod yalnız eşleşme onayında (geri alınabilir değişiklik) değişir; başka her yerde reddedilir (ADR-038)
+                if varlik == "bina" and sutun == "kod" and ONCEKI_DEGER in d.veri:
+                    self._binayi_yeniden_kodla(s, nesne, metin)
+                else:
+                    self._alani_guncelle(s, nesne, eslem, sutun, metin)
+            if varlik == "bina" and "kod" in (d.veri or {}):
+                nesne.sekil = sekli_adlandir(nesne.sekil, nesne.kod, nesne.ad)
             if eski_konum is not None and eski_konum != (nesne.enlem, nesne.boylam) and nesne.sekil is not None:
                 # ADR-029: taşınan binanın şekli aynı işlemde aynen ötelenir (alan/bina_sekli.py). Şekil
                 # CSV satırında değil ayrı sütunda olduğu için değişiklik listesinde değil burada uygulanır
@@ -349,6 +376,13 @@ class SqlDeposu:
         else:
             raise GecersizIstek(f"bilinmeyen işlem: '{d.islem}'")
         s.flush()
+
+    def _binayi_yeniden_kodla(self, s: Session, bina: Bina, yeni_kod: str) -> None:
+        """Eşleşme onayında bina kodu değişir (ADR-038: B177 → VET). Yalnız CİHAZSIZ binada: cihaz kodları binanın
+        koduyla başlar (VET-AS01), kod değişse adlandırma bozulurdu. API'nin PATCH'inde 'kod' alanı yine yoktur."""
+        if s.scalar(select(Cihaz.id).where(Cihaz.bina_id == bina.id).limit(1)) is not None:
+            raise GecersizIstek(f"kod değiştirilemez: '{bina.kod}' binasında cihaz var")
+        bina.kod = yeni_kod
 
     def _alani_guncelle(self, s: Session, nesne, eslem: Eslem, sutun: str, metin: str | None) -> None:
         """Tek sütunu günceller. Tabloda karşılığı varsa o alan, yoksa "ek" (kayıpsızlık ilkesi).

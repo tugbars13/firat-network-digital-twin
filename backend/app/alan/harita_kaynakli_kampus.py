@@ -22,7 +22,8 @@ from backend.app.alan.bina_sekli import KAT_YUKSEKLIGI_M
 from backend.app.alan.bina_turu import BinaTuru
 
 SERIT_M = 100                          # numaralamada kuzey–güney şerit genişliği
-AD_VARSAYILAN = "varsayılan"           # ad kaynağı: kaynakta ad yok, "Bina <numara>" verildi
+AD_VARSAYILAN = "varsayılan"           # ad kaynağı: kaynakta ad yok, AD_ADSIZ yazıldı
+AD_ADSIZ = "Adsız yapı"                # numaralı ad ("Bina 12") verilmez: gerçek ad sanılıyordu (ADR-038)
 AD_ELLE = "elle"                       # ad kaynağı: ağ yöneticisi adı elle girdi ya da değiştirdi
 M_DERECE_ENLEM = 111320                # bir enlem derecesi ≈ 111,32 km
 
@@ -107,7 +108,7 @@ def geojson_geometrisi(parcalar: list[Parca]) -> dict[str, Any]:
 class KaynakBina:
     """Bir kaynaktan (OSM, Overture) gelen, kampüse girecek bina adayı. Kaynak modülü doldurur.
 
-    ad: kaynakta ad yoksa None ("Bina <numara>" verilir). sira: aynı konumdaki binalarda tekrarlanabilir sıra için
+    ad: kaynakta ad yoksa None (AD_ADSIZ yazılır). sira: aynı konumdaki binalarda tekrarlanabilir sıra için
     kaynak kimliği (ör. ("way", 123)). ad_kaynagi: adın kaynağı (ad yoksa "varsayılan" yazılır). ek: bina kaydının 'ek' alanı (kaynağa dair değişmeyen bilgiler).
     sekil_ek: şekil kaydına eklenecek kaynak alanları (ör. {"osm": "way/123"})."""
     parcalar: list[Parca]
@@ -148,7 +149,7 @@ def binalari_kur(adaylar: list[KaynakBina], kod_oneki: str = "B"
     for no, (a, enlem, boylam) in enumerate(merkezli, 1):
         kod = f"{kod_oneki}{no:0{genislik}d}"
         varsayilan_katli += not a.kat_kaynaktan
-        ad = a.ad or f"Bina {no}"
+        ad = a.ad or AD_ADSIZ
         binalar.append({
             "kod": kod, "ad": ad, "ad_kaynagi": (a.ad_kaynagi or "bilinmiyor") if a.ad else AD_VARSAYILAN,
             "tur": a.tur.value, "kat": a.kat, "kullanici": 0,
@@ -179,7 +180,7 @@ def ad_kaynagi_guncellemesi(eski: dict[str, Any], alanlar: dict[str, Any]) -> di
 
     Yalnız ad kaynağı izlenen binada (satırda 'ad_kaynagi' sütunu var: OSM/Overture'dan kurulan kampüs). Fırat gibi
     CSV'den gelen kampüste sütun yoktur; değişiklik listesine bir şey eklenmez.
-    Örnek: ad_kaynagi_guncellemesi({"ad": "Bina 3", "ad_kaynagi": "varsayılan"}, {"ad": "Kütüphane"})
+    Örnek: ad_kaynagi_guncellemesi({"ad": "Adsız yapı", "ad_kaynagi": "varsayılan"}, {"ad": "Kütüphane"})
            → {"ad_kaynagi": "elle"}"""
     if "ad_kaynagi" not in eski or "ad" not in alanlar or alanlar["ad"] == eski.get("ad"):
         return {}

@@ -106,6 +106,23 @@ class YazilabilirDepo(DepoArayuzu, Protocol):
 
 
 @runtime_checkable
+class EslesmeDeposu(Protocol):
+    """Bina eşleşmesinin notları (ADR-038). Ayrı arayüz: yalnız eşleşme servisi kullanır (arayüz ayrımı ilkesi)."""
+
+    def eslesme_kararlari(self) -> dict[str, str]:
+        """Ağ binası kodu → "haritada_yok" | "emin_degil" (onaylananlar burada değil, binanın kendisindedir)."""
+        ...
+
+    def eslesme_karari_yaz(self, kod: str, karar: str | None) -> None:
+        """Notu yazar; None: siler. Topoloji değişmediği için kampüs sürümü artmaz."""
+        ...
+
+    def eslesme_oncesi(self) -> dict[str, str]:
+        """Eşleşmiş bina kodu → eşleşmeden önceki değerler (JSON metni; "Geri al" için)."""
+        ...
+
+
+@runtime_checkable
 class KampusDeposu(Protocol):
     """Kampüslerin kendisi (bir kampüsün içi değil): listele ve yeni kampüs ekle (UC-15)."""
 

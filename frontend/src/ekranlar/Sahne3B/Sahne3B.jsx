@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
-import { adliBinaMi, binaOlcekleri, gercekSekilMi, hatKavisi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
+import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
+import { binaOlcekleri, gercekSekilMi, hatKavisi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import Bina from './Bina.jsx'
@@ -308,8 +309,8 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
   }, [binaVerisi])
 
   const etiketListesi = useMemo(
-    () => binaVerisi.map((v) => ({
-      kod: v.kod, renk: v.omurgaRenk || '#20242B', adli: adliBinaMi(v.ad),
+    () => binaVerisi.filter((v) => binaEtiketi(v)).map((v) => ({
+      kod: v.kod, metin: binaEtiketi(v), renk: v.omurgaRenk || '#20242B',
       pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
     })),
     [binaVerisi]
@@ -534,7 +535,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
           if (!v) return null
           return (
             <div className="ipucu-3b" style={{ left: ipucu.x + 14, top: ipucu.y + 10 }}>
-              <b>{v.kod}</b> · {v.ad}<br />
+              {adsizMi(v) ? v.ad : <><b>{v.kod}</b> · {v.ad}</>}<br />
               {DURUM_AD[v.durum]}<br />
               <span className="ipucu-3b-kaynak">Şekil: {KAYNAK_AD[v.kaynak] || v.kaynak}</span>
             </div>

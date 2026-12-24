@@ -3,6 +3,7 @@
 // ve cihazları ("Arızalı yap"). Simülasyon gerçek veriyi değiştirmez (durum/Simulasyon.jsx).
 import { useMemo } from 'react'
 import { Link } from 'react-router'
+import { adsizMi } from '../alan/bina_adi.js'
 import { hazirSenaryolar } from '../alan/kampus_turetme.js'
 import { BAGLANTI_TUR_AD, DURUM_AD, TUR_AD } from '../alan/etiketler.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
@@ -11,7 +12,7 @@ import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import s from './BinaPaneli.module.css'
 
 // Ad kaynağının ekrandaki adı (ADR-035); bilinmeyen değer olduğu gibi gösterilir (ör. "Meta (Overture yerleri)")
-const AD_KAYNAGI_AD = { 'varsayılan': 'yok (Bina N verildi)', elle: 'elle girildi' }
+const AD_KAYNAGI_AD = { 'varsayılan': 'yok (açık veride adı yok)', elle: 'elle girildi' }
 
 // P5: yazilabilir iken seçili binada "Düzenle" (ad, tür, kat, kullanıcı), "Taşı" (sürükleme) ve "Sil" (boşsa kısa onay,
 // içi doluysa 409 → silinecekler listesiyle onay). Proje kuralı (Tuğba, 8 Aralık): düzenleme yalnız 2B'de, 3B görüntülemedir.
@@ -91,6 +92,7 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliH
       {bina && (
         <section>
           <h2>{bina.ad}</h2>
+          {adsizMi(bina) && <p className={s.sistemKodu}>sistem kodu {bina.kod}</p>}
           {bina.ag_kapsaminda === false
             ? <p className={s.durum}>○ Ağ kapsamı dışında · analiz uyarılarına girmez</p>
             : <p className={`${s.durum} ${s[sim.binaDurumu(bina.kod)]}`}>● {DURUM_AD[sim.binaDurumu(bina.kod)]}</p>}
@@ -110,7 +112,7 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliH
             </div>
           )}
           <dl className={s.bilgi}>
-            <dt>Kod</dt><dd><code>{bina.kod}</code></dd>
+            {!adsizMi(bina) && <><dt>Kod</dt><dd><code>{bina.kod}</code></dd></>}
             <dt>Bölge</dt><dd>{bina.bolge}</dd>
             <dt>Kat</dt><dd>{bina.kat}</dd>
             <dt>Kullanıcı</dt><dd>{bina.kullanici}</dd>

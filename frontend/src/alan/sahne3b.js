@@ -118,26 +118,15 @@ export function parcaCatiCinsi(disYerel, binaCinsi) {
   return kutuDolulugu(disYerel) >= KUTU_CATI_ESIGI ? binaCinsi : 'sekil'
 }
 
-/** Ad "Bina 12" gibi otomatik verilmiş değilse bina adlıdır (OSM aktarımı adsız binalara böyle ad verir). */
-export function adliBinaMi(ad) {
-  return Boolean(ad) && !/^Bina \d+$/.test(ad.trim())
-}
-
-// Adsız binaların etiketi kamera bu mesafeden (m) yakınsa görünür.
-export const ADSIZ_ETIKET_MESAFESI_M = 450
-
 /**
  * Hangi etiketler görünür? Etiket hep kendi binasının üstünde durur; çakışan etiket itilmez, gizlenir.
- * Girdi: [{kod, x, y (ekran px), genislik, yukseklik (px), mesafe (m), adli, vurgulu}] (ekran dışı olanlar verilmez).
- * Sıra: vurgulu (seçili ya da üzerine gelinen) her zaman görünür; sonra adlılar, sonra yakınlaşılmışsa adsızlar;
- * her grupta kameraya yakın olan önce. Önceki bir etiketle çakışan gizlenir.
+ * Girdi: [{kod, x, y (ekran px), genislik, yukseklik (px), mesafe (m), vurgulu}] (ekran dışı olanlar ve adsız yapılar
+ * verilmez: adsız yapının etiketi yoktur, alan/bina_adi.js).
+ * Sıra: vurgulu (seçili ya da üzerine gelinen) her zaman görünür; sonra kameraya yakın olan önce. Önceki bir etiketle çakışan gizlenir.
  * Çıktı: görünür kodların kümesi.
  */
-export function gorunurEtiketler(adaylar, { adsizMesafe = ADSIZ_ETIKET_MESAFESI_M } = {}) {
-  const sira = adaylar
-    .filter((e) => e.vurgulu || e.adli || e.mesafe <= adsizMesafe)
-    .map((e) => ({ ...e, oncelik: e.vurgulu ? 0 : e.adli ? 1 : 2 }))
-    .sort((a, b) => a.oncelik - b.oncelik || a.mesafe - b.mesafe)
+export function gorunurEtiketler(adaylar) {
+  const sira = [...adaylar].sort((a, b) => Number(b.vurgulu) - Number(a.vurgulu) || a.mesafe - b.mesafe)
   const yerlesen = []
   for (const e of sira) {
     const cakisir = yerlesen.some((y) => Math.abs(e.x - y.x) < (e.genislik + y.genislik) / 2

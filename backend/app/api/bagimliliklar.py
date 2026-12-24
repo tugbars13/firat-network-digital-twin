@@ -18,11 +18,14 @@ from fastapi import Depends
 from backend.app.alan.depo_arayuzu import DepoArayuzu, KampusBulunamadi, KampusDeposu
 from backend.app.alan.kampus_korumasi import KampusKorumasi, korunan_listesi
 from backend.app.altyapi.yapilandirma import Ayarlar, ayarlari_getir
+from backend.app.servisler.eslesme_servisi import EslesmeServisi
 from backend.app.servisler.kampus_servisi import KampusModeli, KampusOnbellegi
 from backend.app.servisler.topoloji_servisi import TopolojiServisi
 
 # Eski adresler (/api/binalar ...) bu kampüse yönlenir (karar 9; 16 Aralık'ta kaldırılacak).
 ESKI_ADRES_KAMPUSU = "firat"
+# Eşleştirilen 20 ağ binasının adı, kodu, katı … bu kampüsten gelir (ADR-038).
+ORNEK_KAMPUS = "firat"
 
 
 def depo_fabrikasi(ayar: Ayarlar) -> Callable[[str], DepoArayuzu]:
@@ -77,6 +80,11 @@ def topoloji_servisi(onbellek: KampusOnbellegi = Depends(kampus_onbellegi),
     """Yazma servisi. Okuma API'siyle AYNI önbelleği kullanır: yazma onu temizleyince bir sonraki
     okuma taze veriyi görür."""
     return TopolojiServisi(onbellek, kd, koruma=koruma)
+
+
+def eslesme_servisi(servis: TopolojiServisi = Depends(topoloji_servisi)) -> EslesmeServisi:
+    """Bina eşleşmesi (ADR-038). Bilgi örnek kampüsten (firat) okunur; o kampüse hiç yazılmaz."""
+    return EslesmeServisi(servis, ORNEK_KAMPUS)
 
 
 def kampus_modeli(kod: str, onbellek: KampusOnbellegi = Depends(kampus_onbellegi)) -> KampusModeli:

@@ -22,6 +22,7 @@ class BellekDeposu:
         self.model = AgModeli(list(binalar), list(cihazlar), list(baglantilar), self._ayar, self._elle,
                               self._katalog, kablolar=self._kablolar)
         self.surum = 1
+        self.kararlar: dict[str, str] = {}
         self.uygulanan: list = []
 
     def ayarlar(self):
@@ -56,6 +57,17 @@ class BellekDeposu:
 
     def zemin(self):
         return None
+
+    def eslesme_kararlari(self):
+        return dict(self.kararlar)
+
+    def eslesme_karari_yaz(self, kod, karar):
+        self.kararlar.pop(kod, None)
+        if karar is not None:
+            self.kararlar[kod] = karar
+
+    def eslesme_oncesi(self):
+        return {b["kod"]: b["eslesme_oncesi"] for b in self.model.binalar if "eslesme_oncesi" in b}
 
     def uygula(self, degisiklikler):
         self.model = self.model.uygula(degisiklikler)

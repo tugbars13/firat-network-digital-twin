@@ -49,6 +49,10 @@ export const uclar = {
   binaSil: (kampus, kod, zincir = false) =>
     istek(`${k(kampus)}/binalar/${encodeURIComponent(kod)}${zincir ? '?zincir=true' : ''}`, { yontem: 'DELETE' }),
 
+  // bina eşleşmesi (ADR-038): 20 ağ binasının durumu ve aday binalar; karar: evet | haritada_yok | emin_degil | geri_al
+  eslesme: (kampus) => istek(`${k(kampus)}/eslesme`),
+  eslesmeKarari: (kampus, veri) => istek(`${k(kampus)}/eslesme`, { yontem: 'POST', veri }),
+
   senaryo: (kampus, arizali_cihazlar, kopan_baglantilar) =>
     istek(`${k(kampus)}/senaryo`, { yontem: 'POST', veri: { arizali_cihazlar, kopan_baglantilar } }),
 }

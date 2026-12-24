@@ -43,3 +43,5 @@
 .eylemler button:disabled { opacity: 0.6; cursor: default; }
 .tehlike { color: var(--durum-hata); }
 .tehlike:hover { border-color: var(--durum-hata); }
+
+.sistemKodu { font-size: 11px; color: var(--metin-2); font-family: var(--yazi-kod); margin: -6px 0 8px; }

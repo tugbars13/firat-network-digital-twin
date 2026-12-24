@@ -85,3 +85,15 @@ it('hat seçili değilse hat bölümü yok; hazır senaryo düğmeleri eskisi gi
   fireEvent.click(screen.getByRole('button', { name: /MUH-DS01\) arızası/ }))
   expect(simDurumu.senaryoUygula).toHaveBeenCalledTimes(1)
 })
+
+it('adsız yapı (ADR-038): başlık "Adsız yapı", sistem kodu küçük yazılır, Kod satırı yok', () => {
+  render(
+    <MemoryRouter initialEntries={['/firat-osm/harita']}>
+      <Routes><Route path="/:kampus/:sekme" element={
+        <BinaPaneli binalar={[{ ...BINALAR[0], kod: 'B012', ad: 'Adsız yapı', ad_kaynagi: 'varsayılan' }]} cihazlar={[]} gorunum="2B" secili="B012" />} />
+      </Routes>
+    </MemoryRouter>)
+  expect(screen.getByRole('heading', { name: 'Adsız yapı' })).toBeInTheDocument()
+  expect(screen.getByText('sistem kodu B012')).toBeInTheDocument()
+  expect(screen.queryByText('Kod')).not.toBeInTheDocument()
+})

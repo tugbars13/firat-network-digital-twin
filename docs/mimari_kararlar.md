@@ -683,3 +683,21 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Kapsayıcıda wheel olayını durdurmak, sahne içinde ileride kaydırılabilir bir öğe olursa ona da tekerlek gitmemesi demektir.
   - Hatta tıklayıp koparmak artık iki adım (seç → panel düğmesi); karşılığında yanlışlıkla simülasyon başlamaz. 2B Harita ile 3B arasında hat tıklaması bir süre farklı davranır.
   - Bina boş zemine çift tıklamada yakınlaşma yok (istenmedi).
+
+## ADR-038 · Bina adları: "Adsız yapı" ve onaylı eşleşme (24 Aralık)
+
+- **Bağlam:** Overture'dan kurulan `firat-osm`'de 327 binanın 310'u "Bina N" adını taşıyordu; numara gerçek ad sanılıyordu. Örnek kampüsün 20 ağ binasının (kod, ad, tür, kat, kullanıcı, kritik, veri merkezi) hangi harita binası olduğu bilinmiyordu. Eski noktalar yaklaşık olduğu için yalnız konuma güvenilemez.
+- **Seçenekler:** (a) otomatik eşleştirip doğrudan yazmak; (b) depo dışındaki `eslesme_onay.csv`'yi elle doldurmak; (c) program aday önerir, kişi haritada tek tek onaylar.
+- **Karar:** (c).
+  - **Ad:** açık veride adı olmayan bina "Adsız yapı"dır; haritada ve 3B'de etiketi yoktur, sistem kodu (B012) yalnız panelde küçük yazılır. Kodu sistemin verdiği adlı bina adıyla, ağ binası koduyla etiketlenir. Var olan kayıtlar göç **0007** ile düzelir (yalnız veri; elle verilen adlar kalır).
+  - **Aday** (`alan/bina_eslesme.py`, saf): önce ad uyumu (sözcük kökleri, kısaltma = kod, ad veren tür), sonra eski noktaya şekil mesafesi: en çok 120 m, en az 300 m² (tasarım varsayımı, `docs/kaynaklar.md`). Konumdan öneri adsız binaya yapılır; adlı binaya yalnız eski nokta içindeyse. Bir bina iki kez önerilmez.
+  - **Onay ekranı** (firat-osm Harita): Evet (Enter), Hayır (Backspace) → haritada doğru binaya tıkla, "Haritada yok", "Emin değilim", geri alma. Elle ad yazılmaz.
+  - **Kayıt:** `GET/POST /api/kampusler/{kod}/eslesme`. Evet: kod, ad, tür, kat, kullanıcı, kritik, veri merkezi, şeklin içindeki ad ve `ad_kaynagi = "onaylı eşleşme"` tek işlemde yazılır. "Eşleşti" ayrıca saklanmaz (o koda sahip bina varsa eşleşmiştir); diğer iki karar `kampus.ek["eslesme"]`'de, eski değerler `bina.ek["eslesme_oncesi"]`'nde.
+  - **Kalıcılık** (`data/firat_bina_adlari.csv`): elle verilen ve onaylanan adlar depoda dosyadır; `bina_adlari_servisi disa | uygula`. Bina sistem koduyla değil (kayabilir) Overture kimliğiyle, yoksa OSM kimliğiyle, o da yoksa dosyadaki nokta tek bir şeklin içindeyse tanınır; bulunamayan bildirilir, tahmin edilmez. Uygulama aynı yazma yolundan geçer, tekrar çalıştırmak zararsızdır.
+  - Korunan, salt okunur, sınırsız kampüste ve ağ binalarının yarısından azı sınırının içindeyse ekran görünmez; korunana yazma 403.
+- **Gerekçe:** Yanlış ad, adsız binadan daha kötüdür: karar insanda kalır, program yalnız aramayı kısaltır. `--yeniden` yerine göç, çünkü yeniden içe aktarma elle verilmiş üç adı ve 3B zeminini silerdi.
+- **Bedeli:**
+  - Bina kodu yalnız bu akışta ve cihazı olmayan binada değişir; başka yerde kod değişikliği reddedilir.
+  - Eşleşme ağ kapsamını, bölgeyi ve konumu değiştirmez: ağın taşınması sonraki iştir.
+  - "Haritada yok" ve "emin değilim" notları dosyaya yazılmaz (ad değildirler); kampüs yeniden kurulursa yeniden sorulur.
+  - Öneriler kesin değildir; Fırat'ta 20 öneriden 10'u ada, 10'u yalnız konuma dayanır ve eşikler bu veriyle seçildi.

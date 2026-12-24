@@ -8,12 +8,13 @@ import { gorunurEtiketler } from '../../alan/sahne3b.js'
 // (bkz. dosya sonu: ~950px yükseklikte, 38° FOV'da ~16px yazı boyu hedefiyle kalibre edildi).
 const REF_MESAFE = 480
 const KUTU_YUKSEKLIK = 8
-const kutuGenislik = (kod) => Math.max(13, kod.length * 5.2)
+// Kod büyük harf ve kısa (5,2 birim/harf); uzun adlarda küçük harfler daha dar (3,6)
+const kutuGenislik = (metin) => Math.max(13, metin.length > 10 ? metin.length * 3.6 : metin.length * 5.2)
 
 // Bütün bina etiketlerini TEK yerde yönetir: mesafeden bağımsız sabit ekran boyutu. Etiket hep kendi binasının
 // üstünde durur; ekranda çakışan etiket itilmez (eskiden sütun sütun aşağı itiliyordu ve hangi binaya ait olduğu
 // kayboluyordu), gizlenir. Hangisinin görüneceği alan/sahne3b.js: gorunurEtiketler (seçili/üzerine gelinen her
-// zaman; sonra adlı binalar; adsızlar yakınlaşınca).
+// zaman; sonra yakın olan). Adsız yapının etiketi yoktur: listeye hiç girmez (alan/bina_adi.js).
 // vurgulu: [seçili kod, üzerine gelinen kod] (null olabilir)
 // onGorunurDegis(kodlar): görünen etiket kümesi DEĞİŞİNCE çağrılır (her karede değil); sahne bunu kabın
 // data-gorunur-etiketler niteliğine yazar, Playwright oradan okur (canvas içi DOM'da görünmez).
@@ -37,9 +38,9 @@ export default function Etiketler({ liste, vurgulu = [], onGorunurDegis }) {
       if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { grup.visible = false; return } // ekran dışı
       const oran = (s * REF_MESAFE) / d // yakında küçülme sınırı (0.35) etkisi
       adaylar.push({
-        kod: l.kod, i, mesafe: d, adli: l.adli !== false, vurgulu: vurgulu.includes(l.kod),
+        kod: l.kod, i, mesafe: d, vurgulu: vurgulu.includes(l.kod),
         x: (proj.x * 0.5 + 0.5) * size.width, y: (-proj.y * 0.5 + 0.5) * size.height,
-        genislik: kutuGenislik(l.kod) * pxBirimBasi * oran, yukseklik: KUTU_YUKSEKLIK * pxBirimBasi * oran,
+        genislik: kutuGenislik(l.metin) * pxBirimBasi * oran, yukseklik: KUTU_YUKSEKLIK * pxBirimBasi * oran,
       })
     })
     const gorunur = gorunurEtiketler(adaylar)
@@ -55,7 +56,7 @@ export default function Etiketler({ liste, vurgulu = [], onGorunurDegis }) {
           <Billboard>
             <group>
               <mesh position={[0, 0, -0.05]} renderOrder={9999}>
-                <planeGeometry args={[kutuGenislik(l.kod), KUTU_YUKSEKLIK]} />
+                <planeGeometry args={[kutuGenislik(l.metin), KUTU_YUKSEKLIK]} />
                 <meshBasicMaterial color="#ffffff" transparent opacity={0.94} depthTest={false} depthWrite={false} fog={false} />
               </mesh>
               {/* Yazının malzemesi de derinlik testsiz (depthTest=false), kutuyla aynı: eskiden kutu her şeyin
@@ -63,7 +64,7 @@ export default function Etiketler({ liste, vurgulu = [], onGorunurDegis }) {
                   binanın arkasında kalınca kutu boş görünüyordu (P1 öncesinden kalan hata, 7 Aralık; 13 Aralık'tan beri itme yok). */}
               <Text fontSize={6.2} color={l.renk} anchorX="center" anchorY="middle"
                 outlineWidth={0.05} outlineColor="#ffffff" renderOrder={10000}>
-                {l.kod}
+                {l.metin}
                 <meshBasicMaterial attach="material" depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
               </Text>
             </group>

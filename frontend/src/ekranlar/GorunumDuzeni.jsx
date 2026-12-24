@@ -2,7 +2,7 @@
 // Veri buradan istenir (Query önbelleği sayesinde iki ekran arasında geçişte tekrar indirilmez);
 // kampüse özgü bilgiler veriden türetilir (alan/kampus_turetme.js), görünümlere hazır verilir.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useKampusSiniri, useKampusZemini, useTumBaglantilar, useYazilabilir }
+import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useEslesme, useKampusSiniri, useKampusZemini, useTumBaglantilar, useYazilabilir }
   from '../api/sorgular.js'
 import { uclar } from '../api/uclar.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
@@ -10,6 +10,7 @@ import { binaBosMu, binaDegisenAlanlar, binaGovdesi, binaSilmeOnayi, sekilsizBin
 import { useOnay } from '../durum/Onay.jsx'
 import { useYazma } from '../durum/yazma.js'
 import BinaFormu from '../bilesenler/BinaFormu.jsx'
+import { ilerlemeMetni, siradaki } from '../alan/bina_eslesme.js'
 import { seciliBinasi, seciliHat } from '../alan/secim.js'
 import { binaPoligonlari, osmSekliVar, overtureAtfi } from '../alan/harita_sekli.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
@@ -17,6 +18,7 @@ import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMe
 import { useKampus, useSecili } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import BinaPaneli from '../bilesenler/BinaPaneli.jsx'
+import EslesmeOnayi from './Harita/EslesmeOnayi.jsx'
 import Harita2B from './Harita/Harita2B.jsx'
 import Sahne3B from './Sahne3B/Sahne3B.jsx'
 import s from './GorunumDuzeni.module.css'
@@ -111,6 +113,31 @@ export default function GorunumDuzeni({ gorunum }) {
   }
 
 
+  // --- eşleşme onayı (ADR-038): sorulan bina hep listedeki ilk "bekliyor"dur; ayrıca sıra tutulmaz ---
+  const { data: eslesme } = useEslesme(kampus, gorunum !== '3B' && yazilabilir)
+  const [onayAcik, setOnayAcik] = useState(false)
+  const [reddedilen, setReddedilen] = useState(null)      // "Hayır" denen ağ binası: haritaya tıklama bekleniyor
+  const [sonKarar, setSonKarar] = useState(null)
+  // Kaydı süren ağ binası: aynı soruya ikinci Enter/tık yok sayılır. Kilit binaya özeldir: kart sonraki soruya, bütün
+  // sorgular yenilenmeden geçer; genel kilit o arada verilen yeni cevabı yutardı.
+  const kaydedilen = useRef(null)
+  useEffect(() => { setOnayAcik(false); setReddedilen(null); setSonKarar(null) }, [kampus, gorunum])
+  const onayGorunur = onayAcik && yazilabilir && !!eslesme?.uygun
+  const soru = onayGorunur ? siradaki(eslesme.binalar) : null
+  const aday = soru && reddedilen !== soru.kod ? soru.aday : null
+  const kararVer = async (kod, karar, bina) => {
+    if (kaydedilen.current === kod) return
+    kaydedilen.current = kod
+    try {
+      const basliklar = { evet: `${kod} eşleşti`, haritada_yok: `${kod}: haritada yok`, emin_degil: `${kod}: emin değilim`, geri_al: `${kod} geri alındı` }
+      const y = await yaz({ form: 'eslesme', sessiz: true, baslik: basliklar[karar], istek: () => uclar.eslesmeKarari(kampus, { kod, karar, ...(bina ? { bina } : {}) }) })
+      if (y) {
+        setReddedilen((r) => (r === kod ? null : r))      // sonraki soruya bu arada denen "Hayır" kalsın
+        setSonKarar(karar === 'geri_al' ? null : kod)
+      }
+    } finally { if (kaydedilen.current === kod) kaydedilen.current = null }
+  }
+
   const turetilmis = useMemo(() => ({
     veriMerkezi: veriMerkeziBinasi(binalar),
     omurgaRenk: omurgaRenkleri(binalar, cihazlar),
@@ -156,7 +183,17 @@ export default function GorunumDuzeni({ gorunum }) {
               kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} zemin={qZemin.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
               sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
-              overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen} />}
+              overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen}
+              eslesme={soru && { adayKod: aday?.kod ?? null, enlem: soru.enlem, boylam: soru.boylam,
+                // "Bu bina mı?" sorusu açıkken tıklama yok sayılır: önce Hayır denir, sonra doğru bina seçilir
+                binaTiklandi: (kod) => { if (!aday) kararVer(soru.kod, 'evet', kod) } }}
+              onayDugmesi={eslesme?.uygun && yazilabilir && !onayAcik && (
+                <button onClick={() => { vazgec(); setSecili(null); setOnayAcik(true) }}>Bina adlarını onayla ({ilerlemeMetni(eslesme)})</button>
+              )}
+              onayKarti={onayGorunur && (
+                <EslesmeOnayi durum={eslesme} soru={soru} aday={aday} sonKarar={sonKarar} onKarar={kararVer}
+                  onHayir={() => setReddedilen(soru.kod)} onKapat={() => { setOnayAcik(false); setReddedilen(null) }} />
+              )} />}
         <button className={s.panelDugme} onClick={() => setPanelAcik((a) => !a)} aria-expanded={panelAcik}
           aria-label={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'} title={panelAcik ? 'Yan paneli kapat' : 'Yan paneli aç'}>
           {panelAcik ? '›' : '‹'}

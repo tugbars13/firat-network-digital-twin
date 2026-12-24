@@ -1,16 +1,16 @@
 // 3B sahnesi, OSM'den aktarılan kampüs (firat-osm, SQL sunucusu 8002; hiçbir şey yazmaz). 13 Aralık düzeltmeleri:
 //   - bölgesi olmayan kampüste yalnız "Tüm kampüs" düğmesi
 //   - zemin kampüs sınırı şeklinde (data-zemin="sinir"), dev kare değil
-//   - uzaktan yalnız adlı binaların etiketi; seçince ve yakınlaşınca adsızlar da ("Bina 12")
+//   - yalnız adlı binaların etiketi; adsız yapı seçiliyken ve yakındayken de etiketsiz (ADR-038)
 // firat-osm geliştirme veritabanında yoksa (içe aktarılmamışsa) ya da Docker kapalıysa atlanır.
 import { expect, test } from '@playwright/test'
 
 const API = 'http://127.0.0.1:8002/api'
 const gorunurler = async (page) => ((await page.locator('.harita[data-zemin]').getAttribute('data-gorunur-etiketler')) ?? '')
   .split(',').filter(Boolean)
-const adli = (ad) => !/^Bina \d+$/.test(ad.trim())
+const adli = (ad) => ad !== 'Adsız yapı'
 
-test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, uzakta yalnız adlı binalar etiketli', async ({ page, request }) => {
+test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, yalnız adlı binalar etiketli', async ({ page, request }) => {
   const s = await (await request.get(`${API}/saglik`)).json()
   test.skip(s.veritabani !== 'erişilebilir', 'Veritabanı kapalı (Docker): atlandı')
   const kampusler = await (await request.get(`${API}/kampusler`)).json()
@@ -28,11 +28,15 @@ test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, uzakta yalnız adlı b
   const uzak = await gorunurler(page)
   expect(uzak.every((k) => adlilar.includes(k))).toBe(true)      // adsız bina uzaktan etiketlenmez
 
-  await page.goto(`/firat-osm/3b?secili=${adsiz}`)                 // seçilen adsız binanın etiketi görünür ...
-  await expect.poll(async () => gorunurler(page), { timeout: 15000 }).toContain(adsiz)
-  await page.goto(`/firat-osm/3b?secili=${adlilar[0]}`)            // ... yakınlaşınca komşu adsızlar da
-  await expect.poll(async () => (await gorunurler(page)).filter((k) => !adlilar.includes(k)).length,
-    { timeout: 15000 }).toBeGreaterThan(0)
+  expect(binalar.some((b) => /^Bina \d+$/.test(b.ad))).toBe(false)
+
+  await page.goto(`/firat-osm/3b?secili=${adlilar[0]}`)            // yakınlaşınca seçilenin etiketi var, adsız komşuların yok
+  await expect.poll(async () => gorunurler(page), { timeout: 15000 }).toContain(adlilar[0])
+  expect((await gorunurler(page)).every((k) => adlilar.includes(k))).toBe(true)
+  await page.goto(`/firat-osm/3b?secili=${adsiz}`)                 // adsız seçilince: panelde sistem kodu, sahnede etiket yok
+  await expect(page.getByText(`sistem kodu ${adsiz}`)).toBeVisible()
+  await page.waitForTimeout(1500)                                  // kamera uçuşu
+  expect(await gorunurler(page)).not.toContain(adsiz)
 })
 
 // Seviye 2 (14 Aralık): zemini aktarılmış kampüste lejantta zemin sınıfları ve OSM atfı; Fırat'ta (zeminsiz) yok

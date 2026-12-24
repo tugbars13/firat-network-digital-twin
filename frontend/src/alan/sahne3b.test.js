@@ -5,7 +5,7 @@ import { binalar } from '../test/firat_verisi.js'
 import { halkaYerelMetre } from '../ekranlar/Sahne3B/geo3d.js'
 import { enlemBoylamMetre } from './geo.js'
 import {
-  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, hatKavisi, KUTU_CATI_ESIGI, adliBinaMi, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
+  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, hatKavisi, KUTU_CATI_ESIGI, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
   noktaIcinde, parcaCatiCinsi, sinirHalkalari,
 } from './sahne3b.js'
 
@@ -86,27 +86,16 @@ describe('çatı: sınır kutusunu doldurmayan parçada şeklin üstüne düz', 
 })
 
 describe('etiketler: itilmez, çakışan gizlenir', () => {
-  const e = (kod, x, y, ek = {}) => ({ kod, x, y, genislik: 30, yukseklik: 16, mesafe: 1000, adli: true, vurgulu: false, ...ek })
+  const e = (kod, x, y, ek = {}) => ({ kod, x, y, genislik: 30, yukseklik: 16, mesafe: 1000, vurgulu: false, ...ek })
 
-  it('adsız ("Bina 12") ve adlı binalar', () => {
-    expect(adliBinaMi('Eğitim Fakültesi A Blok')).toBe(true)
-    expect(adliBinaMi('Bina 12')).toBe(false)
-    expect(adliBinaMi(' Bina 7 ')).toBe(false)
-    expect(adliBinaMi('Bina Yönetimi')).toBe(true)
-    expect(adliBinaMi('')).toBe(false)
-  })
-
-  it('uzakta adsız gizli, yakında görünür; çakışmayan adlılar hep görünür', () => {
-    const adaylar = [e('A', 100, 100), e('B', 300, 100), e('X', 500, 100, { adli: false })]
-    expect([...gorunurEtiketler(adaylar)].sort()).toEqual(['A', 'B'])
-    const yakin = adaylar.map((a) => ({ ...a, mesafe: 200 }))
-    expect([...gorunurEtiketler(yakin)].sort()).toEqual(['A', 'B', 'X'])
+  it('çakışmayan etiketlerin hepsi görünür', () => {
+    expect([...gorunurEtiketler([e('A', 100, 100), e('B', 300, 100)])].sort()).toEqual(['A', 'B'])
   })
 
   it('çakışan etiket itilmez, gizlenir: kameraya yakın olan kalır; seçili/üzerine gelinen her zaman görünür', () => {
     const adaylar = [e('UZAK', 100, 100, { mesafe: 900 }), e('YAKIN', 110, 105, { mesafe: 800 })]
     expect([...gorunurEtiketler(adaylar)]).toEqual(['YAKIN'])
-    const secili = [adaylar[0], { ...adaylar[1] }, e('S', 105, 100, { adli: false, vurgulu: true })]
+    const secili = [adaylar[0], { ...adaylar[1] }, e('S', 105, 100, { vurgulu: true })]
     expect(gorunurEtiketler(secili).has('S')).toBe(true)
     expect(gorunurEtiketler(secili).has('YAKIN')).toBe(false)
   })

@@ -77,6 +77,11 @@ export const useBinaSekilleri = (kampus) => useQuery(kampusSorgusu(kampus, 'bina
 export const useKampusSiniri = (kampus) => useQuery(kampusSorgusu(kampus, 'sinir', () =>
   uclar.sinir(kampus).catch((h) => { if (h.durum === 404) return null; throw h })))
 
+// Bina eşleşmesi (ADR-038): yalnız Harita'da ve yazılabilir kampüste sorulur; uygun=false ise ekran görünmez
+export const useEslesme = (kampus, acik = true) => useQuery({
+  ...kampusSorgusu(kampus, 'eslesme', () => uclar.eslesme(kampus)), enabled: !!kampus && acik,
+})
+
 // 3B zemini (Seviye 2): zemini olmayan kampüste 404 normaldir, null döner. Yalnız 3B açıkken indirilir (~200 KB)
 export const useKampusZemini = (kampus, acik = true) => useQuery({
   ...kampusSorgusu(kampus, 'zemin', () => uclar.zemin(kampus).catch((h) => { if (h.durum === 404) return null; throw h })),

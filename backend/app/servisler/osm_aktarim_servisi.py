@@ -316,6 +316,8 @@ def _komut_satiri(argv: list[str] | None = None) -> int:
           f"Atlanan çok parçalı üye: {o.atlanan_uye}. Veritabanındaki kampüs sayısı: {toplam}.")
     print("Kaynak: © OpenStreetMap katkıcıları" + (", Overture Maps Foundation" if a.kaynak == "overture" else "")
           + " (ODbL). API çalışıyorsa uvicorn'u yeniden başlatın (önbellek).")
+    print(f"Elle verilen adlar içe aktarmada gelmez; dosyası varsa şimdi uygulayın: python -m "
+          f"backend.app.servisler.bina_adlari_servisi uygula --kampus {o.kampus} --dosya data/firat_bina_adlari.csv")
     return 0
 
 

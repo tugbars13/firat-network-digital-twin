@@ -41,7 +41,7 @@ describe('Overture atfı', () => {
 
 describe('form gövdesi: ağ kapsamı', () => {
   it('düzenlemede yalnız değişince gider; alan yoksa kapsamda sayılır', () => {
-    const eski = { ad: 'Bina 3', tur: 'Belirsiz', kat: 2, kullanici: 0, ag_kapsaminda: false }
+    const eski = { ad: 'Adsız yapı', tur: 'Belirsiz', kat: 2, kullanici: 0, ag_kapsaminda: false }
     expect(binaDegisenAlanlar(eski, { ...eski, ag_kapsaminda: true })).toEqual({ ag_kapsaminda: true })
     expect(binaDegisenAlanlar(eski, { ...eski })).toEqual({})
     const firat = { ad: 'Mühendislik', tur: 'Fakülte', kat: 5, kullanici: 900 }

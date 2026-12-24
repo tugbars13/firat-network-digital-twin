@@ -103,6 +103,22 @@ class TopolojiServisi:
         liste = list(degisiklikler)
         return self._isle(kampus_kod, lambda ag: liste)
 
+    def uretileni_isle(self, kampus_kod: str, uret: ListeUretici, kayit: KayitUretici | None = None) -> YazmaSonucu:
+        """degisiklikleri_isle'nin, listeyi kilit içinde o anki modele bakarak üreten hâli (başka servisler için:
+        servisler/eslesme_servisi.py)."""
+        return self._isle(kampus_kod, uret, kayit)
+
+    def not_yaz(self, kampus_kod: str, yaz: Callable[[Any], None]) -> YazmaSonucu:
+        """Topolojiyi değiştirmeyen küçük yazma (eşleşme notu): aynı koruma (403), salt okunur denetimi (405) ve kilit;
+        kural çalışmaz, sürüm artmaz."""
+        self.koruma.denetle(kampus_kod)
+        with _YAZMA_KILIDI:
+            m = self.onbellek.getir(kampus_kod)
+            if not isinstance(m.depo, YazilabilirDepo):
+                raise SaltOkunurDepo("Bu kampüsün verisi salt okunur bir depodan geliyor (DEPO_TURU=csv)")
+            yaz(m.depo)
+            return YazmaSonucu(ozet={"once": m.ag.ozet, "sonra": m.ag.ozet})
+
     def _isle(self, kampus_kod: str, uret: ListeUretici, kayit: KayitUretici | None = None) -> YazmaSonucu:
         """Boru hattının kendisi (yukarıdaki 1–7). Liste, kilit içinde "önce" modeline bakılarak üretilir.
         Neden fonksiyon alıyor? Bina silme (bağlı cihazlar) ve taşıma (K9 uzunlukları) listesi mevcut

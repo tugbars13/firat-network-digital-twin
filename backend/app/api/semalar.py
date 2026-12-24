@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, field_validator, model_validator
 
+from backend.app.alan.bina_eslesme import Karar
 from backend.app.alan.bina_turu import BinaTuru, bina_turu_bul, gecerli_turler_metni
 
 
@@ -386,6 +387,52 @@ class YazmaYaniti(BaseModel):
     hatalar: list[BulguDTO] = Field(default_factory=list)
     uyarilar: list[BulguDTO] = Field(default_factory=list)
     ozet: dict[str, Any] | None = None
+
+
+# --- bina eşleşmesi (ADR-038) ---
+
+class EslesmeKarari(BaseModel):
+    """POST .../eslesme gövdesi: hangi ağ binası (kod), karar ve 'evet' için haritadaki bina."""
+    model_config = ConfigDict(extra="forbid")
+    kod: str = Field(examples=["VET"], description="Ağ binasının kodu (örnek kampüsteki)")
+    karar: Karar = Field(examples=["evet"])
+    bina: str | None = Field(None, examples=["B177"], description="Haritadaki binanın kodu; yalnız 'evet' için, zorunlu")
+
+    @model_validator(mode="after")
+    def _evet_icin_bina(self):
+        if (self.karar is Karar.EVET) != (self.bina is not None):
+            raise ValueError("'bina' yalnız 'evet' kararında ve zorunlu olarak verilir")
+        return self
+
+
+class EslesmeAdayi(BaseModel):
+    kod: str
+    ad: str
+    neden: str = Field(description="ad: binanın adı uyuyor; konum: eski noktaya en yakın bina")
+    mesafe_m: int
+    alan_m2: int
+
+
+class EslesmeBinasi(BaseModel):
+    kod: str
+    ad: str
+    tur: str
+    kat: int
+    kullanici: int
+    kritik: bool
+    veri_merkezi: bool
+    enlem: float
+    boylam: float
+    durum: str = Field(description="bekliyor | eslesti | haritada_yok | emin_degil")
+    geri_alinabilir: bool
+    aday: EslesmeAdayi | None
+
+
+class EslesmeDurumu(BaseModel):
+    uygun: bool
+    toplam: int
+    karar_verilen: int
+    binalar: list[EslesmeBinasi]
 
 
 class UyariListesi(BaseModel):

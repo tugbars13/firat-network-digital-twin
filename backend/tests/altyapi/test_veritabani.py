@@ -239,3 +239,29 @@ def test_0005_kampus_siniri_geri_alinabilir(motor, test_url):
     with motor.begin() as b:
         assert b.execute(text("SELECT sinir, sinir_kaynagi FROM kampus WHERE kod = 'eski'")).one() == (None, None)
         b.execute(text("TRUNCATE kampus RESTART IDENTITY CASCADE"))
+
+
+def test_0007_bina_n_adsiz_yapi_olur_ve_geri_alinir(motor, test_url):
+    """Göç 0007 (ADR-038): yalnız otomatik "Bina N" adları değişir (şeklin içindeki ad dahil); elle verilen ve açık
+    veriden gelen ad kalır. downgrade numarayı koddan geri yazar."""
+    ayar = alembic_ayari(test_url)
+    command.downgrade(ayar, "0006")
+    sorgu = text("SELECT kod, ad, sekil->'properties'->>'ad' FROM bina ORDER BY kod")
+    eski = [("B012", "Bina 12", "Bina 12"), ("B013", "Bina 13", None), ("B014", "Bina 14", None), ("B015", "Kütüphane", None)]
+    with motor.begin() as b:
+        b.execute(text("INSERT INTO kampus (id, kod, ad, ayarlar) VALUES (1, 'eski', 'Eski', '{}')"))
+        b.execute(text("""INSERT INTO bina (kampus_id, kod, ad, tur, kat, kullanici, enlem, boylam, ad_kaynagi, sekil) VALUES
+            (1, 'B012', 'Bina 12', 'Belirsiz', 2, 0, 0, 0, 'varsayılan', '{"properties": {"ad": "Bina 12", "kod": "B012"}}'),
+            (1, 'B013', 'Bina 13', 'Belirsiz', 2, 0, 0, 0, 'varsayılan', 'null'),
+            (1, 'B014', 'Bina 14', 'Belirsiz', 2, 0, 0, 0, 'elle', NULL),
+            (1, 'B015', 'Kütüphane', 'Belirsiz', 2, 0, 0, 0, 'elle', NULL)"""))
+    command.upgrade(ayar, "head")
+    with motor.begin() as b:
+        assert [tuple(r) for r in b.execute(sorgu)] == [
+            ("B012", "Adsız yapı", "Adsız yapı"), ("B013", "Adsız yapı", None), ("B014", "Bina 14", None),
+            ("B015", "Kütüphane", None)]
+    command.downgrade(ayar, "0006")
+    with motor.begin() as b:
+        assert [tuple(r) for r in b.execute(sorgu)] == eski
+        b.execute(text("TRUNCATE kampus RESTART IDENTITY CASCADE"))
+    command.upgrade(ayar, "head")

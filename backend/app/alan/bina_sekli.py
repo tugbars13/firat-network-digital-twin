@@ -86,3 +86,12 @@ def sekli_yukselt(sekil: dict[str, Any] | None, eski_kat: int, yeni_kat: int) ->
     if "kat" in ozellik:
         ozellik["kat"] = yeni_kat
     return yeni
+
+
+def sekli_adlandir(sekil: dict[str, Any] | None, kod: str, ad: str) -> dict[str, Any] | None:
+    """Şeklin kod ve ad özelliklerini binanınkiyle aynı yapar; YENİ sözlük döndürür (ADR-038).
+    Neden? Harita ve 3B şekli binaya properties.kod ile bağlar; eşleşmede kod değişince (B177 → VET) şekil eski kodla
+    kalsaydı bina şekilsiz görünürdü. Şekilsiz bina: None."""
+    if sekil is None:
+        return None
+    return {**sekil, "properties": {**(sekil.get("properties") or {}), "kod": kod, "ad": ad}}

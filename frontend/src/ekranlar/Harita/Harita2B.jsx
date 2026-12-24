@@ -4,6 +4,7 @@ import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { DURUM_RENK, ETKISIZ_RENK, KAPSAM_DISI_KENAR, KAPSAM_DISI_RENK } from '../../tasarim/renkler.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
+import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import { konum, zeminTercihiOku, zeminTercihiYaz } from '../../alan/harita_duzenleme.js'
 import { geometriPoligonlari } from '../../alan/harita_sekli.js'
@@ -15,6 +16,8 @@ const OSM_KARO = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const OSM_ATIF = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları'
 // Şekilsiz bina (API'den eklenen; 3B'de kutu) işareti: kesikli halka
 const SEKILSIZ_RENK = '#A78BFA'
+// Eşleşme onayında sorulan bina: hiçbir durum renginde olmayan parlak pembe
+const ADAY_RENK = '#F472B6'
 // Kampüs sınırı (ADR-034): yeşil çizgi. Durum yeşilinden (#34D399, bina dolgusu) ayrı, daha koyu bir ton: sınır binayla karışmasın
 const SINIR_RENK = '#22C55E'
 // Koyu zemin renkleri (P5; açık karo için seçilen #2F4B7C ve #111 koyu zeminde kayboluyordu). Binalar arası hatlar
@@ -83,9 +86,21 @@ function Sigdir({ binalar }) {
   const sigdi = useRef(false)
   useEffect(() => {
     if (sigdi.current || !binalar.length) return
-    map.fitBounds(binalar.map((b) => [b.enlem, b.boylam]), { padding: [40, 40] })
+    map.fitBounds(binalar.map((b) => [b.enlem, b.boylam]), { padding: [40, 40], animate: false })   // animasyon sürerken açılan onay odağı ezilirdi
     sigdi.current = true
   }, [binalar, map])
+  return null
+}
+
+// Eşleşme onayı (ADR-038): sorulan bina değişince harita ona gider. Aday varsa şeklin tamamı ortada; yoksa eski noktanın
+// çevresi. Animasyonsuz: hızlı Enter'larda yarım kalan animasyon üst üste binmesin.
+function EslesmeOdagi({ aday, enlem, boylam }) {
+  const map = useMap()
+  // Alt boşluk büyük: onay kartı aday binanın üstüne gelmesin
+  useEffect(() => {
+    if (aday) map.fitBounds(L.polygon(aday).getBounds(), { maxZoom: 18, paddingTopLeft: [120, 90], paddingBottomRight: [120, 230], animate: false })
+    else map.setView([enlem, boylam], 17, { animate: false })
+  }, [aday, enlem, boylam, map])
   return null
 }
 
@@ -110,7 +125,7 @@ function BoyutIzle() {
 // değişmez (eski yer soluk kalır, hatlar yerinde). sekilsiz: şekli olmayan binaların kodları (Set).
 export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
   simAktif = false, yedekHatlar = [], sekilsiz = new Set(), sekiller = {}, sinir = null, osmAtif = false, overtureAtif = null,
-  duzen = null }) {
+  duzen = null, eslesme = null, onayKarti = null, onayDugmesi = null }) {
   const [osm, setOsm] = useState(() => zeminTercihiOku(globalThis.localStorage))
   const osmDegistir = () => { zeminTercihiYaz(globalThis.localStorage, !osm); setOsm(!osm) }
   const tasima = duzen?.tasima ?? null
@@ -120,6 +135,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         {osm && <TileLayer className="osm-koyu" attribution={OSM_ATIF} url={OSM_KARO} maxZoom={19} />}
         <Sigdir binalar={binalar} />
         <BoyutIzle />
+        {eslesme && <EslesmeOdagi aday={sekiller[eslesme.adayKod] ?? null} enlem={eslesme.enlem} boylam={eslesme.boylam} />}
         <TiklamaDinle aktif={!!duzen?.ekleModu} onTik={(yer) => duzen.noktaSecildi(yer)} />
         <OsmAtfi gerekli={osmAtif || !!sinir} />
         <Atif metin={overtureAtif ? overtureAtifMetni(overtureAtif) : ''} />
@@ -169,17 +185,21 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           }
           if (disarida && secili !== b.kod) { stil.color = KAPSAM_DISI_KENAR; stil.weight = 1 }
           const sinif = `bina-isaret bina-${b.kod} ${disarida ? 'kapsam-disi' : `durum-${etkisiz ? 'etkisiz' : d}`}`
-          // Kapsam dışı binanın kod etiketi yalnız üzerine gelince (≈300 binada kalıcı etiket haritayı kapatır)
-          const etiketKalici = !disarida || secili === b.kod
+          // Etiket: kod, kodu sistemin verdiği binada ad; adsız yapıda yalnız üzerine gelince (ADR-038)
+          const etiketKalici = !adsizMi(b)
           const sekil = sekiller[b.kod]
+          const aday = eslesme?.adayKod === b.kod
+          if (aday) { stil.color = ADAY_RENK; stil.fillColor = ADAY_RENK; stil.weight = 5 }
+          const tikla = () => (eslesme ? eslesme.binaTiklandi(b.kod) : setSecili(b.kod))
+          const etiket = binaEtiketi(b)
           if (sekil) {
             // Gerçek (OSM) ya da temsilî taban şekli: binanın bütün parçaları tek çokgen (tek SVG yolu)
             return (
-              <Polygon key={`${b.kod}-${d}-${simAktif}`} positions={sekil} className={`${sinif} bina-sekli`}
+              <Polygon key={`${b.kod}-${d}-${simAktif}-${aday}`} positions={sekil} className={`${sinif} bina-sekli ${aday ? 'eslesme-adayi' : ''}`}
                 pathOptions={{ ...stil, fillOpacity: disarida ? 0.55 : etkisiz ? 0.35 : 0.8 }}
-                eventHandlers={{ click: () => setSecili(b.kod) }}>
+                eventHandlers={{ click: tikla }}>
                 <Tooltip key={etiketKalici ? 'k' : 'g'} direction="center" permanent={etiketKalici} className="etiket">
-                  {etiketKalici ? b.kod : `${b.kod} · ${b.ad}`}
+                  {etiket ?? b.ad}
                 </Tooltip>
               </Polygon>
             )
@@ -188,15 +208,17 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
             <CircleMarker key={`${b.kod}-${d}-${simAktif}`} center={[b.enlem, b.boylam]}
               radius={Math.min(7 + b.ap / 8, 15)} className={sinif}
               pathOptions={{ ...stil, fillOpacity: etkisiz ? 0.45 : 0.95 }}
-              eventHandlers={{ click: () => setSecili(b.kod) }}>
-              <Tooltip direction="top" offset={[0, -8]} permanent className="etiket">{b.kod}</Tooltip>
+              eventHandlers={{ click: tikla }}>
+              <Tooltip direction="top" offset={[0, -8]} permanent={etiketKalici} className="etiket">{etiket ?? b.ad}</Tooltip>
             </CircleMarker>
           )
         })}
         {tasima && <TasimaIsareti tasima={tasima} onSurukle={duzen.tasimaSurukle} />}
       </MapContainer>
-      <div className="harita-araclari">
-        {duzen?.yazilabilir && !duzen.ekleModu && !tasima && (
+      {onayKarti}
+      <div className={`harita-araclari ${onayKarti ? 'onayda' : ''}`}>
+        {onayDugmesi}
+        {duzen?.yazilabilir && !onayKarti && !duzen.ekleModu && !tasima && (
           <button onClick={duzen.ekleBasla}>+ Bina ekle</button>
         )}
         <button onClick={osmDegistir} aria-pressed={osm} title="OpenStreetMap karolarını koyulaştırılmış olarak göster">

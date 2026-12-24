@@ -2,7 +2,7 @@
 
 YALNIZ uydurma örnekle (overture_ornek.py; 13 Aralık kararı: gerçek Fırat verisi test klasörüne girmez). Ağ ve
 veritabanı yok. Ne sınanıyor? Sınır içindeki bütün binalar alınır (eşik 0), eşik verilirse adsız/yersiz/sınıfsız küçük
-yapı elenir; ad önceliği (kendi adı → bina kategorili, güvenilir yer → "Bina N") ve adın kaynağı; tür ve kat; şekil
+yapı elenir; ad önceliği (kendi adı → bina kategorili, güvenilir yer → "Adsız yapı") ve adın kaynağı; tür ve kat; şekil
 gerçek ölçek ve atıf; her bina ağ kapsamı dışında; ortak modülün OSM ile aynı davranışı.
 """
 import pytest
@@ -72,7 +72,7 @@ def test_sinirda_bina_yoksa_ve_bozuk_dosya_hata():
 def test_ad_onceligi_ve_kaynagi(k, kimlik, ad, kaynak):
     b = bina(k, kimlik)
     assert b["ad_kaynagi"] == kaynak
-    assert b["ad"] == (ad or f"Bina {int(b['kod'][1:])}")
+    assert b["ad"] == (ad or "Adsız yapı")
 
 
 def test_kampus_disindaki_yer_ad_vermez():
@@ -165,9 +165,9 @@ def test_parcalarda_mi_avluyu_disarida_sayar():
 
 
 @pytest.mark.parametrize("eski, alanlar, beklenen", [
-    ({"ad": "Bina 3", "ad_kaynagi": "varsayılan"}, {"ad": "Kütüphane"}, {"ad_kaynagi": AD_ELLE}),
-    ({"ad": "Bina 3", "ad_kaynagi": "varsayılan"}, {"ad": "Bina 3"}, {}),          # ad aynı
-    ({"ad": "Bina 3", "ad_kaynagi": "varsayılan"}, {"kat": "4"}, {}),              # ad yok
+    ({"ad": "Adsız yapı", "ad_kaynagi": "varsayılan"}, {"ad": "Kütüphane"}, {"ad_kaynagi": AD_ELLE}),
+    ({"ad": "Adsız yapı", "ad_kaynagi": "varsayılan"}, {"ad": "Adsız yapı"}, {}),          # ad aynı
+    ({"ad": "Adsız yapı", "ad_kaynagi": "varsayılan"}, {"kat": "4"}, {}),              # ad yok
     ({"ad": "Mühendislik"}, {"ad": "Yeni ad"}, {}),                                # Fırat CSV: sütun yok
 ])
 def test_ad_elle_degisince_kaynak_elle(eski, alanlar, beklenen):

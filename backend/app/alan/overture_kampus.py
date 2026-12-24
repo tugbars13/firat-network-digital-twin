@@ -17,7 +17,7 @@ Kurallar (13 Aralık kararları; ADR-035):
   yer düşmesi ya da OSM işlev etiketi (Overture 'class') varsa yine alınır. Kaç binanın 100 m² altında olduğu sonuçta
   sayılır (KUCUK_YAPI_SINIRI_M2; yalnız bilgi).
 - Ad önceliği: binanın kendi adı (Overture names.primary) → içine düşen, kategorisi binaya özgü (BINA_KATEGORILERI) ve
-  güveni AD_GUVEN_ESIGI (0,7, tasarım varsayımı) ya da üstü olan yerlerin en güvenilirinin adı → "Bina <numara>".
+  güveni AD_GUVEN_ESIGI (0,7, tasarım varsayımı) ya da üstü olan yerlerin en güvenilirinin adı → "Adsız yapı".
   Adın kaynağı her binada ayrı alan (ad_kaynagi).
 - Tür: OSM ile aynı kurallar (alan/osm_kampus.py: bina_turu_cikar; 'class' OSM'nin building etiketidir); çıkmazsa adı
   veren yerin kategorisinden (YER_TURU); o da yoksa "Belirsiz".
