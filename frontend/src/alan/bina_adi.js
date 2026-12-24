@@ -9,14 +9,17 @@ export function adsizMi(bina) {
 }
 
 const EN_UZUN = 34
+// Baştaki "<bir iki sözcük> Üniversitesi" öneki: kampüsteki her binada aynı olduğu için etikette bilgi taşımaz.
+// Belirli bir üniversite adı yazılmadı: araç başka kampüslerde de kullanılır. ASCII yazım da tanınır ("Universitesi").
+const UNIVERSITE_ONEKI = /^(?:\S+\s+){1,2}[ÜU]n[iıİ]vers[iıİ]tes[iıİ]\s+(?=\S)/iu
 
 /**
- * Haritadaki etiket: ağ binasında kısa kodu (VET), kodu sistemin verdiği adlı binada adı, adsız yapıda null.
- * Örnek: binaEtiketi({ kod: 'VET', ad: 'Veteriner Fakültesi' }) → 'VET'; binaEtiketi({ kod: 'B151', ad: 'Kütüphane' })
- *        → 'Kütüphane'; binaEtiketi({ kod: 'B012', ad: 'Adsız yapı' }) → null
+ * Haritadaki etiket (2B ve 3B): her zaman binanın ADI; kod yalnız panelde görünür (24 Aralık). Üniversite öneki atılır,
+ * uzun ad kısaltılır, adsız yapının etiketi yoktur (null). Kayıtlı ad değişmez.
+ * Örnek: binaEtiketi({ kod: 'VET', ad: 'Fırat Üniversitesi Veteriner Fakültesi' }) → 'Veteriner Fakültesi'
  */
 export function binaEtiketi(bina) {
   if (adsizMi(bina)) return null
-  if (!/^B\d+$/.test(bina.kod)) return bina.kod
-  return bina.ad.length > EN_UZUN ? `${bina.ad.slice(0, EN_UZUN - 1).trimEnd()}…` : bina.ad
+  const ad = bina.ad.trim().replace(UNIVERSITE_ONEKI, '')
+  return ad.length > EN_UZUN ? `${ad.slice(0, EN_UZUN - 1).trimEnd()}…` : ad
 }

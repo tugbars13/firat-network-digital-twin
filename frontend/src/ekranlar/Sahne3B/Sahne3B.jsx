@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
-import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
+import { binaEtiketi } from '../../alan/bina_adi.js'
 import { binaOlcekleri, gercekSekilMi, hatKavisi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
@@ -535,7 +535,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
           if (!v) return null
           return (
             <div className="ipucu-3b" style={{ left: ipucu.x + 14, top: ipucu.y + 10 }}>
-              {adsizMi(v) ? v.ad : <><b>{v.kod}</b> · {v.ad}</>}<br />
+              <b>{v.ad}</b><br />
               {DURUM_AD[v.durum]}<br />
               <span className="ipucu-3b-kaynak">Şekil: {KAYNAK_AD[v.kaynak] || v.kaynak}</span>
             </div>

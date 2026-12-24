@@ -689,7 +689,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Bağlam:** Overture'dan kurulan `firat-osm`'de 327 binanın 310'u "Bina N" adını taşıyordu; numara gerçek ad sanılıyordu. Örnek kampüsün 20 ağ binasının (kod, ad, tür, kat, kullanıcı, kritik, veri merkezi) hangi harita binası olduğu bilinmiyordu. Eski noktalar yaklaşık olduğu için yalnız konuma güvenilemez.
 - **Seçenekler:** (a) otomatik eşleştirip doğrudan yazmak; (b) depo dışındaki `eslesme_onay.csv`'yi elle doldurmak; (c) program aday önerir, kişi haritada tek tek onaylar.
 - **Karar:** (c).
-  - **Ad:** açık veride adı olmayan bina "Adsız yapı"dır; haritada ve 3B'de etiketi yoktur, sistem kodu (B012) yalnız panelde küçük yazılır. Kodu sistemin verdiği adlı bina adıyla, ağ binası koduyla etiketlenir. Var olan kayıtlar göç **0007** ile düzelir (yalnız veri; elle verilen adlar kalır).
+  - **Ad:** açık veride adı olmayan bina "Adsız yapı"dır; haritada ve 3B'de etiketi yoktur, sistem kodu (B012) yalnız panelde küçük yazılır. Etiket kuralı ek 2'de. Var olan kayıtlar göç **0007** ile düzelir (yalnız veri; elle verilen adlar kalır).
   - **Aday** (`alan/bina_eslesme.py`, saf): önce ad uyumu (sözcük kökleri, kısaltma = kod, ad veren tür), sonra eski noktaya şekil mesafesi: en çok 120 m, en az 300 m² (tasarım varsayımı, `docs/kaynaklar.md`). Konumdan öneri adsız binaya yapılır; adlı binaya yalnız eski nokta içindeyse. Bir bina iki kez önerilmez.
   - **Onay ekranı** (firat-osm Harita): Evet (Enter), Hayır (Backspace) → haritada doğru binaya tıkla, "Haritada yok", "Emin değilim", geri alma. Elle ad yazılmaz.
   - **Kayıt:** `GET/POST /api/kampusler/{kod}/eslesme`. Evet: kod, ad, tür, kat, kullanıcı, kritik, veri merkezi, şeklin içindeki ad ve `ad_kaynagi = "onaylı eşleşme"` tek işlemde yazılır. "Eşleşti" ayrıca saklanmaz (o koda sahip bina varsa eşleşmiştir); diğer iki karar `kampus.ek["eslesme"]`'de, eski değerler `bina.ek["eslesme_oncesi"]`'nde.
@@ -701,3 +701,10 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Eşleşme ağ kapsamını, bölgeyi ve konumu değiştirmez: ağın taşınması sonraki iştir.
   - "Haritada yok" ve "emin değilim" notları dosyaya yazılmaz (ad değildirler); kampüs yeniden kurulursa yeniden sorulur.
   - Öneriler kesin değildir; Fırat'ta 20 öneriden 10'u ada, 10'u yalnız konuma dayanır ve eşikler bu veriyle seçildi.
+- **Ek 2 (24 Aralık): kodlar ada bakarak atandı, etiket her zaman ad.**
+  - **Bağlam:** ağ yöneticisi onay ekranını kullanmadı (0 karar), binalara doğrudan ad verdi.
+  - **Karar:** `alan/ad_eslesmesi.py` (saf) ağ binasını yalnız ADLA eşler; konum karara girmez. Sözcük kökleri aynıysa ya da adda kısaltması varsa güven "yüksek"; bir fazla sözcük ya da eş anlamlı varsa "orta"; birden çok aday ya da kısmi benzerlikte atama yapılmaz, sorulur. Düzeyler tasarım varsayımıdır. `servisler/ad_eslesmesi_servisi.py` önce tabloyu gösterir, `--yaz` ile kodları ve ad düzeltmelerini tek işlemde yazar.
+  - **Sonuç:** 15 bina kodunu, türünü, katını, kullanıcı sayısını, kritikliğini aldı ve **ağ kapsamına girdi**; ad haritadaki addır (`ad_kaynagi` "elle + ad eşleşmesi"). `firat-osm` 37 yeni uyarı verir (15 K2, 15 K5, 7 K7), çünkü bu binalarda henüz ağ yok.
+  - **Açık veride bulunamayan bina:** ECZ, MUZ, SUR (benzer ad yok), SPB (yalnız "Çok Amaçlı Spor Salonu") ve YEM (yalnız "Mühendislik Kampüsü Yemekhanesi"). Bunlara kod atanmadı; `firat-osm`'de yer almaz ve ağ kapsamına girmezler. Yanlış binaya ağ kurmaktansa eksik bırakmak yeğlendi.
+  - **Etiket:** 2B ve 3B'de her zaman binanın adı; kod yalnız panelde. Baştaki "… Üniversitesi" öneki yalnız gösterimde atılır. 3B etiketi Inter'in birleştirilmiş dosyasını kullanır (`docs/araclar/yazi_tipi_birlestir.py`): Türkçe harfler tam çıkar, internet gerekmez.
+  - **Bedeli:** ad koddan uzun olduğu için uzak görünümde 2B etiketleri üst üste biner, 3B'de çakışanların bir kısmı gizlenir.

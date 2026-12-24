@@ -16,6 +16,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from backend.app.alan.ad_eslesmesi import AD_ESLESMESI_EKI
 from backend.app.alan.bina_eslesme import AD_ONAYLI, ONCEKI_DEGER, YAZILAN_ALANLAR
 from backend.app.alan.bina_turu import VERI_MERKEZI_TURU, bina_turu_bul
 from backend.app.alan.depo_arayuzu import Satir
@@ -28,6 +29,11 @@ SUTUNLAR = ("overture_kimlik", "osm_kimlik", "kod", "ad", "tur", "kat", "kullani
 _SAKLANAN_KAYNAKLAR = (AD_ONAYLI, AD_ELLE)      # açık veriden gelen adlar içe aktarmada kendiliğinden gelir
 _UYGULANAN = (*YAZILAN_ALANLAR, "ag_kapsaminda", "ad_kaynagi")
 _SISTEM_KODU = re.compile(r"^B\d+$")            # içe aktarmanın verdiği kod (B012); ağ binası kodu değil (VET)
+
+
+def _saklanir(ad_kaynagi: str | None) -> bool:
+    """Elle, onaylı eşleşme ya da kodu ad eşleşmesiyle atanmış ("… + ad eşleşmesi") bina dosyaya girer."""
+    return ad_kaynagi in _SAKLANAN_KAYNAKLAR or (ad_kaynagi or "").endswith(AD_ESLESMESI_EKI)
 
 
 class BinaAdlariHatasi(ValueError):
@@ -53,7 +59,7 @@ def dosya_satirlari(binalar: Iterable[Satir], sekiller: dict | None) -> list[Sat
     sekil = _ozellikler(sekiller)
     satirlar = []
     for b in binalar:
-        if b.get("ad_kaynagi") not in _SAKLANAN_KAYNAKLAR:
+        if not _saklanir(b.get("ad_kaynagi")):
             continue
         o = sekil.get(b["kod"], {}).get("properties", {})
         satirlar.append({
@@ -74,7 +80,7 @@ def satirlari_dogrula(satirlar: list[Satir]) -> None:
             raise BinaAdlariHatasi(f"{yer}: eksik sütun: {', '.join(eksik)}")
         if not s["ad"].strip():
             raise BinaAdlariHatasi(f"{yer}: ad boş")
-        if s["ad_kaynagi"] not in _SAKLANAN_KAYNAKLAR:
+        if not _saklanir(s["ad_kaynagi"]):
             raise BinaAdlariHatasi(f"{yer}: ad kaynağı '{s['ad_kaynagi']}' geçersiz ({' / '.join(_SAKLANAN_KAYNAKLAR)})")
         if bina_turu_bul(s["tur"]) is None:
             raise BinaAdlariHatasi(f"{yer}: bilinmeyen bina türü '{s['tur']}'")
@@ -113,7 +119,7 @@ def uygulama_plani(satirlar: list[Satir], binalar: list[Satir], sekiller: dict |
         if not _SISTEM_KODU.match(s["kod"]) and s["kod"] != hedef:
             # Ağ binasının kodu da geri gelir (B177 → VET); eski değerler saklanır ki onay ekranındaki "Geri al" çalışsın
             veri["kod"] = s["kod"]
-            veri[ONCEKI_DEGER] = json.dumps({a: bina.get(a, "") for a in ("kod", *YAZILAN_ALANLAR, "ad_kaynagi")},
+            veri[ONCEKI_DEGER] = json.dumps({a: bina.get(a, "") for a in ("kod", *YAZILAN_ALANLAR, "ad_kaynagi", "ag_kapsaminda")},
                                             ensure_ascii=False)
         if veri:
             plan.degisiklikler.append(Degisiklik("guncelle", hedef, veri))

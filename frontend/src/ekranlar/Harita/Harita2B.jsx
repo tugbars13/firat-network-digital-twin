@@ -30,13 +30,13 @@ const TASIMA_IKONU = L.divIcon({ className: 'tasima-isaret', iconSize: [26, 26] 
 // kimliğiyle karşılaştırır; her çizimde yeni dizi verilseydi, sürükleme sürerken gelen herhangi bir yeniden çizim (bildirimin
 // kapanması, sorgu yenilenmesi) setLatLng ile işareti eski yerine geri sıçratırdı ve dragend eski konumu bildirirdi
 // (8 Aralık, e2e'de ~%20 görülen hata; tanı: Kaydet anında "oynadı" ama konum = binanın eski konumu).
-function TasimaIsareti({ tasima, onSurukle }) {
+function TasimaIsareti({ tasima, ad, onSurukle }) {
   const { enlem, boylam } = tasima.yer
   const yer = useMemo(() => [enlem, boylam], [enlem, boylam])
   return (
     <Marker position={yer} icon={TASIMA_IKONU} draggable autoPan
       eventHandlers={{ dragend: (e) => onSurukle(konum(e.target.getLatLng())) }}>
-      <Tooltip direction="top" offset={[0, -14]} permanent className="etiket">{tasima.kod}</Tooltip>
+      <Tooltip direction="top" offset={[0, -14]} permanent className="etiket">{ad}</Tooltip>
     </Marker>
   )
 }
@@ -185,7 +185,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           }
           if (disarida && secili !== b.kod) { stil.color = KAPSAM_DISI_KENAR; stil.weight = 1 }
           const sinif = `bina-isaret bina-${b.kod} ${disarida ? 'kapsam-disi' : `durum-${etkisiz ? 'etkisiz' : d}`}`
-          // Etiket: kod, kodu sistemin verdiği binada ad; adsız yapıda yalnız üzerine gelince (ADR-038)
+          // Etiket her zaman ad (kod yalnız panelde); adsız yapıda yalnız üzerine gelince (ADR-038)
           const etiketKalici = !adsizMi(b)
           const sekil = sekiller[b.kod]
           const aday = eslesme?.adayKod === b.kod
@@ -213,7 +213,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
             </CircleMarker>
           )
         })}
-        {tasima && <TasimaIsareti tasima={tasima} onSurukle={duzen.tasimaSurukle} />}
+        {tasima && <TasimaIsareti tasima={tasima} ad={binaEtiketi(binalar.find((b) => b.kod === tasima.kod)) ?? 'Adsız yapı'} onSurukle={duzen.tasimaSurukle} />}
       </MapContainer>
       {onayKarti}
       <div className={`harita-araclari ${onayKarti ? 'onayda' : ''}`}>

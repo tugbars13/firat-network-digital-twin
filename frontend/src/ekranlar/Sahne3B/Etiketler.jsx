@@ -3,12 +3,13 @@ import { useFrame } from '@react-three/fiber'
 import { Text, Billboard } from '@react-three/drei'
 import * as THREE from 'three'
 import { gorunurEtiketler } from '../../alan/sahne3b.js'
+import YAZI_TIPI from '../../tasarim/yazi/inter-500.woff?url'   // Türkçe harfler tam, internetsiz (docs/araclar/yazi_tipi_birlestir.py)
 
 // Perspektifte görünen boyut ∝ (otantik_boy / REF) — mesafeden TAMAMEN bağımsız bir sabittir
 // (bkz. dosya sonu: ~950px yükseklikte, 38° FOV'da ~16px yazı boyu hedefiyle kalibre edildi).
 const REF_MESAFE = 480
 const KUTU_YUKSEKLIK = 8
-// Kod büyük harf ve kısa (5,2 birim/harf); uzun adlarda küçük harfler daha dar (3,6)
+// Kısa adlarda büyük harf payı daha çok ("FÜBAP": 5,2 birim/harf); uzun adlarda küçük harfler daha dar (3,6)
 const kutuGenislik = (metin) => Math.max(13, metin.length > 10 ? metin.length * 3.6 : metin.length * 5.2)
 
 // Bütün bina etiketlerini TEK yerde yönetir: mesafeden bağımsız sabit ekran boyutu. Etiket hep kendi binasının
@@ -62,7 +63,7 @@ export default function Etiketler({ liste, vurgulu = [], onGorunurDegis }) {
               {/* Yazının malzemesi de derinlik testsiz (depthTest=false), kutuyla aynı: eskiden kutu her şeyin
                   üstünde çiziliyor ama yazı derinliğe uyuyordu; yoğun bölgede aşağı kaydırılan etiketin yazısı başka
                   binanın arkasında kalınca kutu boş görünüyordu (P1 öncesinden kalan hata, 7 Aralık; 13 Aralık'tan beri itme yok). */}
-              <Text fontSize={6.2} color={l.renk} anchorX="center" anchorY="middle"
+              <Text font={YAZI_TIPI} fontSize={6.2} color={l.renk} anchorX="center" anchorY="middle"
                 outlineWidth={0.05} outlineColor="#ffffff" renderOrder={10000}>
                 {l.metin}
                 <meshBasicMaterial attach="material" depthTest={false} depthWrite={false} fog={false} toneMapped={false} />
