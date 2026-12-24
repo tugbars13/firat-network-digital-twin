@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+import { MapControls } from '@react-three/drei'
 import * as THREE from 'three'
 import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
-import { adliBinaMi, binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
+import { adliBinaMi, binaOlcekleri, gercekSekilMi, hatKavisi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import Bina from './Bina.jsx'
@@ -16,6 +16,8 @@ import Cevre from './Cevre.jsx'
 import Zemin from './Zemin.jsx'
 import { ZEMIN_ADI, ZEMIN_SIRASI, zeminKatmanlari } from '../../alan/zemin3b.js'
 import Pencereler from './Pencereler.jsx'
+import HaritaKontrolleri, { EGIM_UST_RAD } from './HaritaKontrolleri.jsx'
+import { EN_YAKIN_M, ipucuKapaliMi, ipucuKapat, kaydirmaKutusu, kuzeyeDonuk, surukleme } from '../../alan/harita_kontrol.js'
 import Etiketler from './Etiketler.jsx'
 import { DURUM_RENK_3B, CEPHE_STILLERI, KAPSAM_DISI_3B, SAHNE_3B, ZEMIN_3B } from '../../tasarim/renkler.js'
 import { DURUM_AD, KAYNAK_AD } from '../../alan/etiketler.js'
@@ -32,9 +34,10 @@ const TUM = 'TUM'
 const YOGUN_ODAK_ORANI = 0.75   // yoğun odak, bütün kampüs uzaklığının en çok bu kadarıysa kullanılır
 
 // Seçim değişince (ya da bölge/''Tüm kampüs'' düğmesiyle) kamerayı hedefe doğru YUMUŞAKÇA uçurur.
-// Varışa yakın kendini durdurur; sonrasında OrbitControls'a tamamen serbest bırakır
+// Varışa yakın kendini durdurur; sonrasında kontrollere tamamen serbest bırakır
 // (yoksa kullanıcı fareyle döndürmeye çalışsa da kamera sürekli hedefe geri çekilir).
-function KameraUcusu({ hedef, controlsRef }) {
+// 14 Aralık (ADR-037): kullanıcı sürüklemeye/tekerleğe başlarsa uçuş hemen durur (durdurRef, kontrollerin 'start'ı).
+function KameraUcusu({ hedef, controlsRef, durdurRef }) {
   const { camera } = useThree()
   const aktif = useRef(false)
   const hedefPos = useRef(new THREE.Vector3())
@@ -46,6 +49,14 @@ function KameraUcusu({ hedef, controlsRef }) {
     hedefBak.current.set(...hedef.target)
     aktif.current = true
   }, [hedef])
+
+  useEffect(() => {
+    durdurRef.current = () => { aktif.current = false }
+    const c = controlsRef.current
+    const dur = () => { aktif.current = false }
+    c?.addEventListener('start', dur)
+    return () => c?.removeEventListener('start', dur)
+  })
 
   useFrame(() => {
     if (!aktif.current || !controlsRef.current) return
@@ -120,6 +131,29 @@ function IlkKare({ kapRef }) {
   return null
 }
 
+// Test kancası (14 Aralık): sahne kabına hatEkranKonumlari() fonksiyonu konur; çağrılınca her hattın kavis tepesinin
+// ekrandaki yerini döner ([{kod, x, y}], tuvale göre piksel; kamera arkasındakiler yok). Playwright tuvalde bir hatta
+// tıklayabilsin diye. Kare döngüsünde iş yapmaz (ilk denemede her 10 karede bir yazan sürüm etiket testini bozuyordu);
+// yalnız test sorunca hesaplar.
+function HatEkrani({ kapRef, tepeler }) {
+  const get = useThree((d) => d.get)
+  useEffect(() => {
+    const kap = kapRef.current
+    if (!kap) return undefined
+    kap.hatEkranKonumlari = () => {
+      const { camera, size } = get()
+      const v = new THREE.Vector3()
+      return tepeler.flatMap(({ kod, tepe }) => {
+        v.set(...tepe).project(camera)
+        if (v.z > 1) return []
+        return [{ kod, x: Math.round((v.x + 1) / 2 * size.width), y: Math.round((1 - v.y) / 2 * size.height) }]
+      })
+    }
+    return () => { delete kap.hatEkranKonumlari }
+  }, [kapRef, tepeler, get])
+  return null
+}
+
 // Verilen bina alt kümesinin (ya da null ise tümünün) 3B sınır küresine göre ~45° eğik,
 // fit-to-bounds bir kamera görünümü hesaplar.
 function gorunumHesapla(binaVerisi, kodListesi, pay) {
@@ -145,7 +179,9 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
 // kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis} (bölgesi olmayan kampüste kumeler boş)
 // sinir: kampüs sınırı (GeoJSON Feature) ya da null; varsa zemin sınır şeklinde çizilir
 // zemin: OSM zemini (GeoJSON FeatureCollection, /zemin) ya da null; varsa yol, yeşil alan … çizilir (Seviye 2)
-export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif = null, kopan, secili, setSecili, toggleKopan, durum,
+// seciliHat: seçili hattın kodu ya da null (14 Aralık). Hatta tek/çift tık hattı seçer (setSecili); koparmak yan paneldeki
+// "Arıza simüle et" düğmesiyle olur (Mantıksal P4 ile aynı), bu yüzden simülasyon değiştirici (toggleKopan) burada yok.
+export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif = null, kopan, secili, seciliHat = null, setSecili, durum,
   veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null, zemin = null }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(false)
@@ -250,6 +286,16 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
     [binaVerisi]
   )
 
+  // Hat uçları, binanın GERÇEK (çatı dahil) yüksekliğinde başlar/biter; tepe test kancası içindir (HatEkrani)
+  const hatUclari = useMemo(() => hatlar.flatMap((l) => {
+    const m1 = binaMerkezByKod[l.a], m2 = binaMerkezByKod[l.b]
+    if (!m1 || !m2) return []
+    const p1 = [m1[0], binaYukseklikByKod[l.a] + 0.3, m1[1]]
+    const p2 = [m2[0], binaYukseklikByKod[l.b] + 0.3, m2[1]]
+    return [{ hat: l, p1, p2, tepe: hatKavisi(p1, p2).tepe }]
+  }), [hatlar, binaMerkezByKod, binaYukseklikByKod])
+  const hatTepeleri = useMemo(() => hatUclari.map((u) => ({ kod: u.hat.kod, tepe: u.tepe })), [hatUclari])
+
   const pencereKonumlari = useMemo(() => {
     const liste = []
     // Pencereler yalnız ağ kapsamındaki binalarda: kapsam dışı bina sade (ADR-035) ve ~330 binada binlerce örnek olurdu
@@ -275,12 +321,13 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
   )
 
   // Kampüsün tam sınır küresi — zemin/ızgara/ışık boyutu ve "Tüm kampüs" görünümü bundan gelir
-  const { merkezX, merkezZ, yaricap, kureYaricap } = useMemo(() => {
-    if (!binaVerisi.length) return { merkezX: 0, merkezZ: 0, yaricap: 300, kureYaricap: 400 }
+  const { kaydirma, merkezX, merkezZ, yaricap, kureYaricap } = useMemo(() => {
+    if (!binaVerisi.length) return { kaydirma: kaydirmaKutusu({ minX: 0, maxX: 0, minZ: 0, maxZ: 0 }), merkezX: 0, merkezZ: 0, yaricap: 300, kureYaricap: 400 }
     const xs = [], zs = []
     binaVerisi.forEach((v) => v.parcalar.forEach((p) => p.disYerel.forEach(([x, y]) => { xs.push(x); zs.push(-y) })))
     const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
     return {
+      kaydirma: kaydirmaKutusu({ minX, maxX, minZ, maxZ }),
       merkezX: (minX + maxX) / 2, merkezZ: (minZ + maxZ) / 2,
       yaricap: Math.max(maxX - minX, maxZ - minZ) / 2,
       kureYaricap: Math.hypot((maxX - minX) / 2, (maxZ - minZ) / 2),
@@ -348,20 +395,38 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
   const birlesik = useMemo(() => binaVerisi.filter((v) => !v.kapsamda && v.kod !== secili), [binaVerisi, secili])
   const tekTek = useMemo(() => binaVerisi.filter((v) => v.kapsamda || v.kod === secili), [binaVerisi, secili])
 
-  const hedefUcus = useMemo(() => {
-    if (secili) {
-      const v = binaVerisi.find((b) => b.kod === secili)
-      if (v) {
-        const [fx, fz] = v.govde.merkez
-        const fy = v.yukseklikUst * 0.5
-        const mesafe = Math.max(v.govde.genislik, v.govde.derinlik) * 2.4 + 25
-        return { pos: [fx + mesafe * 0.6, fy + mesafe * 0.5, fz + mesafe * 0.6], target: [fx, fy, fz] }
-      }
-    }
-    return gorunumler[kameraBolgesi] || gorunumler.TUM
-  }, [secili, binaVerisi, gorunumler, kameraBolgesi])
+  // Kamera uçuşu (ADR-037): açık bir istek. Uçuş olur: ilk açılış (genel bakış), dışarıdan gelen seçim (panel, adres,
+  // Harita'dan geçiş), çift tık, bölge/"Görünümü sıfırla"/pusula düğmeleri. 3B'de TEK tıkla seçim kamerayı oynatmaz
+  // (harita standardı: tıklama seçer, çift tıklama yaklaşır).
+  const [ucus, setUcus] = useState(null)
+  const icSecim = useRef(false)            // bu seçim 3B'deki tek tıktan geldi: uçma
+  const ilkUcus = useRef(false)
+  const kullaniciOynadi = useRef(false)    // kullanıcı kamerayı oynattıysa genel bakış yeniden hesaplanınca uçma
+  const ucusDurdur = useRef(() => {})
+  const binaUcusu = (v) => {
+    const [fx, fz] = v.govde.merkez
+    const fy = v.yukseklikUst * 0.5
+    const mesafe = Math.max(v.govde.genislik, v.govde.derinlik) * 2.4 + 25
+    return { pos: [fx + mesafe * 0.6, fy + mesafe * 0.5, fz + mesafe * 0.6], target: [fx, fy, fz] }
+  }
 
   const hazir = Boolean(merkez && binaSekilleri && genelBakis)
+  useEffect(() => {
+    if (!hazir) return
+    if (icSecim.current) { icSecim.current = false; return }
+    const v = secili && binaVerisi.find((b) => b.kod === secili)
+    if (v) setUcus(binaUcusu(v))
+    else if (!ilkUcus.current) setUcus(genelBakis)
+    ilkUcus.current = true
+  }, [secili, hazir]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Sahne ölçüldükçe (en/boy) genel bakış yeniden hesaplanır: kullanıcı henüz kamerayı oynatmadıysa ona uç
+  useEffect(() => {
+    if (hazir && ilkUcus.current && !kullaniciOynadi.current && !secili && kameraBolgesi === TUM) setUcus(genelBakis)
+  }, [genelBakis]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [ipucuAcik, setIpucuAcik] = useState(() => !ipucuKapaliMi())
+  const pusulaRef = useRef()
+  const etkilesim = useRef(() => { kullaniciOynadi.current = true; ucusDurdur.current() }).current
   useEffect(() => {
     const kap = kapRef.current
     if (!hazir || !kap) return undefined
@@ -378,11 +443,38 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
 
   const ipucuGoster = (e, icerik) => setIpucu({ x: e.clientX, y: e.clientY, icerik })
   const ipucuGizle = () => setIpucu(null)
-  const bolgeyeGit = (bolge) => { setSecili(null); setKameraBolgesi(bolge) }
+  const bolgeyeGit = (bolge) => { setSecili(null); setKameraBolgesi(bolge); setUcus({ ...gorunumler[bolge] }) }
+  // Tek tık: seç (kamera oynamaz); sürükleme sonrası gelen tıklama yok sayılır (R3F onu da gönderir)
+  const binaTikla = (kod, e) => {
+    if (surukleme(e?.delta)) return
+    if (kod !== secili) icSecim.current = true
+    setSecili(kod)
+  }
+  // Hat seçimi (14 Aralık): adrese hattın kodu yazılır (?secili=); panel hattın bilgisini ve "Arıza simüle et"i gösterir.
+  // Hat seçiliyken bina seçimi boştur (GorunumDuzeni), bu yüzden uçuş etkisi bir şey yapmaz: kamera yerinde kalır.
+  const hatTikla = (kod, e) => {
+    if (surukleme(e?.delta)) return
+    setSecili(kod)
+  }
+  // Çift tık: seç ve binaya uç
+  const binayaUc = (kod) => {
+    const v = binaVerisi.find((b) => b.kod === kod)
+    if (kod !== secili) icSecim.current = true
+    setSecili(kod)
+    if (v) setUcus(binaUcusu(v))
+  }
+  const sifirla = () => { setKameraBolgesi(TUM); setUcus({ ...genelBakis }) }
+  const kuzeyeDon = () => {
+    const c = controlsRef.current
+    if (!c) return
+    setUcus({ pos: kuzeyeDonuk(c.object.position.toArray(), c.target.toArray()), target: c.target.toArray() })
+  }
+  const ipucuKapa = () => { ipucuKapat(); setIpucuAcik(false) }
+  const enUzak = Math.max(gorunumler.TUM.mesafe * 1.8, tamMesafe * 1.3)
 
   return (
     <div className="harita" ref={kapRef} data-zemin={sinirYerel.length ? 'sinir' : 'kare'}>
-      <Canvas shadows="percentage" camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
+      <Canvas shadows="percentage" onPointerDown={() => { kullaniciOynadi.current = true }} camera={{ position: genelBakis.pos, fov: KAMERA_FOV, near: 1, far: Math.max(yaricap, kureYaricap) * 9 }}>
         {/* Gökyüzü ve sis aynı renk: ufuk yumuşakça kaybolur (derinlik). Seviye 1, 14 Aralık */}
         <color attach="background" args={[gece ? SAHNE_3B.gokyuzu.gece : SAHNE_3B.gokyuzu.gunduz]} />
         <fog attach="fog" args={[gece ? SAHNE_3B.gokyuzu.gece : SAHNE_3B.gokyuzu.gunduz, genelBakis.mesafe * 1.4, genelBakis.mesafe * 5]} />
@@ -399,14 +491,14 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
         <Pencereler konumlar={pencereKonumlari} gece={gece}
           merkez3B={[merkezX, 10, merkezZ]} esikMesafe={kureYaricap * 1.8} />
 
-        <BirlesikBinalar binalar={birlesik} gece={gece} onClick={(kod) => setSecili(kod)}
+        <BirlesikBinalar binalar={birlesik} gece={gece} onClick={binaTikla} onDoubleClick={binayaUc}
           onHoverDegis={(e, kod, acik) => (acik ? ipucuGoster(e, { kod, tip: 'bina' }) : ipucuGizle())} />
         <Kenarlar binalar={binaVerisi} gece={gece} />
         {tekTek.map((v) => (
           <Bina
             key={v.kod} veri={v} gece={gece}
             secili={secili === v.kod} hoverli={ipucu?.kod === v.kod}
-            onClick={() => setSecili(v.kod)}
+            onClick={(e) => binaTikla(v.kod, e)} onDoubleClick={() => binayaUc(v.kod)}
             onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { kod: v.kod, tip: 'bina' }) : ipucuGizle())}
           />
         ))}
@@ -414,25 +506,25 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
         <Etiketler liste={etiketListesi} vurgulu={[secili, ipucu?.tip === 'bina' ? ipucu.kod : null]}
           onGorunurDegis={(kodlar) => kapRef.current?.setAttribute('data-gorunur-etiketler', kodlar)} />
 
-        {hatlar.map((l) => {
-          const m1 = binaMerkezByKod[l.a], m2 = binaMerkezByKod[l.b]
-          if (!m1 || !m2) return null
-          // Hat uçları, binanın GERÇEK (çatı dahil) yüksekliğinde başlar/biter
-          const p1 = [m1[0], binaYukseklikByKod[l.a] + 0.3, m1[1]]
-          const p2 = [m2[0], binaYukseklikByKod[l.b] + 0.3, m2[1]]
-          return (
-            <Hat
-              key={l.kod} hat={l} p1={p1} p2={p2} gece={gece}
-              kesildi={kopan.includes(l.kod)} hoverli={ipucu?.linkId === l.kod}
-              onClick={() => toggleKopan(l.kod)}
-              onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { linkId: l.kod, tip: 'hat' }) : ipucuGizle())}
-            />
-          )
-        })}
+        {/* Hat: tek tık seçer (sürükleme sonrası tık yok sayılır), çift tık da yalnız seçer: uçuş yok, koparma yok */}
+        {hatUclari.map(({ hat: l, p1, p2 }) => (
+          <Hat
+            key={l.kod} hat={l} p1={p1} p2={p2} gece={gece}
+            kesildi={kopan.includes(l.kod)} secili={seciliHat === l.kod} hoverli={ipucu?.linkId === l.kod}
+            onClick={(e) => hatTikla(l.kod, e)} onDoubleClick={() => hatTikla(l.kod)}
+            onHoverDegis={(e, acik) => (acik ? ipucuGoster(e, { linkId: l.kod, tip: 'hat' }) : ipucuGizle())}
+          />
+        ))}
+        <HatEkrani kapRef={kapRef} tepeler={hatTepeleri} />
 
-        <OrbitControls ref={controlsRef} enableDamping dampingFactor={0.08}
-          maxPolarAngle={Math.PI / 2.05} minDistance={kureYaricap * 0.08} maxDistance={Math.max(gorunumler.TUM.mesafe * 1.8, tamMesafe * 1.3)} />
-        <KameraUcusu hedef={hedefUcus} controlsRef={controlsRef} />
+        {/* Harita standardı (ADR-037): sol sürükle kaydır (yer düzleminde), sağ ya da Ctrl + sol döndür/eğ; tekerlek
+            HaritaKontrolleri'nde (imlece, normalize). Kaydırma, three'nin kendi hesabıyla bakış mesafesiyle ölçeklenir:
+            uzakken hızlı, yakınken yavaş. Eğim dikeyden 0–75°. */}
+        <MapControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.09} screenSpacePanning={false}
+          minPolarAngle={0} maxPolarAngle={EGIM_UST_RAD} minDistance={EN_YAKIN_M} maxDistance={enUzak} />
+        <HaritaKontrolleri controlsRef={controlsRef} enYakin={EN_YAKIN_M} enUzak={enUzak} kutu={kaydirma}
+          kapRef={kapRef} pusulaRef={pusulaRef} onEtkilesim={etkilesim} />
+        <KameraUcusu hedef={ucus} controlsRef={controlsRef} durdurRef={ucusDurdur} />
         <SisAyari controlsRef={controlsRef} />
       </Canvas>
 
@@ -457,7 +549,7 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
             <b>{l.kod}</b> · {l.kaynak} → {l.hedef}<br />
             {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.hiz_gbps} Gbps
             {l.uzunluk_m ? ` · ~${l.uzunluk_m} m (tahmini)` : ''}<br />
-            <i>{kopan.includes(l.kod) ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
+            <i>Tıkla: seç{kopan.includes(l.kod) ? ' · kopuk (simülasyon)' : ''}</i>
           </div>
         )
       })()}
@@ -473,6 +565,22 @@ export default function Sahne3B({ binalar, hatlar, binaSekilleri, overtureAtif =
       <div className="sahne-kontrolleri">
         <button onClick={() => setGece((g) => !g)}>{gece ? '☀ Gündüz' : '🌙 Gece'}</button>
       </div>
+
+      {/* Pusula (iğne kuzeyi gösterir; tıkla: kuzey yukarı) ve görünümü sıfırla. Harita standardı, sağ alt. */}
+      <div className="gezinme-kontrolleri">
+        <button className="pusula" onClick={kuzeyeDon} title="Kuzeye döndür" aria-label="Pusula: kuzeye döndür">
+          <span ref={pusulaRef} className="pusula-igne" aria-hidden="true"><i className="kuzey" /><i className="guney" /></span>
+          <span className="pusula-n" aria-hidden="true">K</span>
+        </button>
+        <button className="sifirla" onClick={sifirla} title="Görünümü sıfırla" aria-label="Görünümü sıfırla">⟲ Görünümü sıfırla</button>
+      </div>
+
+      {ipucuAcik && (
+        <div className="gezinme-ipucu" role="note">
+          <span>Sürükle: kaydır · Tekerlek/iki parmak: yakınlaş · Sağ tık ya da Ctrl+sürükle: döndür · Çift tık: binaya git · Hatta tık: seç</span>
+          <button onClick={ipucuKapa} aria-label="İpucunu kapat" title="Kapat">✕</button>
+        </div>
+      )}
 
       <div className="lejant">
         {/* Ağı olan bina yoksa (haritadan yeni gelen kampüs) durum ve omurga satırları gösterilmez */}

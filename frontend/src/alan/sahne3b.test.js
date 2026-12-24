@@ -5,7 +5,7 @@ import { binalar } from '../test/firat_verisi.js'
 import { halkaYerelMetre } from '../ekranlar/Sahne3B/geo3d.js'
 import { enlemBoylamMetre } from './geo.js'
 import {
-  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, KUTU_CATI_ESIGI, adliBinaMi, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
+  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, hatKavisi, KUTU_CATI_ESIGI, adliBinaMi, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
   noktaIcinde, parcaCatiCinsi, sinirHalkalari,
 } from './sahne3b.js'
 
@@ -192,4 +192,16 @@ describe('yoğunluk odağı (açılış kamerası)', () => {
 describe('çatı rengi bina türüne göre (görsel tercih)', () => {
   it.each([['Fakülte', 'kiremit'], ['Rektörlük', 'kiremit'], ['Yurt', 'kiremit'], ['İdari', 'gri'], ['Veri merkezi', 'gri'],
     ['Belirsiz', 'gri'], [undefined, 'gri']])('%s → %s', (tur, renk) => expect(catiRengiCinsi(tur)).toBe(renk))
+})
+
+describe('hatKavisi', () => {
+  it('orta nokta çatıların üstüne mesafeyle orantılı kalkar; tepe t=0,5 noktasıdır', () => {
+    const { orta, tepe } = hatKavisi([0, 10, 0], [100, 10, 0])
+    expect(orta).toEqual([50, 44, 0])          // 10 + (20 + 100 × 0,14)
+    expect(tepe).toEqual([50, 27, 0])          // 10/4 + 44/2 + 10/4
+  })
+  it('yükselme en çok 110 m; uçlar farklı yükseklikteyse yüksek olandan ölçülür', () => {
+    const { orta } = hatKavisi([0, 5, 0], [0, 30, 5000])
+    expect(orta[1]).toBe(140)
+  })
 })

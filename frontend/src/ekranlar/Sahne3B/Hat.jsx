@@ -1,28 +1,32 @@
 import { useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { hatKavisi } from '../../alan/sahne3b.js'
 
 const PARCACIK_SAYISI = 14
 
-export default function Hat({ hat, p1, p2, kesildi, hoverli, gece, onClick, onHoverDegis }) {
+// 14 Aralık: tek tık hattı SEÇER (onClick), koparmaz; koparma yan paneldeki "Arıza simüle et" düğmesiyledir (Mantıksal P4 ile
+// aynı). Çift tık da yalnız seçer (onDoubleClick): olay burada durdurulur ki arkadaki binanın çift tığı (uçuş) tetiklenmesin.
+// secili: seçili hat açık mavi ve tam opak çizilir.
+const SECILI_RENK = '#7DB4FF'
+
+export default function Hat({ hat, p1, p2, kesildi, secili = false, hoverli, gece, onClick, onDoubleClick, onHoverDegis }) {
   const matRef = useRef()
   const ilk = useRef(false)
   const parcaRef = useRef()
   const cekirdek = hat.tur === 'DIST_CORE'
   const yedek = hat.yedek
-  const renkHex = kesildi ? '#D9534F' : cekirdek ? '#2F4B7C' : yedek ? '#9AA6B4' : '#6B7A8F'
+  const renkHex = kesildi ? '#D9534F' : secili ? SECILI_RENK : cekirdek ? '#2F4B7C' : yedek ? '#9AA6B4' : '#6B7A8F'
   const hedefRenk = useMemo(() => new THREE.Color(renkHex), [renkHex])
 
+  // Kavis yüksekliği mesafeyle orantılı — binaların çatısından belirgin şekilde yukarı kalkar (alan/sahne3b.js: hatKavisi)
   const curve = useMemo(() => {
-    const uzaklik = Math.hypot(p2[0] - p1[0], p2[2] - p1[2])
-    // Kavis yüksekliği mesafeyle orantılı — binaların çatısından belirgin şekilde yukarı kalkar
-    const tepe = Math.min(110, 20 + uzaklik * 0.14)
-    const orta = new THREE.Vector3((p1[0] + p2[0]) / 2, Math.max(p1[1], p2[1]) + tepe, (p1[2] + p2[2]) / 2)
-    return new THREE.QuadraticBezierCurve3(new THREE.Vector3(...p1), orta, new THREE.Vector3(...p2))
+    const { orta } = hatKavisi(p1, p2)
+    return new THREE.QuadraticBezierCurve3(new THREE.Vector3(...p1), new THREE.Vector3(...orta), new THREE.Vector3(...p2))
   }, [p1, p2])
 
-  const yaricap = cekirdek ? 2.6 : yedek ? 0.9 : 1.5
-  const gecirgenlik = yedek ? 0.5 : 0.88
+  const yaricap = (cekirdek ? 2.6 : yedek ? 0.9 : 1.5) * (secili ? 1.4 : 1)
+  const gecirgenlik = secili ? 1 : yedek ? 0.5 : 0.88
   const geometry = useMemo(() => !kesildi && new THREE.TubeGeometry(curve, 24, yaricap, 6, false), [curve, yaricap, kesildi])
 
   const kesikNoktalari = useMemo(() => kesildi && curve.getPoints(30), [curve, kesildi])
@@ -54,7 +58,8 @@ export default function Hat({ hat, p1, p2, kesildi, hoverli, gece, onClick, onHo
     <>
       {geometry && (
         <mesh geometry={geometry}
-          onClick={(e) => { e.stopPropagation(); onClick() }}
+          onClick={(e) => { e.stopPropagation(); onClick(e) }}
+          onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick?.(e) }}
           onPointerOver={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}>
@@ -76,7 +81,8 @@ export default function Hat({ hat, p1, p2, kesildi, hoverli, gece, onClick, onHo
 
   return (
     <group
-      onClick={(e) => { e.stopPropagation(); onClick() }}
+      onClick={(e) => { e.stopPropagation(); onClick(e) }}
+      onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick?.(e) }}
       onPointerOver={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
       onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
       onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}

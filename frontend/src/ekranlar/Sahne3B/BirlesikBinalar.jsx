@@ -50,7 +50,7 @@ export function binaBul(birikim, ucgen) {
   return birikim[lo]?.kod ?? null
 }
 
-export default function BirlesikBinalar({ binalar, gece, onClick, onHoverDegis }) {
+export default function BirlesikBinalar({ binalar, gece, onClick, onDoubleClick, onHoverDegis }) {
   const { geometri, birikim } = useMemo(() => {
     const duvar = new THREE.Color(gece ? '#A8A397' : KAPSAM_DISI_3B)
     const griCati = new THREE.Color(gece ? SAHNE_3B.kapsamDisiCati.gece : SAHNE_3B.kapsamDisiCati.gunduz)
@@ -77,7 +77,8 @@ export default function BirlesikBinalar({ binalar, gece, onClick, onHoverDegis }
   const kod = (e) => binaBul(birikim, e.faceIndex)
   return (
     <mesh geometry={geometri} castShadow receiveShadow
-      onClick={(e) => { e.stopPropagation(); const k = kod(e); if (k) onClick(k) }}
+      onClick={(e) => { e.stopPropagation(); const k = kod(e); if (k) onClick(k, e) }}
+      onDoubleClick={(e) => { e.stopPropagation(); const k = kod(e); if (k) onDoubleClick?.(k, e) }}
       onPointerMove={(e) => { e.stopPropagation(); const k = kod(e); if (k) onHoverDegis(e, k, true) }}
       onPointerOut={(e) => onHoverDegis(e, null, false)}>
       <meshStandardMaterial vertexColors roughness={0.9} metalness={0} />

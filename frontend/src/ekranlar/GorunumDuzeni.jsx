@@ -10,7 +10,7 @@ import { binaBosMu, binaDegisenAlanlar, binaGovdesi, binaSilmeOnayi, sekilsizBin
 import { useOnay } from '../durum/Onay.jsx'
 import { useYazma } from '../durum/yazma.js'
 import BinaFormu from '../bilesenler/BinaFormu.jsx'
-import { seciliBinasi } from '../alan/secim.js'
+import { seciliBinasi, seciliHat } from '../alan/secim.js'
 import { binaPoligonlari, osmSekliVar, overtureAtfi } from '../alan/harita_sekli.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
@@ -110,9 +110,6 @@ export default function GorunumDuzeni({ gorunum }) {
     setTasima({ kod, yer: tasimaYeri.current, oynadi: false })
   }
 
-  // Seçim üç görünümde ortaktır. Mantıksal'da bir cihaz ya da kablo seçiliyse Harita ve 3B onun binasını gösterir.
-  const secili = useMemo(() => seciliBinasi(seciliKod, binalar, cihazlar, qTumBaglantilar.data),
-    [seciliKod, binalar, cihazlar, qTumBaglantilar.data])
 
   const turetilmis = useMemo(() => ({
     veriMerkezi: veriMerkeziBinasi(binalar),
@@ -128,6 +125,13 @@ export default function GorunumDuzeni({ gorunum }) {
     overtureAtif: overtureAtfi(qSekiller.data),     // ADR-035: Overture şekilleri varsa atıf (2B ve 3B)
     sekilKaynagi: Object.fromEntries((qSekiller.data?.features ?? []).map((f) => [f.properties.kod, f.properties.kaynak])),
   }), [binalar, cihazlar, baglantilar, qSekiller.isSuccess, qSekiller.data])
+
+  // Seçim üç görünümde ortaktır. Mantıksal'da bir cihaz ya da kablo seçiliyse Harita ve 3B onun binasını gösterir.
+  // 14 Aralık: 3B'de seçili kod 3B'nin çizdiği bina-arası hatlardan biriyse seçim HATTIR (tıklayınca kopmaz, seçilir;
+  // panel bilgisini ve "Arıza simüle et"i gösterir); o zaman bina vurgulanmaz. Harita'da hat tıklaması eskisi gibi.
+  const hat3B = gorunum === '3B' ? seciliHat(seciliKod, turetilmis.hatlar) : null
+  const secili = useMemo(() => (hat3B ? null : seciliBinasi(seciliKod, binalar, cihazlar, qTumBaglantilar.data)),
+    [hat3B, seciliKod, binalar, cihazlar, qTumBaglantilar.data])
 
   // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
 
@@ -147,7 +151,7 @@ export default function GorunumDuzeni({ gorunum }) {
     <div className={s.duzen}>
       <div className={s.gorunum}>
         {gorunum === '3B'
-          ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
+          ? <Sahne3B {...ortak} seciliHat={hat3B?.kod ?? null} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
               overtureAtif={turetilmis.overtureAtif}
               kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} zemin={qZemin.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
@@ -158,7 +162,7 @@ export default function GorunumDuzeni({ gorunum }) {
           {panelAcik ? '›' : '‹'}
         </button>
       </div>
-      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili}
+      {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili} seciliHat={hat3B}
         sekilKaynagi={turetilmis.sekilKaynagi}
         yazilabilir={yazilabilir} tasiniyor={tasima?.kod ?? null} onTasi={tasimaBasla} onSil={binaSil}
         onDuzenle={(kod) => { const b = binalar.find((x) => x.kod === kod); if (b) setBinaForm({ bina: b, alanHatalari: {} }) }} />}

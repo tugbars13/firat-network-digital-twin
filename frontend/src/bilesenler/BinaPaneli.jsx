@@ -4,7 +4,8 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { hazirSenaryolar } from '../alan/kampus_turetme.js'
-import { DURUM_AD, TUR_AD } from '../alan/etiketler.js'
+import { BAGLANTI_TUR_AD, DURUM_AD, TUR_AD } from '../alan/etiketler.js'
+import { simulasyonAktif } from '../alan/simulasyon.js'
 import { useKampus } from '../durum/kampus.js'
 import { useSimulasyon } from '../durum/Simulasyon.jsx'
 import s from './BinaPaneli.module.css'
@@ -16,7 +17,32 @@ const AD_KAYNAGI_AD = { 'varsayılan': 'yok (Bina N verildi)', elle: 'elle giril
 // içi doluysa 409 → silinecekler listesiyle onay). Proje kuralı (Tuğba, 8 Aralık): düzenleme yalnız 2B'de, 3B görüntülemedir.
 // 3B'de yazma düğmeleri yoktur; yerine aynı seçimle Harita'yı açan "Harita'da düzenle" bağlantısı vardır. ("Arızalı yap"
 // yazma değil simülasyondur, 3B'de de kalır.)
-export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, sekilKaynagi = {}, yazilabilir = false, tasiniyor = null,
+// Seçili hat (yalnız 3B, 14 Aralık): bilgisi ve simülasyon düğmesi. Mantıksal'daki (P4) SimDugmesi ile aynı dil:
+// "Arıza simüle et" (simülasyon kapalı), "Arızaya ekle" (açık; ör. aynı kanaldaki ikinci fiber), "Kabloyu onar" (kopuksa).
+// 3B'de hatta tıklamak yalnız seçer; koparma bu düğmeyledir (yanlışlıkla tıklayıp simülasyon başlatılmasın).
+function HatBilgisi({ hat, sim }) {
+  const kopuk = sim.kopan.includes(hat.kod)
+  const etiket = kopuk ? 'Kabloyu onar' : simulasyonAktif(sim) ? 'Arızaya ekle' : 'Arıza simüle et'
+  return (
+    <section aria-label="Seçili hat">
+      <h2><code>{hat.kod}</code></h2>
+      <p className={s.durum}>{BAGLANTI_TUR_AD[hat.tur] ?? hat.tur} · {hat.yedek ? 'yedek' : 'birincil'}{kopuk ? ' · kopuk (simülasyon)' : ''}</p>
+      <p className={s.eylemler}>
+        <button className={kopuk ? s.birincil : s.ikincil} onClick={() => sim.hatDegistir(hat.kod)}
+          title="Gerçek veri değişmez; etkisi backend'de hesaplanır (/senaryo)">{etiket}</button>
+      </p>
+      <dl className={s.bilgi}>
+        <dt>Uçlar</dt><dd><code>{hat.kaynak}</code> → <code>{hat.hedef}</code></dd>
+        <dt>Binalar</dt><dd>{hat.a} → {hat.b}</dd>
+        <dt>Hız</dt><dd>{hat.hiz_gbps ?? '?'} Gbps</dd>
+        <dt>Uzunluk</dt><dd>{hat.uzunluk_m ? `~${hat.uzunluk_m} m (tahmini)` : '—'}</dd>
+        <dt>Kablo</dt><dd>{hat.kablo_turu ?? '—'}</dd>
+      </dl>
+    </section>
+  )
+}
+
+export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliHat = null, sekilKaynagi = {}, yazilabilir = false, tasiniyor = null,
   onTasi = () => {}, onSil = () => {}, onDuzenle = () => {} }) {
   const sim = useSimulasyon()
   const kampus = useKampus()
@@ -38,7 +64,9 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, sekilKa
         <h2>Arıza senaryosu</h2>
         {bos && (
           <p className={s.ipucu}>
-            {gorunum === '3B' ? 'Sahnede' : 'Haritada'} bir hatta tıklayarak kopar, bir binaya tıklayarak cihazlarını gör.
+            {gorunum === '3B'
+              ? 'Sahnede bir hatta tıklayarak seç (koparmak için paneldeki "Arıza simüle et"), bir binaya tıklayarak cihazlarını gör.'
+              : 'Haritada bir hatta tıklayarak kopar, bir binaya tıklayarak cihazlarını gör.'}
             Ya da hazır bir senaryo seç:
           </p>
         )}
@@ -57,6 +85,8 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, sekilKa
           <p className={s.sonuc}>Çevrimdışı: <b>{sonuc.cevrimdisi_binalar.join(', ')}</b></p>
         )}
       </section>
+
+      {seciliHat && <HatBilgisi hat={seciliHat} sim={sim} />}
 
       {bina && (
         <section>

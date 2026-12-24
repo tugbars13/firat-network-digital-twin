@@ -249,3 +249,18 @@ export const KIREMIT_TURLERI = new Set(['Fakülte', 'Rektörlük', 'Yurt'])
 export function catiRengiCinsi(tur) {
   return KIREMIT_TURLERI.has(tur) ? 'kiremit' : 'gri'
 }
+
+/**
+ * 3B hattın kavisi (Hat.jsx çizer): iki çatı noktası arasında ikinci derece Bezier; orta kontrol noktası, mesafeyle
+ * orantılı yükseklikte (en çok 110 m) binaların üstüne kalkar. Saf: three.js yok, Vitest ile sınanır.
+ * tepe: kavisin t = 0,5 noktası (= p1/4 + orta/2 + p2/4). Test kancası (Sahne3B: hatEkranKonumlari) hattın ekrandaki yerini
+ * buradan bulur: Playwright tuvalde hatta tıklayabilsin.
+ * Örnek: hatKavisi([0,10,0], [100,10,0]) → { orta: [50, 44, 0], tepe: [50, 27, 0] }
+ */
+export function hatKavisi(p1, p2) {
+  const uzaklik = Math.hypot(p2[0] - p1[0], p2[2] - p1[2])
+  const yukselme = Math.min(110, 20 + uzaklik * 0.14)
+  const orta = [(p1[0] + p2[0]) / 2, Math.max(p1[1], p2[1]) + yukselme, (p1[2] + p2[2]) / 2]
+  const tepe = orta.map((o, i) => p1[i] / 4 + o / 2 + p2[i] / 4)
+  return { orta, tepe }
+}

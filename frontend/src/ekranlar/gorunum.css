@@ -62,3 +62,22 @@
 .harita-seridi button { min-height: 36px; box-shadow: none; }
 .harita-seridi button.birincil { background: var(--vurgu); border-color: var(--vurgu); color: var(--zemin); }
 .tasima-isaret { border-radius: 50%; background: var(--vurgu); border: 3px solid var(--metin); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35); cursor: grab; }
+
+/* 3B gezinme (ADR-037): pusula + sıfırla (sağ alt) ve ilk açılış ipucu (alt orta) */
+.gezinme-kontrolleri { position: absolute; right: 12px; bottom: 12px; z-index: 1000; display: flex; gap: 6px; align-items: center; }
+.gezinme-kontrolleri button { background: rgba(17, 26, 46, 0.94); border: 1px solid var(--kenar); color: var(--metin);
+  box-shadow: var(--golge); cursor: pointer; min-height: var(--tiklanir); border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+.gezinme-kontrolleri button:hover { border-color: var(--vurgu); }
+.gezinme-kontrolleri .sifirla { padding: 0 12px; }
+.gezinme-kontrolleri .pusula { position: relative; width: var(--tiklanir); padding: 0; border-radius: 50%; }
+.pusula-igne { position: absolute; inset: 7px; display: block; transition: none; }
+.pusula-igne i { position: absolute; left: 50%; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; transform: translateX(-50%); }
+.pusula-igne .kuzey { top: 0; border-bottom: 13px solid #EF4444; }
+.pusula-igne .guney { bottom: 0; border-top: 13px solid #CBD5E1; }
+.pusula-n { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--metin-2); }
+.gezinme-ipucu { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 1000; display: flex; gap: 10px;
+  align-items: center; max-width: min(640px, calc(100% - 420px)); background: rgba(17, 26, 46, 0.94); border: 1px solid var(--kenar);
+  color: var(--metin); box-shadow: var(--golge); border-radius: var(--kose); padding: 6px 8px 6px 12px; font-size: 12px; line-height: 1.4; }
+.gezinme-ipucu button { flex: none; background: transparent; border: none; color: var(--metin-2); cursor: pointer; font-size: 14px;
+  min-width: 28px; min-height: 28px; border-radius: 6px; }
+.gezinme-ipucu button:hover { color: var(--metin); background: var(--panel-2); }

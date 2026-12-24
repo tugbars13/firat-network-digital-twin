@@ -200,7 +200,7 @@ function GirisSacagi({ anaParca }) {
   )
 }
 
-export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegis }) {
+export default function Bina({ veri, secili, hoverli, gece, onClick, onDoubleClick, onHoverDegis }) {
   const ringRef = useRef()
   useFrame(({ clock }) => {
     if (ringRef.current && veri.durum === 'cevrimdisi') {
@@ -216,7 +216,8 @@ export default function Bina({ veri, secili, hoverli, gece, onClick, onHoverDegi
   return (
     <group>
       {veri.parcalar.map((p, i) => (
-        <group key={i} onClick={(e) => { e.stopPropagation(); onClick() }}
+        <group key={i} onClick={(e) => { e.stopPropagation(); onClick(e) }}
+          onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick?.(e) }}
           onPointerOver={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerMove={(e) => { e.stopPropagation(); onHoverDegis(e, true) }}
           onPointerOut={(e) => { e.stopPropagation(); onHoverDegis(e, false) }}>

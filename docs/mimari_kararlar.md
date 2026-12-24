@@ -663,3 +663,23 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - Çoklu dış halkalı alanlarda delikler atlanır.
   - Elazığ'da OSM'de yeşil alan çizimi az: zemin çoğunlukla yollardan oluşur. OSM güncellendikçe yeniden aktarılabilir.
   - Fırat (asıl) kampüsünde zemin yok: sınırı ve zemini Fırat `firat-osm`'nin yerine geçtiğinde gelir.
+
+## ADR-037 · 3B'de harita standardı gezinme (14 Aralık)
+
+- **Bağlam:** 3B'de sol sürükleme kamerayı döndürüyordu (OrbitControls); tekerlek ekranın ortasına yakınlaşıyordu ve trackpad'in küçük, sık olaylarıyla zıplıyordu; tek tık seçince kamera uçuyordu. Kullanıcı 2B Harita'da (Leaflet) sürükleyince kaydırmaya alışkın: iki ekran farklı davranıyordu.
+- **Seçenekler:** (a) OrbitControls'u ayarlamak (sol = döndür kalır); (b) drei `MapControls` + kendi tekerlek işleyicimiz; (c) harita kütüphanesine geçmek (Mapbox/MapLibre + three katmanı): büyük değişiklik, H3 dışında.
+- **Karar:** (b).
+  - Fare: sol sürükle kaydır (yer düzleminde); sağ ya da Ctrl + sol sürükle döndür/eğ.
+  - Tekerlek: imlecin altındaki yer noktasına doğru yakınlaşma. Olay piksele çevrilir (satır/sayfa modu), olay başına sınırlanır, oranlar Mapbox'tan: tekerlek 1/450, pinch (ctrlKey) 1/100. Birikir ve ~150 ms'de karelere yayılır. Kapsayıcıda yakalama evresinde durdurulur ki MapControls'un kendi yakınlaşması üst üste binmesin; dokunmatik pinch MapControls'ta kalır.
+  - Sınırlar: eğim dikeyden 0–75°; mesafe 18 m – genel bakışın 1,8 katı; bakış noktası binaların kutusu + 300 m içinde.
+  - Tıklama: tek tık seçer (kamera oynamaz); 5 px üstü sürükleme seçim sayılmaz; çift tık seçer ve uçar. Dışarıdan gelen seçim (panel, adres, Harita) yine uçar. Kullanıcı sürüklemeye başlayınca uçuş durur.
+  - Hat (Tuğba'nın onayı, 14 Aralık): tek tık hattı **seçer** (adreste `?secili=HAT`, yan panelde bilgisi), koparmaz. Koparma paneldeki "Arıza simüle et" / "Arızaya ekle" / "Kabloyu onar" düğmesiyledir: Mantıksal'daki (P4) davranışla aynı. Çift tık hatta yalnız seçer, uçmaz (olay hatta durur, arkadaki binaya geçmez). Hat seçiliyken bina vurgulanmaz (`alan/secim.js: seciliHat`). Hazır senaryo düğmeleri değişmedi. 2B Harita'da hat tıklaması şimdilik eskisi gibi koparır.
+  - Pusula (tıkla: kuzey yukarı), "Görünümü sıfırla", kapatılabilir ilk açılış ipucu (localStorage, try/catch).
+  - Saf kurallar `alan/harita_kontrol.js`, çizim tarafı `Sahne3B/HaritaKontrolleri.jsx`.
+- **Gerekçe:** Google Haritalar/Earth, Mapbox ve uygulamanın 2B Harita'sı aynı dili konuşuyor; kullanıcı öğrenmeden gezinir. MapControls üç satırla doğru fare düzenini veriyor; eksik olan (imlece yakınlaşma, normalizasyon, sınır) küçük ve sınanabilir saf fonksiyonlar. Kaydırma hızı three'nin hesabıyla zaten bakış mesafesine orantılı (uzakken hızlı, yakınken yavaş).
+- **Bedeli:**
+  - Döndürme artık sağ tıkta: eski alışkanlık değişir (ilk açılış ipucu bunun için).
+  - Tekerlek oranları görsel tercihtir (Mapbox'ın değerlerine yakın).
+  - Kapsayıcıda wheel olayını durdurmak, sahne içinde ileride kaydırılabilir bir öğe olursa ona da tekerlek gitmemesi demektir.
+  - Hatta tıklayıp koparmak artık iki adım (seç → panel düğmesi); karşılığında yanlışlıkla simülasyon başlamaz. 2B Harita ile 3B arasında hat tıklaması bir süre farklı davranır.
+  - Bina boş zemine çift tıklamada yakınlaşma yok (istenmedi).
