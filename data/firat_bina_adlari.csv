@@ -9,12 +9,12 @@ overture_kimlik,osm_kimlik,kod,ad,tur,kat,kullanici,kritik,veri_merkezi,ag_kapsa
 71832189-3cd1-40aa-82c8-53a43f9e204c,,B006,Teknik Bilimler MYO,Belirsiz,2,848,False,False,True,elle,Microsoft ML Buildings,38.6867907,39.1894011
 e56ceda4-31de-49ef-838c-8356b134336e,way/627563231,B043,Çok Amaçlı Spor Salonu,Spor tesisi,2,302,False,False,True,elle,OpenStreetMap,38.6830159,39.1935736
 f0512269-4d23-4547-95c9-3166adc4c313,,B077,Hayvan Hastanesi Dölleme ve Suni Tohumlama Kliniği,Belirsiz,2,18,False,False,True,elle,Microsoft ML Buildings,38.6822482,39.1917286
-041b3029-5e93-4f18-9703-12f91b715477,way/1353144283,B092,Lojman,Diğer,2,0,False,False,False,elle,OpenStreetMap,38.6820064,39.200458
+041b3029-5e93-4f18-9703-12f91b715477,way/1353144283,B092,Lojman,Diğer,2,75,False,False,True,elle,OpenStreetMap,38.6820064,39.200458
 fe554d34-0346-436a-8b52-4bf3f1000d3a,way/1353144284,B097,Gündüz Bakımevi,Belirsiz,2,41,False,False,True,elle,OpenStreetMap,38.6818811,39.202222
 ebced546-c66e-4928-8a41-30476a2d3369,,B106,Fırat üniversite hastanesi Acil servisi,Hastane,2,21,True,False,True,Meta (Overture yerleri),Microsoft ML Buildings,38.6820027,39.2060616
 5decc958-aab9-40c5-89f8-c51869175e1e,way/627563227,B117,Sağlık Hizmetleri Meslek Yüksekokulu,Belirsiz,2,375,False,False,True,elle,OpenStreetMap,38.6817093,39.1930763
 f3d12545-08d9-4dd5-a184-641ead3a7aae,,B123,30.Yıl Cafe,Belirsiz,2,29,False,False,True,elle,Microsoft ML Buildings,38.6817265,39.1963634
-56de20cc-9d24-49a7-ae6d-28f160e0f0ba,way/1353144281,B125,Rektörlük Lojmanları,Diğer,2,0,False,False,False,elle,OpenStreetMap,38.6816154,39.1986454
+56de20cc-9d24-49a7-ae6d-28f160e0f0ba,way/1353144281,B125,Rektörlük Lojmanları,Diğer,2,49,False,False,True,elle,OpenStreetMap,38.6816154,39.1986454
 fb557c3a-a5e8-4a36-a800-088f7b756eb8,,B132,Morg,Belirsiz,2,124,False,False,True,elle,Microsoft ML Buildings,38.6809,39.2047981
 aa876879-9fea-4adb-a81f-e2452bbaa403,way/1396716482,B153,FÜBAP,Belirsiz,2,304,False,False,True,elle,OpenStreetMap,38.6800207,39.2004302
 c0c76d3e-e023-4081-8a07-e8a47e3aaa68,way/1396716480,B154,Devlet Konservatuvarı,Belirsiz,2,290,False,False,True,elle,OpenStreetMap,38.680627,39.2004439
@@ -26,7 +26,7 @@ c0c76d3e-e023-4081-8a07-e8a47e3aaa68,way/1396716480,B154,Devlet Konservatuvarı,
 a895bf02-7fae-45e3-95e6-b68286365afe,,B209,Gönül İhsan Tangülü İlkokulu,Belirsiz,2,0,False,False,False,elle,Microsoft ML Buildings,38.6776902,39.1883257
 c38a2d2c-31a9-4d36-bd21-0f871d0a45d6,,B210,Biyomühendislik Bölümü,Belirsiz,2,16,False,False,True,elle,Microsoft ML Buildings,38.6778632,39.1884695
 38168a2d-53a5-4334-a53f-69d0df1b0d40,,B227,Yabancı Diller Yüksekokulu,Belirsiz,2,150,False,False,True,elle,Microsoft ML Buildings,38.6764848,39.1867975
-fcb6b263-439f-4de5-90af-9e88bb7bf0ed,,B233,Üniversite Mahallesi Lojmanları,Belirsiz,2,0,False,False,False,elle,Microsoft ML Buildings,38.6766749,39.1885411
+fcb6b263-439f-4de5-90af-9e88bb7bf0ed,,B233,Üniversite Mahallesi Lojmanları,Belirsiz,2,53,False,False,True,elle,Microsoft ML Buildings,38.6766749,39.1885411
 e65987ed-b22d-4b25-a275-85229ccded76,way/574057187,B245,Harput KYK Kız Yurdu,Belirsiz,2,0,False,False,False,elle,OpenStreetMap,38.6762782,39.1834457
 ab31489d-3853-48ab-91c5-45869155bd3b,,B255,Misafirhane,Belirsiz,2,74,False,False,True,elle,Microsoft ML Buildings,38.6757094,39.1871585
 74e603d6-6f7e-4786-9226-ad794ce6d2bb,,B274,Sare Ana KYK Kız Öğrenci Yurdu,Belirsiz,2,0,False,False,False,elle,Microsoft ML Buildings,38.6753397,39.1848465
@@ -36,7 +36,7 @@ ab31489d-3853-48ab-91c5-45869155bd3b,,B255,Misafirhane,Belirsiz,2,74,False,False
 aa9718b9-932e-436f-a679-68d55649a95d,,B300,Fen Bilimleri Enstitüsü,Belirsiz,2,36,False,False,True,elle,Microsoft ML Buildings,38.6745249,39.1888012
 5ec94563-f936-4566-bfaf-be9ac444ab42,,B309,Jeoloji Mühendisliği,Belirsiz,2,291,False,False,True,elle,Microsoft ML Buildings,38.6731584,39.1859877
 307580d4-9974-4c61-b6b1-3fb656116926,,B310,İnşaat Mühendisliği,Belirsiz,2,500,False,False,True,elle,Microsoft ML Buildings,38.6732033,39.1873787
-6e1b774a-8272-4418-a16f-4b6944817584,,B317,Rektörlük Konutu,Belirsiz,2,0,False,False,False,elle,Microsoft ML Buildings,38.6732775,39.1925108
+6e1b774a-8272-4418-a16f-4b6944817584,,B317,Rektörlük Konutu,Belirsiz,2,10,False,False,True,elle,Microsoft ML Buildings,38.6732775,39.1925108
 54e9e466-9899-4f68-9e81-f07d1106869a,,B324,Bilgisayar Mühendisliği Bölümü,Belirsiz,2,549,False,False,True,elle,Microsoft ML Buildings,38.6727058,39.1890553
 20908f9f-d0d3-4d83-ad18-8c4923dde6d6,,BIDB,Bilgi İşlem Daire Başkanlığı,Veri merkezi,3,120,True,True,True,elle + ad eşleşmesi,Microsoft ML Buildings,38.6777086,39.2030101
 18b4fbdf-2940-44f0-8fcb-592434a3d8dd,way/574818160,EGT,"Eğitim Fakültesi, B Blok",Fakülte,4,1500,False,False,True,elle + ad eşleşmesi,OpenStreetMap,38.6801843,39.1948764

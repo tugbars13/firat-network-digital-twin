@@ -30,12 +30,13 @@ def ds_of(code):
     return f"{code}-DS01"
 
 
-def ag_uret(rows, cs2_site=None, vm="BIDB", dagitim=None):
+def ag_uret(rows, cs2_site=None, vm="BIDB", dagitim=None, ip_sablonlari=None):
     """Bina satırlarından cihaz ve bağlantı listesi (links.csv / devices.csv sütunlarıyla).
 
     rows    : her bina için kod, ad, kat, bolge, ap, sw, birincil_m, yedek, yedek_m (sayılar int)
     cs2_site: ikinci çekirdeğin binası; verilmezse veri merkezi (Senaryo B: "KUT")
     vm      : veri merkezi binasının kodu;  dagitim: bölge → dağıtım switch'inin binası
+    ip_sablonlari: bina → (switch, AP) yönetim ağı şablonu; verilmeyen bina MGMT_ACCESS / MGMT_AP (ADR-044 ek 1)
     Örnek: ag_uret(rows)[0][0]["device_id"] → "BIDB-CS01"
     """
     cs2_site = cs2_site or vm
@@ -86,8 +87,8 @@ def ag_uret(rows, cs2_site=None, vm="BIDB", dagitim=None):
     # --- Erişim switch'leri ve AP'ler --------------------------------------
     for r in rows:
         b, kat, n_sw, n_ap = r["kod"], r["kat"], r["sw"], r["ap"]
-        acc_net = ipaddress.ip_network(MGMT_ACCESS.format(b=bidx[b]))
-        ap_net = ipaddress.ip_network(MGMT_AP.format(b=bidx[b]))
+        acc_net, ap_net = (ipaddress.ip_network(s.format(b=bidx[b]))
+                           for s in (ip_sablonlari or {}).get(b, (MGMT_ACCESS, MGMT_AP)))
         is_dc = b == vm
         pref = "SS" if is_dc else "AS"
         dtype = "SERVER_SWITCH" if is_dc else "ACCESS"

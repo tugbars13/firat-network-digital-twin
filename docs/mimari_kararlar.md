@@ -785,7 +785,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - **Akademik / idari / sağlık:** K1–K9 aynen.
   - **Sosyal / hizmet:** AP K2'den; switch kat başına değil port ihtiyacı kadar; kablolu uç %5 (en az 2).
   - **Teknik:** 1 yönetim switch'i, 4 kablolu uç, AP yok.
-  - **Kapsam dışı:** lojman, konut, park; ilkokul ve KYK yurdu (ayrı kurum, ağını kendisi işletir).
+  - **Kapsam dışı:** lojman, konut (ek 1 ile değişti: artık bağlı), park; ilkokul ve KYK yurdu (ayrı kurum, ağını kendisi işletir).
   - Tanınmayan ad "?" kalır, kendiliğinden bağlanmaz.
 - **Kullanıcı:** ⌈taban alanı × kat ÷ m²/kullanıcı⌉; katsayılar tasarım varsayımı (`docs/topoloji.md` bölüm 1a).
 - **MUH:** 2.200 kullanıcı bütün fakülteyi sayıyordu; bölümler ayrı bağlanınca aynı kişiler iki kez sayılırdı. Artık yalnız dekanlık binası alanından: 159. Bölgenin dağıtım switch'ini barındırdığı için **kritik** işaretlendi, K7 yedeği korunur (tasarım varsayımı). Acil Servis de kritik.
@@ -797,3 +797,13 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Bedeli:** 1.500 kullanıcının altındaki yeni binalar tek hatlıdır; SPOF artar. Bütün yeni binalarda kat 2 varsayımdır, kullanıcı sayısı buna bağlıdır. Bina adı değişirse profil de değişebilir.
 - **Etiketler (ADR-043'e ek):** 40 ağ binasının adı genel bakışta kalabalık yapıyordu. Sosyal ve teknik, kritik olmayan, tek hatlı binanın adı ("hizmet binası"; kararı backend verir: `hizmet_binasi_mi`, API alanı `hizmet_binasi`) ağ dışı adlar gibi yalnız yakınlaşınca görünür. Fırat örneğinde böyle bina yok, görünümü değişmedi. Kenardan taşan etiket içeri çekilir; ortası ekran dışında kalan gizlenir.
 - **Sonuç (`firat-osm`, 25 Aralık'ta sıfırdan kuruldu):** 802 cihaz, 833 bağlantı, 41.901 m fiber, 65 SPOF, 31 yedeksiz bina, 20:1'i aşan 7 bina, 7 ortak yol uyarısı (Acil Servis'in iki hattı 603 m aynı yolda). Kullanılan 10G portlar: MUH 14, TEK 16, REK 17 / 24.
+
+### ADR-044 ek 1 · Lojmanlar konut ağında (25 Aralık)
+
+- **Bağlam:** lojmanlar ve Rektörlük Konutu kapsam dışıydı. Üniversitenin kendi binaları oldukları için bağlanmaları istendi.
+- **Karar 1, profil:** `konut` satırı (Lojman, Rektörlük Lojmanları, Üniversite Mahallesi Lojmanları, Rektörlük Konutu). Cihaz kuralı sosyal binalarla aynı: AP K2'den, switch port ihtiyacı kadar. Kullanıcı ⌈taban alanı × kat ÷ 25⌉ (konaklama katsayısı, tasarım varsayımı). Kritik değildir; yedek hat yalnız K7 eşiğinde. Kültür Park "açık alan", ilkokul ve KYK yurtları "ayrı kurum" olarak kapsam dışı kalır.
+- **Karar 2, ayrı ağ bölümü:** konut cihazları VLAN 300'de ve kendi yönetim bloklarında (`10.3.<b>.0/24` switch, `10.4.<b>.0/24` AP). Bölüm profil tablosunun bir alanıdır (`AgProfili.bolum`, `KONUT_AGI`); üretici, yeni cihaz IP önerisi ve panel ("Konut ağı (ayrı VLAN)", API alanı `ag_bolumu`) aynı kayda bakar.
+- **Gerekçe (güvenlik):** evdeki bilgisayar, telefon ve akıllı cihazları kurum yönetmez, güncelliklerini bilemez. Aynı ağda olsalar ele geçirilen bir ev cihazı öğrenci işleri ya da sunuculara doğrudan ulaşmayı deneyebilirdi. Ayrı VLAN ve adres bloğu, konut trafiğinin kurumsal ağa yalnız güvenlik kurallarının uygulandığı bir noktadan geçmesini sağlayacak sınırı çizer; yayın (broadcast) trafiği de ayrılır.
+- **Seçenekler:** (a) ayrı fiziksel ağ: en güçlü ayrım, ama dört küçük bina için ayrı fiber ve dağıtım gerekir; (b) aynı ağ: ucuz, ayrım yok; (c) aynı kablolar üzerinde ayrı VLAN ve adres bloğu. **(c) seçildi.**
+- **Bedeli:** ayrım mantıksaldır; konut binaları aynı fiberi ve dağıtım switch'ini paylaşır, oradaki arıza ikisini de etkiler. Araç cihaz yapılandırması (VLAN, ACL, güvenlik duvarı kuralı) üretmez; bölüm bir tasarım bilgisidir. Bölüm bina adından bulunur: binanın adı değişirse ya da cihaz başka binaya taşınırsa cihazın IP'si kendiliğinden değişmez.
+- **Sonuç (`firat-osm`, önce → sonra):** cihaz 802 → 815, bağlantı 833 → 846, binalar arası fiber 41.901 → 44.423 m, SPOF 65 → 73, yedeksiz bina 31 → 35, 20:1'i aşan 7 → 7. Kullanılan 10G portlar: MUH 14 → 16, TEK 16 → 18, REK 17 → 17 / 24. Fırat örneğinde konut binası yok; çıktısı değişmedi.

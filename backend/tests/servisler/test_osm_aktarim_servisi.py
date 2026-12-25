@@ -55,7 +55,7 @@ def test_api_den_okunur_yalniz_ag_kurulmadi_uyarilari(oturum, motor):
     assert binalar[0] == {"kod": "B01", "ad": "Kurgu Mühendislik Fakültesi", "tur": "Fakülte", "kat": 2,
                           "kullanici": 0, "ap": 0, "switch": 0, "bolge": "", "yerleske": "", "yedek_hat": False,
                           "enlem": pytest.approx(0.0085), "boylam": pytest.approx(0.0045),
-                          "ag_kapsaminda": False, "ad_kaynagi": "OpenStreetMap", "hizmet_binasi": False}
+                          "ag_kapsaminda": False, "ad_kaynagi": "OpenStreetMap", "hizmet_binasi": False, "ag_bolumu": None}
     assert c.get("/api/kampusler/kurgu-osm/bina-sekilleri").status_code == 200
     r = c.get("/api/kampusler/kurgu-osm/sinir")
     assert r.status_code == 200 and r.json()["type"] == "Feature"

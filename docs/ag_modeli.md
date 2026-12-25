@@ -24,6 +24,7 @@ Ek sütunlar: `role` (çekirdek, dağıtım, birincil/yedek yukarı bağlantı s
 | `10.0.0.0/24` | Çekirdek (`.1`, `.2`) ve dağıtım (`.11`–`.13`); bant dışı (out-of-band) yönetim ağı olarak düşünülmüştür |
 | `10.1.<b>.0/24` | `b` numaralı binanın erişim/sunucu switch'leri |
 | `10.2.<b>.0/24` | `b` numaralı binanın AP'leri |
+| `10.3.<b>.0/24`, `10.4.<b>.0/24` | Konut ağı (VLAN 300): konut binasının switch'leri ve AP'leri; yalnız `firat-osm`'de var (ADR-044 ek 1) |
 
 `b`, binanın `data/topoloji.csv` içindeki sıra numarasıdır (BIDB = 1). Her blok en fazla 254 cihaz alır; en kalabalık bina 64 AP ve 10 switch içerir. Adreslerin benzersiz ve özel olduğu doğrulama betiğiyle sınanır. Kullanıcı VLAN'ları, noktadan noktaya hat adresleri ve OSPF tasarımı gelecek çalışma olarak `arsiv/docs/batfish_frr_hazirlik.md` belgesinde saklanmaktadır.
 

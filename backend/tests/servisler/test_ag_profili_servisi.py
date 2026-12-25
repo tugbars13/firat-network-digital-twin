@@ -31,7 +31,7 @@ def test_kapsam_kullanici_ve_belirsiz():
                           kur("MUH", "Mühendislik Fakültesi", kullanici="2200", ag_kapsaminda="True")],
                          hesapla={"MUH"}, kritik={"MUH", "B4"})
     assert s["B1"]["ag_kapsaminda"] == "True" and 800 < int(s["B1"]["kullanici"]) < 820
-    assert (s["B2"]["ag_kapsaminda"], s["B2"]["kullanici"]) == ("False", "0")
+    assert s["B2"]["ag_kapsaminda"] == "True" and 380 < int(s["B2"]["kullanici"]) < 395        # konut: 25 m²/kullanıcı
     assert belirsiz == ["B3"] and s["B3"]["ag_kapsaminda"] == "False"
     assert s["B4"]["ag_kapsaminda"] == s["B4"]["kritik"] == "True" and "B5" not in s      # açık veriden gelen ad
     assert s["VET"]["kullanici"] == "900" and s["MUH"]["kullanici"] == s["B1"]["kullanici"] and s["MUH"]["kritik"] == "True"
@@ -43,9 +43,10 @@ def test_bilinmeyen_kod_reddedilir():
 
 
 def test_depodaki_dosyada_kararlar():
-    """25 Aralık kararları: B122 ve B155'in adı doğrulanamadı (dosyadan çıktı); okul, yurt, lojman kapsam dışı; MUH ve Acil kritik."""
+    """25 Aralık kararları: B122 ve B155'in adı doğrulanamadı (dosyadan çıktı); okul ve yurt (ayrı kurum) kapsam dışı, lojmanlar konut ağında; MUH ve Acil kritik."""
     s = {x["kod"]: x for x in dosyadan_oku(GERCEK)}
     assert not {"B122", "B155"} & s.keys() and len(s) == 47
-    assert {k for k, x in s.items() if x["ag_kapsaminda"] == "False"} == {"B092", "B125", "B209", "B233", "B245", "B274", "B317"}
+    assert {k for k, x in s.items() if x["ag_kapsaminda"] == "False"} == {"B209", "B245", "B274"}
     assert {k for k, x in s.items() if x["kritik"] == "True"} == {"BIDB", "REK", "KUT", "TIP", "MUH", "B106"}
+    assert all(s[k]["kritik"] == "False" and int(s[k]["kullanici"]) > 0 for k in ("B092", "B125", "B233", "B317"))
     assert s["MUH"]["kullanici"] == "159" and s["B202"]["kullanici"] == "0"

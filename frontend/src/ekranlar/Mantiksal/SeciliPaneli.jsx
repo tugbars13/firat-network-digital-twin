@@ -53,7 +53,7 @@ function SimDugmesi({ kod, tur }) {
   )
 }
 
-function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir }) {
+function CihazBilgisi({ cihaz, bolum, baglantilar, uyarilar, sec, katalog, yazilabilir }) {
   const kampus = useKampus()
   const yaz = useYazma()
   const detay = useCihazDetay(kampus, cihaz.kod)
@@ -83,6 +83,7 @@ function CihazBilgisi({ cihaz, baglantilar, uyarilar, sec, katalog, yazilabilir 
         <dt>Bina</dt><dd><Kod kod={cihaz.bina} sec={sec} /></dd>
         <dt>Kat</dt><dd>{cihaz.kat ?? '—'}</dd>
         <dt>Yönetim IP</dt><dd><code>{cihaz.yonetim_ip ?? '—'}</code></dd>
+        {bolum && <><dt>Ağ bölümü</dt><dd>{bolum}</dd></>}
         <dt>Model</dt><dd>{detay.data ? (detay.data.model ?? 'atanmamış') : '…'}</dd>
         <dt>Durum</dt><dd>{cihaz.durum === 'up' ? 'Çalışıyor' : cihaz.durum === 'down' ? 'Çalışmıyor' : cihaz.durum}</dd>
       </dl>
@@ -178,6 +179,7 @@ function BinaBilgisi({ bina, kod, cihazlar, uyarilar, sec }) {
           <dt>Kullanıcı</dt><dd>{bina.kullanici ?? '—'}</dd>
           <dt>Cihaz</dt><dd>{switchler.length} switch · {uyeler.length - switchler.length} AP</dd>
           <dt>Yedek hat</dt><dd>{bina.yedek_hat ? 'var' : 'yok'}</dd>
+          {bina.ag_bolumu && <><dt>Ağ bölümü</dt><dd>{bina.ag_bolumu}</dd></>}
         </dl>
       )}
       <Uyarilar liste={[
@@ -204,7 +206,7 @@ export default function SeciliPaneli({ binalar, cihazlar, baglantilar, uyarilar,
 
   let icerik
   if (secili && dizin.cihaz[secili]) {
-    icerik = <CihazBilgisi key={secili} cihaz={dizin.cihaz[secili]} baglantilar={baglantilar} uyarilar={uyarilar} sec={sec}
+    icerik = <CihazBilgisi key={secili} cihaz={dizin.cihaz[secili]} bolum={dizin.bina[dizin.cihaz[secili].bina]?.ag_bolumu} baglantilar={baglantilar} uyarilar={uyarilar} sec={sec}
       katalog={katalog} yazilabilir={yazilabilir} />
   } else if (secili && dizin.hat[secili]) {
     icerik = <BaglantiBilgisi key={secili} hat={dizin.hat[secili]} uyarilar={uyarilar} sec={sec} yazilabilir={yazilabilir} />

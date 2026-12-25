@@ -113,3 +113,20 @@ test('ortak kanal metresi backend uyarılarıyla aynı', async ({ request }) => 
   expect(beklenen.length).toBeGreaterThan(0)
   expect(bizim).toEqual(beklenen)
 })
+
+test('Konut binası (ADR-044 ek 1): bağlı, kendi IP bloğunda; panelde "Konut ağı (ayrı VLAN)", akademik binada yazmaz', async ({ page }) => {
+  const oku = (yol) => page.request.get(`/api/kampusler/firat-osm/${yol}`).then((r) => r.json())
+  const [binalar, cihazlar] = [await oku('binalar'), await oku('cihazlar')]
+  const konut = binalar.filter((b) => b.ag_bolumu)
+  expect(konut.map((b) => b.ad).sort()).toEqual(['Lojman', 'Rektörlük Konutu', 'Rektörlük Lojmanları', 'Üniversite Mahallesi Lojmanları'].sort())
+  const kodlar = new Set(konut.map((b) => b.kod))
+  cihazlar.forEach((c) => expect(/^10\.[34]\./.test(c.yonetim_ip), c.kod).toBe(kodlar.has(c.bina)))
+  const lojman = konut.find((b) => b.ad === 'Lojman').kod
+  for (const yol of [`harita?secili=${lojman}`, `mantiksal?secili=${lojman}-AS01`]) {
+    await page.goto(`/firat-osm/${yol}`)
+    await expect(page.getByText('Konut ağı (ayrı VLAN)')).toBeVisible()
+  }
+  await page.goto('/firat-osm/harita?secili=MUH')
+  await expect(page.getByText('Ağ kapsamı')).toBeVisible()
+  await expect(page.getByText('Konut ağı (ayrı VLAN)')).toHaveCount(0)
+})

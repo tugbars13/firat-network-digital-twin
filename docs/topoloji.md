@@ -41,8 +41,11 @@ Bu bölüm yalnız haritadan kurulan kampüs (`firat-osm`) içindir; aşağıdak
 | Sosyal: yeme-içme | 8 | AP K2; kablolu uç %5 (en az 2); switch ⌈port ÷ 48⌉ |
 | Sosyal: konaklama, bakım | 25 | aynı |
 | Sosyal: spor, ibadet | 60 | aynı |
+| Konut (lojman, konut) | 25 | aynı; cihazları ayrı ağ bölümünde (aşağıda) |
 | Teknik (santral, trafo) | kullanıcı 0 | 1 yönetim switch'i, 4 kablolu uç, AP yok |
-| Kapsam dışı (konut, park, ayrı kurum) | – | bağlanmaz |
+| Kapsam dışı (açık alan, ayrı kurum) | – | bağlanmaz |
+
+**Konut ağı** kurumsal ağdan ayrı bir bölümdür: VLAN 300, yönetim blokları `10.3.<b>.0/24` (switch) ve `10.4.<b>.0/24` (AP). VLAN numarası ve bloklar tasarım varsayımıdır (ADR-044 ek 1).
 
 Dağıtım switch'ini barındıran MUH binası (Batı) kritik sayılır ve K7 yedek hattı alır (tasarım varsayımı).
 

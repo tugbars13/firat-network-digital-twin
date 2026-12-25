@@ -128,6 +128,7 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliH
             <dt>Switch</dt><dd>{bina.switch}</dd>
             <dt>Yedek hat</dt><dd>{bina.yedek_hat ? 'Var' : 'Yok'}</dd>
             <dt>Ağ kapsamı</dt><dd>{bina.ag_kapsaminda === false ? 'Kapsam dışı' : 'Kapsamda'}</dd>
+            {bina.ag_bolumu && <><dt>Ağ bölümü</dt><dd>{bina.ag_bolumu}</dd></>}
             {bina.ad_kaynagi && <><dt>Ad kaynağı</dt><dd>{AD_KAYNAGI_AD[bina.ad_kaynagi] ?? bina.ad_kaynagi}</dd></>}
             <dt>Şekil kaynağı</dt><dd>{sekilKaynagi[bina.kod] ?? 'şekil yok (kutu)'}</dd>
           </dl>

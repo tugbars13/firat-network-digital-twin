@@ -3,7 +3,8 @@ import pytest
 
 from backend.app.alan.ag_kurulumu import kurulum_degisiklikleri
 from backend.app.alan.ag_modeli import AgModeli
-from backend.app.alan.ag_profili import PROFILLER, hizmet_binasi_mi, kullanici_tahmini, profil_bul
+from backend.app.alan.ag_profili import KONUT_AGI, PROFILLER, ag_bolumu, hizmet_binasi_mi, kullanici_tahmini, profil_bul
+from backend.app.alan.cihaz_onerisi import cihaz_onerisi
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, denetle
 from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, KUCUK_SWITCH, katalog_kaydi
@@ -20,8 +21,9 @@ AYAR = KampusAyarlari()
     ("Morg", "akademik: sağlık"), ("Fırat üniversite hastanesi Acil servisi", "akademik: sağlık"),
     ("30.Yıl Cafe", "sosyal: yeme-içme"), ("Murat Camii", "sosyal: spor, ibadet"), ("ÜNİVERSİTE EVİ", "sosyal: konaklama, bakım"),
     ("Mühendislik Kampüsü Yemekhanesi", "sosyal: yeme-içme"),                # 'mühendislik'ten önce
-    ("Santral", "teknik"), ("Rektörlük Lojmanları", "kapsam dışı: konut, park"),
-    ("Fırat Üniversitesi Kültür Park", "kapsam dışı: konut, park"),
+    ("Santral", "teknik"), ("Rektörlük Lojmanları", "konut"), ("Lojman", "konut"),
+    ("Üniversite Mahallesi Lojmanları", "konut"), ("Rektörlük Konutu", "konut"),
+    ("Fırat Üniversitesi Kültür Park", "kapsam dışı: açık alan"),
     ("Gönül İhsan Tangülü İlkokulu", "kapsam dışı: ayrı kurum"), ("Harput KYK Kız Yurdu", "kapsam dışı: ayrı kurum"),
     ("Adsız yapı", None), ("Rektörlük", None), ("Merkez Kütüphanesi", None)])     # "?": sessizce bağlanmaz
 def test_addan_profil(ad, profil):
@@ -43,8 +45,27 @@ def test_kullanici_tahmini_ve_donanim():
 
 def test_hizmet_binasi_yalniz_kucuk_sosyal_ve_teknik():
     assert hizmet_binasi_mi("Santral", False, False) and hizmet_binasi_mi("30.Yıl Cafe", False, False)
+    assert hizmet_binasi_mi("Lojman", False, False)
     assert not hizmet_binasi_mi("Santral", True, False) and not hizmet_binasi_mi("Merkez Yemekhane", False, True)
-    assert not any(hizmet_binasi_mi(ad, False, False) for ad in ("Makine Mühendisliği", "Lojman", "Rektörlük"))
+    assert not any(hizmet_binasi_mi(ad, False, False) for ad in ("Makine Mühendisliği", "Kültür Park", "Rektörlük"))
+
+
+def test_konut_agi_ayri_blokta_kurulumda_ve_yeni_cihazda():
+    """ADR-044 ek 1: konutun switch ve AP'leri 10.3 / 10.4 bloğunda; başka hiçbir bina orada değil; öneri de aynı bloktan."""
+    ekler = [bina("K1", 0.003, 200) | {"ad": "Rektörlük Lojmanları"}, bina("K2", 0.004, 71) | {"ad": "Murat Camii"}]
+    ag = AgModeli([*BINALAR, *ekler], [], [], AYAR, katalog=tuple(katalog_kaydi(k) for k in (*CIHAZ_KATALOGU, KUCUK_SWITCH)))
+    ag = ag.uygula(kurulum_degisiklikleri(ag, ELLE))
+    blok = lambda d: d["management_ip"].rsplit(".", 2)[0]
+    assert {(d["device_type"], blok(d)) for d in ag.cihazlar if d["building_id"] == "K1"} == {("ACCESS", "10.3"), ("AP", "10.4")}
+    assert not {blok(d) for d in ag.cihazlar if d["building_id"] != "K1"} & {"10.3", "10.4"}
+    assert sum(l["link_type"] == "BUILDING_UPLINK" and l["source_device"].startswith("K1-") for l in ag.baglantilar) == 1  # yedek yok
+    var = {d["management_ip"] for d in ag.cihazlar}
+    for tur, onek in (("ACCESS", "10.3."), ("AP", "10.4.")):
+        o = cihaz_onerisi(ag.binalar, ag.cihazlar, "K1", tur, AYAR)
+        n = next(d["management_ip"].split(".")[2] for d in ag.cihazlar if d["building_id"] == "K1")
+        assert o.yonetim_ip.startswith(f"{onek}{n}.") and o.yonetim_ip not in var
+    assert cihaz_onerisi(ag.binalar, ag.cihazlar, "K2", "AP", AYAR).yonetim_ip.startswith("10.2.")
+    assert ag_bolumu("Lojman") is KONUT_AGI and ag_bolumu("Murat Camii") is None and ag_bolumu("Adsız yapı") is None
 
 
 def test_kurulumda_kucuk_switch_ve_yanlis_uyari_yok():

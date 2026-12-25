@@ -9,6 +9,7 @@ Fırat'taki düzen (scripts/ag_modeli_uret.py ile aynı):
     IP    : çekirdek + dağıtım       → yonetim_altyapi_agi       (10.0.0.0/24)
             erişim + sunucu switch'i → yonetim_erisim_sablonu    (10.1.{b}.0/24)
             AP                       → yonetim_ap_sablonu        (10.2.{b}.0/24)
+            konut binası             → kendi blokları            (10.3.{b}.0/24, 10.4.{b}.0/24; alan/ag_profili.py)
             b = binanın IP numarası: binada zaten cihaz varsa onların ağından okunur; yoksa hiçbir
             binanın kullanmadığı en küçük numara (Fırat'ta binalar 1–20, yeni bina 21 alır).
 Sıra numarası: aynı binada aynı önekteki en büyük numara + 1 (boşluk doldurulmaz; silinen bir
@@ -20,6 +21,7 @@ import re
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 
+from backend.app.alan.ag_profili import KONUT_AGI, ag_bolumu
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.hatalar import Cakisma
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
@@ -82,7 +84,8 @@ def _sablon_numaralari(sablon: str) -> tuple[int, dict[int, int]]:
 def bina_ip_numarasi(cihazlar: list[Satir], bina: str, ayar: KampusAyarlari) -> int:
     """Binanın IP numarası (b). Binadaki bir cihaz erişim/AP ağlarından birindeyse o numara;
     değilse hiçbir binanın kullanmadığı en küçük numara (1'den başlar)."""
-    sablonlar = [_sablon_numaralari(ayar.yonetim_erisim_sablonu), _sablon_numaralari(ayar.yonetim_ap_sablonu)]
+    sablonlar = [_sablon_numaralari(s) for s in (ayar.yonetim_erisim_sablonu, ayar.yonetim_ap_sablonu,
+                                                 KONUT_AGI.erisim_sablonu, KONUT_AGI.ap_sablonu)]
     kullanilan: dict[int, set[str]] = {}
     for d in cihazlar:
         ip = _ipv4(d.get("management_ip", ""))
@@ -130,5 +133,7 @@ def cihaz_onerisi(binalar: list[Satir], cihazlar: list[Satir], bina_kod: str, tu
         ag = ip_network(ayar.yonetim_altyapi_agi)
     else:
         b = bina_ip_numarasi(cihazlar, bina_kod, ayar)
-        ag = ip_network((ayar.yonetim_ap_sablonu if tur == "AP" else ayar.yonetim_erisim_sablonu).format(b=b))
+        bolum = ag_bolumu(bina["ad"])          # konut: sonradan eklenen cihaz da ayrı blokta kalsın (ADR-044 ek 1)
+        erisim, ap = (bolum.erisim_sablonu, bolum.ap_sablonu) if bolum else (ayar.yonetim_erisim_sablonu, ayar.yonetim_ap_sablonu)
+        ag = ip_network((ap if tur == "AP" else erisim).format(b=b))
     return CihazOnerisi(kod, oneri_adi(bina, tur, n), ilk_bos_adres(ag, cihazlar), KATMAN[tur], ROL[tur])

@@ -14,7 +14,7 @@ from typing import Any
 
 from backend.app.alan.ag_kapsami import kapsamda_mi
 from backend.app.alan.ag_modeli import AgModeli
-from backend.app.alan.ag_profili import profil_bul
+from backend.app.alan.ag_profili import ag_bolumu, profil_bul
 from backend.app.alan.ag_uretici import DIST_BY_REGION, ag_uret
 from backend.app.alan.bina_hesabi import KENDI_BINASI, VERI_MERKEZI_METNI, kural_degerleri, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import Satir, VarlikDegisikligi
@@ -58,7 +58,7 @@ def uretici_satirlari(binalar: list[Satir], vm: str, dagitim: dict[str, str], el
 
 
 def profil_degerleri(binalar: list[Satir], ayar) -> dict[str, dict[str, int]]:
-    """Sosyal ve teknik binaların K2/K3/K5 yerine geçen değerleri (alan/ag_profili.py). Tanınmayan ya da akademik ad: yok.
+    """Sosyal, teknik ve konut binalarının K2/K3/K5 yerine geçen değerleri (alan/ag_profili.py). Tanınmayan ya da akademik ad: yok.
     Örnek: profil_degerleri([Santral], ayar) → {"B202": {"ap": 0, "kablolu": 4, "sw": 1}}"""
     sonuc = {}
     for b in binalar:
@@ -103,7 +103,8 @@ def kurulum_degisiklikleri(ag: AgModeli, elle: dict[str, dict[str, int]] | None 
     byc = {b["kod"]: b for b in kapsamdaki}
     model = {k: switch_modeli(ag, kural_degerleri(int(byc[k]["kullanici"]), int(byc[k]["kat"]), elle[k], ag.kural_ayari)["port"])
              for k in profil}
-    cihazlar, baglantilar = ag_uret(satirlar, vm=vm, dagitim=dagitim)
+    cihazlar, baglantilar = ag_uret(satirlar, vm=vm, dagitim=dagitim, ip_sablonlari={
+        b["kod"]: (bolum.erisim_sablonu, bolum.ap_sablonu) for b in kapsamdaki if (bolum := ag_bolumu(b["ad"]))})
     return ([("bina", Degisiklik("guncelle", s["kod"], {"bolge": s["bolge"]}
                                  | ({"elle_degerler": elle[s["kod"]]} if s["kod"] in elle else {}))) for s in satirlar]
             + [("cihaz", Degisiklik("ekle", c["device_id"], _metin(c) | (

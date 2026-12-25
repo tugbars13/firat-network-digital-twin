@@ -98,6 +98,17 @@ it('adsız yapı (ADR-038): başlık "Adsız yapı", sistem kodu küçük yazıl
   expect(screen.queryByText('Kod')).not.toBeInTheDocument()
 })
 
+it('konut binasında ağ bölümü yazar (ADR-044 ek 1), diğerlerinde satır yok', () => {
+  const paneli = (bina) => (
+    <MemoryRouter initialEntries={['/firat-osm/harita']}>
+      <Routes><Route path="/:kampus/:sekme" element={<BinaPaneli binalar={[bina]} cihazlar={[]} gorunum="2B" secili="SPR" />} /></Routes>
+    </MemoryRouter>)
+  const { rerender } = render(paneli({ ...BINALAR[0], ag_bolumu: 'Konut ağı (ayrı VLAN)' }))
+  expect(screen.getByText('Konut ağı (ayrı VLAN)')).toBeInTheDocument()
+  rerender(paneli({ ...BINALAR[0], ag_bolumu: null }))
+  expect(screen.queryByText('Ağ bölümü')).not.toBeInTheDocument()
+})
+
 it('3B: "Fiziksel güzergahı göster" açar/kapar; güzergâh hesaplanmamışsa kapalı; hattı olmayan binada yok', () => {
   const degistir = vi.fn()
   const paneli = (fiziksel) => (

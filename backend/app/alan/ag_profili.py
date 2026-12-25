@@ -1,10 +1,10 @@
 """Ağ profili: bina adından "bu bina ağa nasıl bağlanır?" kararı (ADR-044, 25 Aralık).
 
 Neden var? K1–K9 bir fakülteyi iyi boyutlandırır, ama kafeye kat başına 48 portlu switch, santrala da Wi-Fi vermek
-anlamsızdır. Lojman ya da ayrı kurum olan okul ise hiç bağlanmaz. Bu kararlar koda dağılmasın diye TEK TABLODADIR:
+anlamsızdır. Park ya da ayrı kurum olan okul ise hiç bağlanmaz. Bu kararlar koda dağılmasın diye TEK TABLODADIR:
 yeni bir tür = PROFILLER'e bir satır. Her satır bir stratejidir (Strategy): kendi kelimeleri, katsayısı, donanım kuralı.
 
-Tablonun SIRASI önemlidir, ilk eşleşen kazanır: "Rektörlük Lojmanları" önce 'lojman' ile kapsam dışı kalır,
+Tablonun SIRASI önemlidir, ilk eşleşen kazanır: "Rektörlük Konutu" 'konut' ile konut olur,
 "Mühendislik Kampüsü Yemekhanesi" önce 'yemekhane' ile sosyal olur. Eşleşmeyen ad None döner ("?"): sessizce
 bağlanmaz, ağ yöneticisi karar verir.
 
@@ -43,13 +43,28 @@ def _yonetim_agi(kullanici: int, kat: int, ayar: KampusAyarlari) -> dict[str, in
 
 
 @dataclass(frozen=True)
+class AgBolumu:
+    """Kurumsal ağdan ayrılan bölüm: kendi VLAN'ı ve yönetim IP blokları ({b} = binanın IP numarası). Tasarım varsayımıdır;
+    cihaz yapılandırması üretilmez (CLI kapsam dışı), bölüm adres planında ve panelde görünür."""
+    ad: str
+    vlan: int
+    erisim_sablonu: str
+    ap_sablonu: str
+
+
+# Neden ayrı? Lojmandaki ev cihazlarını kurum yönetmez; kurumsal ağa doğrudan ulaşamamalıdır (ADR-044 ek 1).
+KONUT_AGI = AgBolumu("Konut ağı (ayrı VLAN)", 300, "10.3.{b}.0/24", "10.4.{b}.0/24")
+
+
+@dataclass(frozen=True)
 class AgProfili:
     """ad: profil; kelimeler: ad anahtarındaki sözcük başları; m2: kullanıcı başına brüt m² (0: kullanıcı yok);
-    donanim: cihaz stratejisi, None = ağa bağlanmaz."""
+    donanim: cihaz stratejisi, None = ağa bağlanmaz; bolum: kurumsal ağdan ayrı ağ bölümü (yoksa None)."""
     ad: str
     kelimeler: tuple[str, ...]
     m2: int = 0
     donanim: Donanim | None = None
+    bolum: AgBolumu | None = None
 
     @property
     def bagli(self) -> bool:
@@ -57,12 +72,13 @@ class AgProfili:
 
     @property
     def hizmet(self) -> bool:
-        """Sosyal ya da teknik: K1–K9 yerine küçük ağ."""
+        """Sosyal, teknik ya da konut: K1–K9 yerine küçük ağ."""
         return self.donanim not in (None, _tam_ag)
 
 
 PROFILLER: tuple[AgProfili, ...] = (
-    AgProfili("kapsam dışı: konut, park", ("lojman", "konut", "park")),
+    AgProfili("konut", ("lojman", "konut"), 25, _kucuk_ag, KONUT_AGI),
+    AgProfili("kapsam dışı: açık alan", ("park",)),
     AgProfili("kapsam dışı: ayrı kurum", ("ilkokul", "kyk")),           # MEB okulu, KYK yurdu: ağını kendi kurumu işletir
     AgProfili("teknik", ("santral", "trafo", "isi merkezi"), 0, _yonetim_agi),
     AgProfili("sosyal: yeme-içme", ("yemekhane", "kafe", "cafe", "kantin"), 8, _kucuk_ag),
@@ -80,8 +96,14 @@ def profil_bul(ad: str) -> AgProfili | None:
     return next((p for p in PROFILLER if any(" " + k in metin for k in p.kelimeler)), None)
 
 
+def ag_bolumu(ad: str) -> AgBolumu | None:
+    """Binanın kurumsal ağdan ayrı bölümü; yoksa None. Örnek: ag_bolumu("Lojman").vlan → 300"""
+    p = profil_bul(ad)
+    return p.bolum if p else None
+
+
 def hizmet_binasi_mi(ad: str, kritik: bool, yedekli: bool) -> bool:
-    """Sosyal/teknik, kritik olmayan ve tek hatlı bina: haritada adı yalnız yakınlaşınca görünür (ADR-044).
+    """Sosyal/teknik/konut, kritik olmayan ve tek hatlı bina: haritada adı yalnız yakınlaşınca görünür (ADR-044).
     Yedek hatlı olan (Fırat örneğinde 1.500 kullanıcılı Merkez Yemekhane) önemli sayılır, adı hep görünür."""
     p = profil_bul(ad)
     return bool(p and p.hizmet) and not kritik and not yedekli

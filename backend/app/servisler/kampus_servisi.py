@@ -25,7 +25,7 @@ from typing import Any
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
 from backend.app.alan.ag_kapsami import kapsam_disi_kodlar, kapsamda_mi
-from backend.app.alan.ag_profili import hizmet_binasi_mi
+from backend.app.alan.ag_profili import ag_bolumu, hizmet_binasi_mi
 from backend.app.alan.analiz import N1_TUR_ADI, kapasite_tablosu, n1_adaylari, n1_tablosu
 from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
@@ -187,8 +187,10 @@ def bina_gorunumu(b: Satir) -> dict[str, Any]:
         "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
         # ADR-035: ağ kapsamı (sütun yoksa kapsamda) ve adın kaynağı (yalnız haritadan kurulan kampüste; yoksa None)
         "ag_kapsaminda": kapsamda_mi(b), "ad_kaynagi": b.get("ad_kaynagi") or None,
-        # ADR-044: adı yalnız yakınlaşınca görünen küçük sosyal/teknik bina
+        # ADR-044: adı yalnız yakınlaşınca görünen küçük sosyal/teknik/konut bina
         "hizmet_binasi": hizmet_binasi_mi(b["ad"], str(b.get("kritik")) == "True", yedekli),
+        # ADR-044 ek 1: kurumsal ağdan ayrı bölüm ("Konut ağı (ayrı VLAN)"); yoksa None
+        "ag_bolumu": bolum.ad if (bolum := ag_bolumu(b["ad"])) and kapsamda_mi(b) else None,
     }
 
 
