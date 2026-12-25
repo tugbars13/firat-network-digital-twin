@@ -1,8 +1,8 @@
 """Kampüs zemini OpenStreetMap'ten: yollar, yeşil alan, orman, spor sahası, otopark, su (3B Seviye 2, 14 Aralık).
 
 Neden? 3B sahnede zemin tek renkti; binalar boşlukta duruyor gibiydi. Gerçek yol ve yeşil alan çizimleri sahneyi
-"tanınır" kılar. Bu yalnız GÖRÜNTÜDÜR: ağ modeline, kurallara ve analize girmez (zemin kampus.ek["zemin"]'de durur,
-hiçbir hesap okumaz). Veri açık veridir (© OpenStreetMap katkıcıları, ODbL); atıf her zaman verinin yanında taşınır.
+"tanınır" kılar. Zemin kampus.ek["zemin"]'de durur; kurallar ve analiz onu okumaz. Tek istisna: yol çizgileri
+kablo güzergâhı hesabına girer (alan/guzergah.py, ADR-040). Veri açık veridir (© OpenStreetMap katkıcıları, ODbL); atıf her zaman verinin yanında taşınır.
 
 Saf modül (alan/): HTTP isteği yok. Sorgunun METNİ burada, isteği altyapi/overpass_istemcisi.py gönderir;
 servisler/zemin_aktarim_servisi.py ikisini bağlar ve sonucu kampus.ek'e yazar.

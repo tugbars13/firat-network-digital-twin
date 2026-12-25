@@ -38,6 +38,7 @@ from backend.app.alan.baglanti_turu import ust_hat_grubu
 from backend.app.alan.bina_hesabi import VERI_MERKEZI_TURU, binlik, kural_yedek_metni, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import VarlikDegisikligi
 from backend.app.alan.graf import uplinks
+from backend.app.alan.guzergah import ortak_yol_m
 
 
 class Seviye(str, Enum):
@@ -468,6 +469,36 @@ class KabloMesafeSiniri:
         return bulgular
 
 
+class OrtakGuzergah:
+    """ADR-040: aynı grubun (bina; dağıtım switch'inin çekirdek hatları) birincil ve yedek hattı aynı yol parçasından
+    geçiyorsa UYARI. Ağ karşılığı SRLG (ortak risk grubu): iki ayrı kablo aynı kanaldaysa tek bir kazı ikisini
+    birden koparır, yedek hat kâğıt üzerinde kalır. SPOF hesabı bunu görmez (her kabloyu tek tek arızalar).
+    Eşik yok: ortak uzunluk mesajda yazar, önemini tasarımcı değerlendirir. Güzergâhı olmayan hat denetlenmez."""
+    kod = "ortak-guzergah"
+    kural_adi = "Birincil ve yedek hat aynı yoldan geçiyor"
+    seviye = Seviye.UYARI
+
+    def ipucu(self, model):
+        return ("Yedek hattı farklı güzergâhtan geçirin: başka bir yolu izleyen kanal kullanın ya da yedeği başka "
+                "yöndeki bir dağıtım switch'ine çekin. Güzergâhlar yol çizgilerinden hesaplanır (tasarım varsayımı); "
+                "bina çıkışındaki kısa ortak parça çoğu zaman kaçınılmazdır.")
+
+    def denetle(self, once, sonra, degisiklikler):
+        cihaz_binasi = {d["device_id"]: d["building_id"] for d in sonra.cihazlar}
+        gruplar: dict[tuple, dict[str, dict]] = defaultdict(dict)
+        for l in sonra.baglantilar:
+            if l.get("route") and (g := ust_hat_grubu(l, cihaz_binasi)) is not None:
+                gruplar[g][l["primary_or_backup"]] = l
+        bulgular = []
+        for (_, anahtar), rol in gruplar.items():
+            if len(rol) == 2 and (ortak := ortak_yol_m(rol["PRIMARY"], rol["BACKUP"])) > 0:
+                bulgular.append(Bulgu(self.kod, self.seviye,
+                                      f"{anahtar}: birincil ({rol['PRIMARY']['link_id']}) ve yedek "
+                                      f"({rol['BACKUP']['link_id']}) hat {binlik(ortak)} m aynı yoldan geçiyor; "
+                                      "tek bir kazı ikisini birden koparabilir", anahtar))
+        return bulgular
+
+
 class PortAsimi:
     """Karar 6'nın ikinci yarısı: içe aktarılan veride port aşımı UYARI'dır (yeni kablodaki HATA port-dolu
     kuralındadır). Mevcut durumun tamamına bakar; /uyarilar bunu listeler. Yazmalarda yeni bir aşım ancak
@@ -540,7 +571,7 @@ VARSAYILAN_KURALLAR: tuple[Kural, ...] = (KendineBaglantiYok(), YonetimIpGecerli
                                           KapsamDisiBinadaCihaz(), TekVeriMerkezi(), YonetimIpBenzersiz(), PortDolu(), AyniKabloTekrari(),
                                           UstHatSiniri(), IzoleCihazYok(),
                                           YedekGerekenBinaYedeksiz(), ApOnerininAltinda(),
-                                          SwitchOnerininAltinda(), KabloMesafeSiniri(), PortAsimi(),
+                                          SwitchOnerininAltinda(), KabloMesafeSiniri(), OrtakGuzergah(), PortAsimi(),
                                           TekHataNoktasi(), AsiriAbonelik())
 
 

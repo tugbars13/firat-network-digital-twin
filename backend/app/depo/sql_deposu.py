@@ -278,6 +278,18 @@ class SqlDeposu:
             s.add(KabloTuru(kampus_id=self.kampus_id, fiyat_kaynagi=FIYAT_KAYNAGI, **kayit))
             s.commit()
 
+    def baglanti_sutunu_ekle(self, sutun: str) -> None:
+        """Bağlantı satırlarına ek sütun başlığı (ADR-040: "route"); varsa dokunmaz. Değerler baglanti.ek'te durur,
+        satırlar kampus.ek.csv_basliklari'na göre kurulduğu için başlık olmadan geri okunmazlardı. Sürüm artmaz."""
+        with Session(self.motor) as s:
+            kampus = s.get(Kampus, self.kampus_id)
+            basliklar = dict((kampus.ek or {})["csv_basliklari"])
+            if sutun in basliklar["links"]:
+                return
+            basliklar["links"] = [*basliklar["links"], sutun]
+            kampus.ek = {**kampus.ek, "csv_basliklari": basliklar}      # yeni sözlük: JSONB değişikliği görünsün
+            s.commit()
+
     def cihaz_modelleri(self) -> dict[str, str]:
         """Cihaz kodu → katalog modeli (cihaz.katalog_id üzerinden)."""
         with Session(self.motor) as s:

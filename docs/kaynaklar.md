@@ -59,6 +59,9 @@ Aşağıdaki değerler hiçbir kaynağa atfedilmemiştir. Raporda "tasarım vars
 | %20 büyüme payı (K4) | `topoloji_uret.py` | Kaynak taraması sürüyor |
 | 48 portlu switch, kat başına en az bir switch (K5) | `topoloji_uret.py` | Kaynak taraması sürüyor |
 | Fiber güzergâh katsayısı 1,3 (K9) | `topoloji_uret.py`, `ag_modeli_uret.py` | Güzergâh katsayısı (route factor / detour index) kavramı literatürde tanımlıdır, ancak 1,3 değeri için kaynak bulunmamıştır |
+| Bina içi kablo payı: her uçta 20 m | `alan/guzergah.py: BINA_ICI_PAY_M` | Tasarım varsayımı (25 Aralık, ADR-040): girişten kabine yatay + düşey yol ve servis payı; kaynak yok |
+| Kampüs dışındaki yol için ceza katsayısı 10 | `alan/guzergah.py: KAMPUS_DISI_CEZA` | Tasarım varsayımı (ADR-040): dışarıda kazı izni ve başkasının arazisi gerekir. 2–20 arası aynı sonucu verir; uzunluğa girmez |
+| Binanın bağlanacağı yol en çok 150 m uzakta | `alan/guzergah.py: EN_UZAK_YOL_M` | Tasarım varsayımı (ADR-040); uzaksa "güzergâh yok" |
 | Yedek hat eşiği 1.500 kullanıcı ve kritik hizmet listesi (K7) | `topoloji_uret.py` | Tasarım kararı |
 | Çekirdek çift bağlantısı, bina içi katlar arası Ethernet halkası (10 Gbps, RSTP ile döngü önleme), 40 Gbps çekirdek arası kapasite, 1 Gbps AP portu | `ag_modeli_uret.py` | Tasarım kararı (ikinci denetimde "40 Gbps yığın" düzeltildi) |
 | Senaryo B: CS02'nin Kütüphane (KUT) binasına taşınması | `ag_modeli_uret.py` → `data/senaryo_b/` | Yalnızca karşılaştırma; konum ve uzunluklar sentetik |

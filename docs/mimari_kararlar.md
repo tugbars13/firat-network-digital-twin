@@ -723,3 +723,19 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Gerekçe:** Üretim kuralı tek yerde kalır; "en yakın dağıtım" her kampüste çalışır.
 - **Bedeli:** Dağıtım binaları (MUH, TEK, REK) hâlâ sabit bir varsayılandır. Bina içi uzunluk bilinmediği için 100 m ve 400 m sınırları bugün hiçbir hatta tetiklenmez. Kampüs `--yeniden` kurulursa ağ silinir ve yeniden kurulmalıdır.
 - **Yan etkisi (3B):** binaların bölgesi olduğu için bölge kamera düğmeleri çıkar (Doğu, Orta, Batı); kapsam dışı bölgesiz yapılar "Diğer" düğmesi oluşturmaz (`kampus_turetme.js: kameraKumeleri`).
+
+## ADR-040 · Kablo güzergâhı yol ağından (25 Aralık)
+
+- **Bağlam:** Binalar arası uzunluk K9 ile kuş uçuşu × 1,3'tü; kablonun nereden geçtiği bilinmiyordu. Birincil ve yedek hattın aynı kanaldan geçip geçmediği görülemiyordu.
+- **Seçenekler:** (a) K9'da kalmak; (b) güzergâhı elle çizdirmek; (c) zemindeki yol çizgilerinden (ADR-036) en kısa yolu bulmak.
+- **Karar:** (c).
+  - `alan/guzergah.py` (saf): yollar graf olur, bina en yakın yola dik bağlanır, Dijkstra (networkx) en uygun yolu bulur.
+  - **Kampüs içi yeğlenir:** kampüs sınırı dışındaki her metre maliyette 10 ile çarpılır (tasarım varsayımı); dış yol yalnız zorunluysa kullanılır. Ceza uzunluğa girmez. Dışarıda kalan metre servis tablosunda ve hattın dayanak metninde yazar ("474 m kampüs dışında"). Katsayı 2 ile 20 arasında aynı 3 hattı dışarıda bırakır: sonuç seçilen sayıya duyarlı değildir.
+  - **Uzunluk:** güzergâh + bina içi pay (her uçta 20 m). Güzergâh yoksa K9 ve düz çizgi; dayanak metni "güzergâh yok" der. Yöntem her hattın `length_basis` sütununda, geometri `route` sütunundadır (API: `guzergah`).
+  - **Kural 18** `ortak-guzergah` (UYARI): birincil ve yedek hat aynı yol parçasını paylaşıyorsa ortak uzunluğu yazar. Bina hatlarına ve dağıtım switch'inin çekirdek hatlarına bakar.
+  - `servisler/guzergah_servisi.py`: varsayılan yalnız tablo; `--yaz` tek işlemde yazar.
+  - Bina ya da cihaz taşınınca hattın güzergâhı silinir ve uzunluğu K9'a döner; servis yeniden çalıştırılır.
+- **Gerekçe:** Açık veriyle her kampüste çalışır. Geometri hatta durduğu için hat silinince artık kalmaz.
+- **Bedeli:** Yolun altında kanal olduğu varsayılır. Bina girişi bilinmediğinden en yakın yola inilir; bu yol binanın ters tarafındaysa güzergâh gereğinden uzun çıkar (EGT–TEK, KUT–TEK). Haritada çizilmemiş yaya yolları kullanılamaz. Kampüs içini yeğlemek yolları birleştirebilir: TIP'in iki hattının ortak yolu 72 m'den 586 m'ye çıktı. `srlg` sütunu ve SRLG arıza senaryoları değişmedi; ortak yol yalnız uyarıdır. Yeni eklenen kablo, servis yeniden çalıştırılana kadar K9 uzunluğundadır.
+- **Sonuç (`firat-osm`):** 24 hat, 17.266 → 22.193 m. Cezasız 5 hat 2.805 m dışarıdaydı; cezalı 3 hat 1.422 m (MUH–BIDB çifti ve MUH–TEK, her biri 474 m): yol verisinde MUH ile ana kampüs arasında kampüs içi geçiş yok.
+- **Bulgu: çekirdekler aynı binada.** İki çekirdek switch de BIDB'de olduğu için her dağıtım switch'inin birincil ve yedek çekirdek hattı aynı kanalı baştan sona paylaşır (MUH 1.405 m, TEK 1.011 m, REK 120 m). Tek bir kazı dağıtımın iki çekirdek hattını birden koparabilir; iki kablo burada gerçek yedeklilik değildir. **Senaryo B** (ikinci çekirdek Kütüphane'de) bu riski azaltır: aynı yöntemle hesaplanan ortak yol MUH'ta 850 m, TEK'te 143 m, REK'te 0 m olur. MUH'ta sıfırlanmaz, çünkü iki hat da aynı dış yoldan geçmek zorundadır.

@@ -76,6 +76,8 @@ def tasima_degisiklikleri(model: AgModeli, cihaz_kod: str, yeni_bina: str, katsa
         a_eski, c_eski = cihaz_binasi[l["source_device"]], cihaz_binasi[l["target_device"]]
         a, c = yeni_binasi[l["source_device"]], yeni_binasi[l["target_device"]]
         yeni = hat_ozellikleri(l, a, c, binalar, katsayi)
+        if l.get("route"):               # eski güzergâh artık bu hattın değil (ADR-040; alan/guzergah.py)
+            yeni["route"] = ""
         if l.get("srlg", "") == beklenen_srlg(a_eski, c_eski):
             yeni["srlg"] = beklenen_srlg(a, c)
         degisen = {k: v for k, v in yeni.items() if l.get(k) != v}

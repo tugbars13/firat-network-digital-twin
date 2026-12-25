@@ -24,6 +24,7 @@ import os
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.app.alan.geo import mesafe  # noqa: E402
 from backend.app.alan.graf import Ctx, graph, kisa_ad, uplinks  # noqa: E402  (arıza etki analizi; tek kaynak)
+from backend.app.alan.guzergah import guzergahli_uzunluk, noktalar  # noqa: E402  (ADR-040)
 from backend.app.alan.kapasite import capacity_ext  # noqa: E402  (20:1 ve aktif-aktif kapasite)
 from backend.app.alan.senaryolar import physical_events, scenarios, spof  # noqa: E402  (arıza senaryoları, SPOF)
 from backend.app.alan.kampus_ayarlari import KampusAyarlari  # noqa: E402
@@ -119,7 +120,9 @@ def structural_tests(ctx):
     for l in links:
         if l["fiber_length_m"] and l["source_device"] in ctx.dev and l["target_device"] in ctx.dev:
             a = ctx.dev[l["source_device"]]["building_id"]; c = ctx.dev[l["target_device"]]["building_id"]
-            if mesafe(byc[a], byc[c], AYAR.guzergah_katsayisi) != int(l["fiber_length_m"]):
+            beklenen = (guzergahli_uzunluk(noktalar(l["route"])) if l.get("route")      # ADR-040: yol ağı güzergâhı
+                        else mesafe(byc[a], byc[c], AYAR.guzergah_katsayisi))
+            if beklenen != int(l["fiber_length_m"]):
                 k9.append(l["link_id"])
     add("Binalar arası fiber uzunlukları K9 ile tutarlı", not k9, f"uyumsuz: {k9 or 'yok'}")
 
@@ -390,7 +393,7 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC, reg=True):
     # T20 Fiber bileşenlerinin toplamı
     cat = {r["kategori"]: r["toplam_m"] for r in FB["kategoriler"]}
     k9_missing = [l["link_id"] for l in links if l["length_basis"].startswith("K9") and not l["fiber_length_m"]]
-    len_wo_k9 = [l["link_id"] for l in links if l["fiber_length_m"] and not l["length_basis"].startswith("K9")]
+    len_wo_k9 = [l["link_id"] for l in links if l["fiber_length_m"] and not l["length_basis"].startswith("K9") and not l.get("route")]
     ok20 = (cat["bina_birincil"] == FB["eski_bilesen"]["bina_birincil"] and cat["bina_yedek"] == FB["eski_bilesen"]["bina_yedek"]
             and (not reg or cat["bina_birincil"] + cat["bina_yedek"] == OLD_FIBER_M)
             and sum(cat.values()) == FB["toplam_m"] == cat["bina_birincil"] + cat["bina_yedek"] + cat["dagitim_cekirdek_birincil"] + cat["dagitim_cekirdek_yedek"] + cat["veri_merkezi"]

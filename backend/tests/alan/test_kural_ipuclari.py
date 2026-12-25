@@ -1,7 +1,7 @@
 """alan/kurallar.py: "Nasıl düzeltirim?" ipuçları (H3 P6a).
 
 Üç şey kanıtlanır:
-1. 16 kuralın her birinin boş olmayan kendi ipucu var (yeni kural ipucusuz eklenemez: sayı ve liste burada).
+1. 18 kuralın her birinin boş olmayan kendi ipucu var (yeni kural ipucusuz eklenemez: sayı ve liste burada).
 2. İpucundaki sayısal sınırlar elle yazılmamış, kuralın kullandığı kaynaktan geliyor: ayar ya da kablo
    kataloğu değişince metin de değişir; tasarım varsayımı / kaynak ibaresi korunur.
 3. denetle() her bulguya kuralının ipucunu ekler; ipucu bulgunun kimliğini ve eşitliğini değiştirmez.
@@ -26,9 +26,9 @@ def ipucu(kural_sinifi, model=VARSAYILAN):
 
 # --- 1. her kuralın ipucu var ------------------------------------------------------------------
 
-def test_on_yedi_kural_ve_kodlari_benzersiz():
-    """16 kural + ADR-035'in KapsamDisiBinadaCihaz kuralı (13 Aralık)."""
-    assert len(VARSAYILAN_KURALLAR) == 17 and len(KURAL_KODLARI) == 17
+def test_on_sekiz_kural_ve_kodlari_benzersiz():
+    """16 kural + ADR-035'in KapsamDisiBinadaCihaz kuralı (13 Aralık) + ADR-040'ın OrtakGuzergah kuralı."""
+    assert len(VARSAYILAN_KURALLAR) == 18 and len(KURAL_KODLARI) == 18
 
 
 @pytest.mark.parametrize("kural", VARSAYILAN_KURALLAR, ids=lambda k: k.kod)

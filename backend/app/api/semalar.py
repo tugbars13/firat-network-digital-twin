@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, field_validato
 
 from backend.app.alan.bina_eslesme import Karar
 from backend.app.alan.bina_turu import BinaTuru, bina_turu_bul, gecerli_turler_metni
+from backend.app.alan.guzergah import metne, noktalar
 
 
 class Senaryo(BaseModel):
@@ -545,6 +546,8 @@ BAGLANTI_YANIT_ADI: dict[str, Donusum] = {
     "primary_or_backup": ("yedek", _yedek, lambda d: "BACKUP" if d else "PRIMARY"),
     "length_basis": ("uzunluk_dayanagi", _ayni, _ayni),
     "srlg": ("srlg", _ayni, _ayni),
+    # Yalnız güzergâhı hesaplanmış kampüste vardır (ADR-040): [[boylam, enlem], ...]; güzergâhsız hatta null
+    "route": ("guzergah", lambda m: [list(p) for p in noktalar(m)] or None, lambda d: metne(d or [])),
     **_ORTAK,
 }
 

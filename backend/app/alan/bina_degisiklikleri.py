@@ -13,6 +13,7 @@ from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.depo_arayuzu import Satir, VarlikDegisikligi
 from backend.app.alan.fark import Degisiklik
 from backend.app.alan.geo import mesafe
+from backend.app.alan.guzergah import guzergahi_temizle
 
 
 def binalar_arasi_mi(l: Satir, cihaz_binasi: dict[str, str]) -> bool:
@@ -26,6 +27,7 @@ def k9_degisiklikleri(model: AgModeli, bina_kod: str, yeni_bina: Satir, katsayi:
     Hangi hatlar? Bir ucu bu binada, öbür ucu başka binada olan ve uzunluğu K9 ile tutulan hatlar
     (fiber_length_m dolu ya da length_basis "K9" ile başlıyor). Doğrulayıcının T14 testi tam bu
     hatları sınar; bina içi hatların uzunluğu tanımsızdır ve dokunulmaz (T20: uzunluk yalnız K9 hatlarında).
+    Yol ağından güzergâhı olan hat (ADR-040) K9'a döner: eski güzergâh yeni konuma uymaz.
     Uzunluğu değişmeyen hat listeye girmez (gereksiz yazma ve sürüm farkı olmasın).
 
     Örnek: MUH 100 m doğuya taşınırsa → MUH-DS01'in çekirdek hatları ve MUH'a bağlı bina hatları.
@@ -39,9 +41,10 @@ def k9_degisiklikleri(model: AgModeli, bina_kod: str, yeni_bina: Satir, katsayi:
             continue
         if not (l.get("fiber_length_m") or str(l.get("length_basis", "")).startswith("K9")):
             continue
-        yeni = str(mesafe(binalar[a], binalar[c], katsayi))
-        if yeni != l.get("fiber_length_m"):
-            sonuc.append(("baglanti", Degisiklik("guncelle", l["link_id"], {"fiber_length_m": yeni})))
+        yeni = {"fiber_length_m": str(mesafe(binalar[a], binalar[c], katsayi)), **guzergahi_temizle(l)}
+        degisen = {k: v for k, v in yeni.items() if l.get(k) != v}
+        if degisen:
+            sonuc.append(("baglanti", Degisiklik("guncelle", l["link_id"], degisen)))
     return sonuc
 
 

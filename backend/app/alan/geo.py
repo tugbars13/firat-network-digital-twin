@@ -22,9 +22,15 @@ def mesafe(a, b, katsayi=1.3):
     İşlem sırası eski koddakiyle birebir aynıdır; aksi hâlde yuvarlama bir metre
     kayabilir ve T14 (K9 tutarlılığı) bozulur.
     """
-    la1, lo1, la2, lo2 = map(float, (a["enlem"], a["boylam"], b["enlem"], b["boylam"]))
+    return round(nokta_mesafesi_m((float(a["boylam"]), float(a["enlem"])),
+                                  (float(b["boylam"]), float(b["enlem"]))) * katsayi)
+
+
+def nokta_mesafesi_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """İki (boylam, enlem) noktası arası kuş uçuşu mesafe, metre (haversine; yuvarlanmaz). K9 ve güzergâh kullanır."""
+    (lo1, la1), (lo2, la2) = a, b
     R = DUNYA_YARICAPI_M
     p1, p2 = math.radians(la1), math.radians(la2)
     dp, dl = p2 - p1, math.radians(lo2 - lo1)
     h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return round(2 * R * math.asin(math.sqrt(h)) * katsayi)
+    return 2 * R * math.asin(math.sqrt(h))
