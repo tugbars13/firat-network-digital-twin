@@ -29,6 +29,23 @@ Fırat Üniversitesi'nin gerçek ağ altyapısı bu çalışmada kullanılmamı�
 
 Kaynakların tam künyeleri `docs/kaynaklar.md` dosyasındadır.
 
+### 1a. Haritadan kurulan kampüs: ağ profilleri (ADR-044)
+
+Bu bölüm yalnız haritadan kurulan kampüs (`firat-osm`) içindir; aşağıdaki Fırat tablosu değişmez. Tepe kullanıcı = ⌈taban alanı × kat ÷ katsayı⌉. **Katsayıların hepsi tasarım varsayımıdır.** Karşılaştırma: ağdaki 15 binada oran 0,9–41 m²/kullanıcı, ortancası 11.
+
+| Profil | m²/kullanıcı | Cihaz kuralı |
+|---|---|---|
+| Akademik: derslik, bölüm | 12 | K1–K9 |
+| Akademik: birim, enstitü | 20 | K1–K9 |
+| Akademik: sağlık | 20 | K1–K9 |
+| Sosyal: yeme-içme | 8 | AP K2; kablolu uç %5 (en az 2); switch ⌈port ÷ 48⌉ |
+| Sosyal: konaklama, bakım | 25 | aynı |
+| Sosyal: spor, ibadet | 60 | aynı |
+| Teknik (santral, trafo) | kullanıcı 0 | 1 yönetim switch'i, 4 kablolu uç, AP yok |
+| Kapsam dışı (konut, park, ayrı kurum) | – | bağlanmaz |
+
+Dağıtım switch'ini barındıran MUH binası (Batı) kritik sayılır ve K7 yedek hattı alır (tasarım varsayımı).
+
 ## 2. Katman yapısı
 
 | Katman | Cihaz | Konum |

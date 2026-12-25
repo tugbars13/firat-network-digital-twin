@@ -148,7 +148,7 @@ def status(imp, b):
     v = imp["bina"].get(b)
     if v is None:
         return "—"
-    if v["ap_n"] and v["ap_ok"] == 0:
+    if b in imp["cevrimdisi"]:
         return "çevrimdışı"
     if v["ap_ok"] < v["ap_n"] or v["cihaz_kayip"]:
         return "kısmi"

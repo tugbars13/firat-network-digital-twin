@@ -21,19 +21,22 @@ from backend.app.alan.bina_eslesme import AD_ONAYLI, ONCEKI_DEGER, YAZILAN_ALANL
 from backend.app.alan.bina_turu import VERI_MERKEZI_TURU, bina_turu_bul
 from backend.app.alan.depo_arayuzu import Satir
 from backend.app.alan.fark import Degisiklik
-from backend.app.alan.harita_kaynakli_kampus import AD_ELLE, parcalarda_mi
+from backend.app.alan.harita_kaynakli_kampus import AD_ELLE, AD_VARSAYILAN, parcalarda_mi
 from backend.app.alan.overture_kampus import geojson_parcalari
 
 SUTUNLAR = ("overture_kimlik", "osm_kimlik", "kod", "ad", "tur", "kat", "kullanici", "kritik", "veri_merkezi",
             "ag_kapsaminda", "ad_kaynagi", "sekil_kaynagi", "enlem", "boylam")
 _SAKLANAN_KAYNAKLAR = (AD_ONAYLI, AD_ELLE)      # açık veriden gelen adlar içe aktarmada kendiliğinden gelir
 _UYGULANAN = (*YAZILAN_ALANLAR, "ag_kapsaminda", "ad_kaynagi")
-_SISTEM_KODU = re.compile(r"^B\d+$")            # içe aktarmanın verdiği kod (B012); ağ binası kodu değil (VET)
+SISTEM_KODU = re.compile(r"^B\d+$")            # içe aktarmanın verdiği kod (B012); ağ binası kodu değil (VET)
 
 
-def _saklanir(ad_kaynagi: str | None) -> bool:
-    """Elle, onaylı eşleşme ya da kodu ad eşleşmesiyle atanmış ("… + ad eşleşmesi") bina dosyaya girer."""
-    return ad_kaynagi in _SAKLANAN_KAYNAKLAR or (ad_kaynagi or "").endswith(AD_ESLESMESI_EKI)
+def _saklanir(s: Satir) -> bool:
+    """Elle, onaylı eşleşme ya da kodu ad eşleşmesiyle atanmış ("… + ad eşleşmesi") bina dosyaya girer. Adı açık veriden
+    gelen bina da ağ kapsamındaysa girer (ADR-044; Acil Servis): adı kendiliğinden gelir ama kapsam kararı gelmez."""
+    k = s.get("ad_kaynagi") or ""
+    return (k in _SAKLANAN_KAYNAKLAR or k.endswith(AD_ESLESMESI_EKI)
+            or (k not in ("", AD_VARSAYILAN) and s.get("ag_kapsaminda") == "True"))
 
 
 class BinaAdlariHatasi(ValueError):
@@ -53,21 +56,20 @@ def _ozellikler(sekiller: dict | None) -> dict[str, dict]:
     return {f["properties"]["kod"]: f for f in (sekiller or {}).get("features", [])}
 
 
+def dosya_satiri(b: Satir, ozellik: dict) -> Satir:
+    """Bir bina + şeklinin özellikleri (kimlikler, kaynak) → dosya satırı."""
+    return {"overture_kimlik": ozellik.get("overture", ""), "osm_kimlik": ozellik.get("osm", ""),
+            **{a: b[a] for a in ("kod", "ad", "tur", "kat", "kullanici", "kritik")},
+            "veri_merkezi": str(b["tur"] == VERI_MERKEZI_TURU), "ag_kapsaminda": b.get("ag_kapsaminda") or "True",
+            "ad_kaynagi": b["ad_kaynagi"], "sekil_kaynagi": ozellik.get("kaynak", ""),
+            "enlem": b["enlem"], "boylam": b["boylam"]}
+
+
 def dosya_satirlari(binalar: Iterable[Satir], sekiller: dict | None) -> list[Satir]:
     """Adı elle verilmiş ya da onaylanmış binalar → dosya satırları (koda göre sıralı: git farkı okunur kalsın).
     Örnek: dosya_satirlari([B174 "MURAT CAMİ" (elle), B001 "Adsız yapı"], ...) → [{"overture_kimlik": "…", "kod": "B174", …}]"""
     sekil = _ozellikler(sekiller)
-    satirlar = []
-    for b in binalar:
-        if not _saklanir(b.get("ad_kaynagi")):
-            continue
-        o = sekil.get(b["kod"], {}).get("properties", {})
-        satirlar.append({
-            "overture_kimlik": o.get("overture", ""), "osm_kimlik": o.get("osm", ""),
-            **{a: b[a] for a in ("kod", "ad", "tur", "kat", "kullanici", "kritik")},
-            "veri_merkezi": str(b["tur"] == VERI_MERKEZI_TURU), "ag_kapsaminda": b.get("ag_kapsaminda") or "True",
-            "ad_kaynagi": b["ad_kaynagi"], "sekil_kaynagi": o.get("kaynak", ""),
-            "enlem": b["enlem"], "boylam": b["boylam"]})
+    satirlar = [dosya_satiri(b, sekil.get(b["kod"], {}).get("properties", {})) for b in binalar if _saklanir(b)]
     return sorted(satirlar, key=lambda s: s["kod"])
 
 
@@ -80,7 +82,7 @@ def satirlari_dogrula(satirlar: list[Satir]) -> None:
             raise BinaAdlariHatasi(f"{yer}: eksik sütun: {', '.join(eksik)}")
         if not s["ad"].strip():
             raise BinaAdlariHatasi(f"{yer}: ad boş")
-        if not _saklanir(s["ad_kaynagi"]):
+        if not _saklanir(s):
             raise BinaAdlariHatasi(f"{yer}: ad kaynağı '{s['ad_kaynagi']}' geçersiz ({' / '.join(_SAKLANAN_KAYNAKLAR)})")
         if bina_turu_bul(s["tur"]) is None:
             raise BinaAdlariHatasi(f"{yer}: bilinmeyen bina türü '{s['tur']}'")
@@ -116,7 +118,7 @@ def uygulama_plani(satirlar: list[Satir], binalar: list[Satir], sekiller: dict |
             plan.konumla.append(f"{s['kod']} – {s['ad']} → {hedef}")
         bina = var[hedef]
         veri = {a: s[a] for a in _UYGULANAN if bina.get(a) != s[a]}
-        if not _SISTEM_KODU.match(s["kod"]) and s["kod"] != hedef:
+        if not SISTEM_KODU.match(s["kod"]) and s["kod"] != hedef:
             # Ağ binasının kodu da geri gelir (B177 → VET); eski değerler saklanır ki onay ekranındaki "Geri al" çalışsın
             veri["kod"] = s["kod"]
             veri[ONCEKI_DEGER] = json.dumps({a: bina.get(a, "") for a in ("kod", *YAZILAN_ALANLAR, "ad_kaynagi", "ag_kapsaminda")},

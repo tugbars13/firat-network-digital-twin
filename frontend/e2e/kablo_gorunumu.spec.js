@@ -10,10 +10,18 @@ const OS2 = KILIF_RENGI['tek-modlu']
 
 // Görünen etiketlerden kesişen çiftler (metin olarak)
 const ustUsteBinen = (page) => page.evaluate(() => {
-  const l = [...document.querySelectorAll('.leaflet-tooltip.etiket.kalici')].filter((e) => e.style.visibility !== 'hidden')
+  const l = [...document.querySelectorAll('.leaflet-tooltip.etiket.kalici')].filter((e) => getComputedStyle(e).visibility !== 'hidden')
     .map((e) => ({ ad: e.textContent, k: e.getBoundingClientRect() }))
   return l.flatMap((a, i) => l.slice(i + 1).filter((b) => a.k.left < b.k.right && b.k.left < a.k.right && a.k.top < b.k.bottom && b.k.top < a.k.bottom)
     .map((b) => `${a.ad} × ${b.ad}`))
+})
+
+// Harita kenarında yarım kalan görünür etiketler
+const kesilen = (page) => page.evaluate(() => {
+  const h = document.querySelector('.leaflet-container').getBoundingClientRect()
+  return [...document.querySelectorAll('.leaflet-tooltip.etiket.kalici')].filter((e) => getComputedStyle(e).visibility !== 'hidden')
+    .filter((e) => { const k = e.getBoundingClientRect(); return k.left < h.left || k.right > h.right || k.top < h.top || k.bottom > h.bottom })
+    .map((e) => e.textContent)
 })
 
 test.beforeEach(async ({ request }) => {
@@ -22,7 +30,8 @@ test.beforeEach(async ({ request }) => {
   test.skip(!(await r.json()).some((h) => h.guzergah), 'firat-osm hatlarında güzergâh yok')
 })
 
-test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etiketler', async ({ page }) => {
+test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etiketler', async ({ page, request }) => {
+  const binalar = await (await request.get('/api/kampusler/firat-osm/binalar')).json()
   await page.goto('/firat-osm/harita')
   await expect(page.locator('path.kablo').first()).toBeVisible()
   const renkler = await page.locator('path.kablo').evaluateAll((l) => [...new Set(l.map((e) => e.getAttribute('stroke')))])
@@ -30,8 +39,9 @@ test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etike
   expect(await page.locator('path.kablo[stroke-dasharray]').count()).toBeGreaterThan(0)       // yedek kesikli
   await expect(page.locator('path.kablo-ici')).toHaveCount(0)                                 // bina içi gizli
   expect(await page.locator('path.rogar-isareti').count()).toBeGreaterThan(0)
-  await expect(page.locator('.leaflet-tooltip.etiket')).toHaveCount(15)
-  await expect.poll(() => ustUsteBinen(page)).toEqual([])                                       // 15 ad da okunur (ADR-043)
+  await expect(page.locator('.leaflet-tooltip.etiket')).toHaveCount(binalar.filter((b) => b.ag_kapsaminda && !b.hizmet_binasi).length)
+  await expect.poll(() => kesilen(page)).toEqual([])
+  await expect.poll(() => ustUsteBinen(page)).toEqual([])                                       // ağ adlarının hepsi okunur (ADR-043)
   await expect(page.locator('.lejant-kablo')).toBeHidden()
   await page.locator('.lejant summary').click()
   await expect(page.locator('.lejant-kablo')).toContainText(KILIF_NOTU)
@@ -43,6 +53,7 @@ test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etike
   }, { intervals: [600] }).toBeGreaterThan(0)
   await page.waitForTimeout(600)
   expect(await ustUsteBinen(page)).toEqual([])
+  expect(await kesilen(page)).toEqual([])
   await expect(page.locator('.leaflet-tooltip', { hasText: 'Adsız yapı' })).toHaveCount(0)
 })
 
@@ -68,12 +79,13 @@ test('Simülasyon: kopan hat kırmızı, trafiğin geçtiği yedek parlak', asyn
   await expect(page.locator('path.kablo-hale').first()).toBeAttached()
 })
 
-test('3B: kemerler, gece varsayılan, açıklama kapalı; fiziksel güzergâh ortak metreyi gösterir', async ({ page }) => {
+test('3B: kemerler, gece varsayılan, açıklama kapalı; fiziksel güzergâh ortak metreyi gösterir', async ({ page, request }) => {
+  const hatlar = await (await request.get('/api/kampusler/firat-osm/baglantilar')).json()
   await page.goto('/firat-osm/3b')
   const kap = page.locator('.harita[data-ilk-kare]')
   await expect(kap).toBeVisible({ timeout: 30_000 })
   await expect(kap).toHaveAttribute('data-gece', 'true')
-  await expect(kap).toHaveAttribute('data-kemer', '24')                 // yalnız binalar arası hatlar
+  await expect(kap).toHaveAttribute('data-kemer', String(hatlar.filter((h) => h.guzergah).length))                 // yalnız binalar arası hatlar
   const [m, t] = [await page.locator('.bolge-kameralari').boundingBox(), await kap.locator('canvas').first().boundingBox()]
   expect(m.y + m.height).toBeLessThanOrEqual(t.y + 0.5)                 // bölge düğmeleri sahnenin dışında
   await expect(page.locator('.atif-3b')).toContainText('© OpenStreetMap')

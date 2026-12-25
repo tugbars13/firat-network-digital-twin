@@ -24,7 +24,7 @@ BASLIK_NOTU = """\
 # Kaynak: bina kimliği ve konumu (enlem, boylam) Overture Maps Foundation'dan ({surum}); alt kaynak sekil_kaynagi sütununda.
 # Atıf: (c) OpenStreetMap contributors, Overture Maps Foundation, Microsoft ML Buildings. Lisans: ODbL 1.0.
 # Ad, tür ve kat ağ yöneticisinin girdisidir; resmî kayıt değildir. Kat 2 varsayılandır (tasarım varsayımı).
-# Kullanıcı sayısı ve kritiklik sentetiktir (0 = girilmedi). Gerçek ağ altyapısı bilgisi içermez.
+# Kullanıcı sayısı ve kritiklik sentetiktir (0 = girilmedi; B… kodlu binada alandan hesaplanır, ADR-044). Gerçek ağ altyapısı bilgisi içermez.
 """
 
 
@@ -35,14 +35,19 @@ def dosyaya_yaz(servis: TopolojiServisi, kampus_kod: str, dosya: Path) -> int:
     satirlar = dosya_satirlari(m.binalar, m.bina_sekilleri)
     if not satirlar:
         raise BinaAdlariHatasi(f"'{kampus_kod}' kampüsünde elle verilmiş ya da onaylanmış ad yok; dosya yazılmadı")
-    surumler = {str((f["properties"].get("atif") or "")) for f in (m.bina_sekilleri or {}).get("features", [])}
+    satirlari_yaz(satirlar, dosya, m.bina_sekilleri)
+    return len(satirlar)
+
+
+def satirlari_yaz(satirlar: list[Satir], dosya: Path, sekiller: dict | None) -> None:
+    """Kaynak/atıf notu + satırlar. Sürüm, şekillerin atıf metninden okunur."""
+    surumler = {str((f["properties"].get("atif") or "")) for f in (sekiller or {}).get("features", [])}
     surum = next((a.split("(")[1].split(")")[0] for a in sorted(surumler) if "Overture" in a and "(" in a), "sürüm bilinmiyor")
     with Path(dosya).open("w", encoding="utf-8", newline="") as f:
         f.write(BASLIK_NOTU.format(surum=surum))
         yazici = csv.DictWriter(f, SUTUNLAR, lineterminator="\n")
         yazici.writeheader()
         yazici.writerows(satirlar)
-    return len(satirlar)
 
 
 def dosyadan_oku(dosya: Path) -> list[Satir]:

@@ -6,6 +6,7 @@ import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
 import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
+import { ikincilMi } from '../../alan/etiket_yerlesimi.js'
 import { binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
@@ -278,7 +279,7 @@ export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAk
       return {
         kod: t.b.kod, ad: t.b.ad, tur, sablon: t.f.properties.sablon, kaynak: t.f.properties.kaynak,
         durum: durum(t.b.kod), parcalar, govde, catiTuru, olcek, cepheStili,
-        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null, kapsamda, gercek: t.gercek,
+        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null, kapsamda, ikincil: ikincilMi(t.b), gercek: t.gercek,
         etiketPos: govde.merkez, yukseklikMax, yukseklikUst,
       }
     })
@@ -303,7 +304,7 @@ export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAk
 
   const etiketListesi = useMemo(
     () => binaVerisi.filter((v) => binaEtiketi(v)).map((v) => ({
-      kod: v.kod, metin: binaEtiketi(v), ikincil: !v.kapsamda, renk: v.omurgaRenk,
+      kod: v.kod, metin: binaEtiketi(v), ikincil: v.ikincil, renk: v.omurgaRenk,
       pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
     })),
     [binaVerisi]

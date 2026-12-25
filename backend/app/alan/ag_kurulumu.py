@@ -14,6 +14,7 @@ from typing import Any
 
 from backend.app.alan.ag_kapsami import kapsamda_mi
 from backend.app.alan.ag_modeli import AgModeli
+from backend.app.alan.ag_profili import profil_bul
 from backend.app.alan.ag_uretici import DIST_BY_REGION, ag_uret
 from backend.app.alan.bina_hesabi import KENDI_BINASI, VERI_MERKEZI_METNI, kural_degerleri, yedek_gerekli_mi
 from backend.app.alan.depo_arayuzu import Satir, VarlikDegisikligi
@@ -56,6 +57,23 @@ def uretici_satirlari(binalar: list[Satir], vm: str, dagitim: dict[str, str], el
     return satirlar
 
 
+def profil_degerleri(binalar: list[Satir], ayar) -> dict[str, dict[str, int]]:
+    """Sosyal ve teknik binaların K2/K3/K5 yerine geçen değerleri (alan/ag_profili.py). Tanınmayan ya da akademik ad: yok.
+    Örnek: profil_degerleri([Santral], ayar) → {"B202": {"ap": 0, "kablolu": 4, "sw": 1}}"""
+    sonuc = {}
+    for b in binalar:
+        profil = profil_bul(b["ad"])
+        if profil and profil.bagli and (d := profil.donanim(int(b["kullanici"]), int(b["kat"]), ayar)):
+            sonuc[b["kod"]] = d
+    return sonuc
+
+
+def switch_modeli(ag: AgModeli, port: int) -> str | None:
+    """Port ihtiyacına yeten EN KÜÇÜK erişim switch'i; varsayılan modelse ya da hiçbiri yetmiyorsa None (varsayılan kalır)."""
+    uygun = sorted((k for k in ag.katalog if k["tur"] == "ACCESS" and k["port_sayisi"] >= port), key=lambda k: k["port_sayisi"])
+    return uygun[0]["model"] if uygun and uygun[0]["model"] != ag.varsayilan_model("ACCESS") else None
+
+
 def _metin(satir: dict[str, Any]) -> Satir:
     return {k: "" if v is None else str(v) for k, v in satir.items()}
 
@@ -79,10 +97,15 @@ def kurulum_degisiklikleri(ag: AgModeli, elle: dict[str, dict[str, int]] | None 
         raise GecersizIstek("ağ kapsamında veri merkezi binası (tür 'Veri merkezi') yok")
     if eksik := sorted(set(dagitim.values()) - kodlar):
         raise GecersizIstek(f"dağıtım switch'inin binası ağ kapsamında değil: {', '.join(eksik)}")
-    elle = {k: v for k, v in (elle or {}).items() if k in kodlar}
+    profil = profil_degerleri(kapsamdaki, ag.kural_ayari)
+    elle = {**profil, **{k: v for k, v in (elle or {}).items() if k in kodlar}}
     satirlar = uretici_satirlari(kapsamdaki, vm, dagitim, {**ag.elle_degerler, **elle}, ag.kural_ayari)
+    byc = {b["kod"]: b for b in kapsamdaki}
+    model = {k: switch_modeli(ag, kural_degerleri(int(byc[k]["kullanici"]), int(byc[k]["kat"]), elle[k], ag.kural_ayari)["port"])
+             for k in profil}
     cihazlar, baglantilar = ag_uret(satirlar, vm=vm, dagitim=dagitim)
     return ([("bina", Degisiklik("guncelle", s["kod"], {"bolge": s["bolge"]}
                                  | ({"elle_degerler": elle[s["kod"]]} if s["kod"] in elle else {}))) for s in satirlar]
-            + [("cihaz", Degisiklik("ekle", c["device_id"], _metin(c))) for c in cihazlar]
+            + [("cihaz", Degisiklik("ekle", c["device_id"], _metin(c) | (
+                {"model": m} if c["device_type"] == "ACCESS" and (m := model.get(c["building_id"])) else {}))) for c in cihazlar]
             + [("baglanti", Degisiklik("ekle", l["link_id"], _metin(l))) for l in baglantilar])

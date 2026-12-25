@@ -4,6 +4,7 @@ Testler Fırat verisine değil, elle kurulmuş küçük bir sentetik ağa dayan�
 (backend/tests/alan/ornek_ag.py); beklenen sonuç kâğıt üzerinde de doğrulanabilir.
 """
 from backend.app.alan.graf import Ctx, graph, kisa_ad, uplinks, veri_merkezi_bul
+from backend.app.alan.senaryolar import spof
 from backend.tests.alan.ornek_ag import CIHAZLAR, HATLAR, cihaz, ctx, hat
 
 
@@ -35,6 +36,20 @@ def test_erisim_switchi_arizasi_binayi_kismi_yapar():
 
 def test_iki_cekirdek_birden_giderse_hepsi_cevrimdisi():
     assert ctx().impact(drop_nodes={"C1", "C2"})["cevrimdisi"] == ["X", "Y"]
+
+
+def test_apsiz_bina_switchlerinden_anlasilir():
+    """Santral (ADR-044): AP'si yok, tek switch'i D1'e bağlı. Önceden hattı kopsa da kimse görmüyordu."""
+    c = Ctx([], [*CIHAZLAR, cihaz("S-AS01", "ACCESS", "S")], [*HATLAR, hat("L98", "S-AS01", "D1", "BUILDING_UPLINK")])
+    assert c.apsiz == {"S"} and c.impact()["cevrimdisi"] == []
+    e = c.impact(drop_links={"L98"})
+    assert e["cevrimdisi"] == ["S"] and e["kismi"] == [] and e["ap_kayip"] == 0
+    assert c.impact(drop_nodes={"S-AS01"})["cevrimdisi"] == ["S"]
+    ikili = Ctx([], [*c.devices, cihaz("S-AS02", "ACCESS", "S")], [*c.links, hat("L97", "S-AS02", "S-AS01", "ACCESS_RING")])
+    assert ikili.impact(drop_nodes={"S-AS02"})["kismi"] == ["S"]
+    s = {x["eleman"].split()[0]: x for x in spof(c)}
+    assert s["L98"]["cevrimdisi_bina"] == ["S"] and s["L98"]["kaybedilen_ap"] == 0             # switch, AP diye sayılmaz
+    assert "S" in s["S-AS01"]["cevrimdisi_bina"] and "S" in s["D1"]["cevrimdisi_bina"]
 
 
 def test_service_impact_ile_tutarli():

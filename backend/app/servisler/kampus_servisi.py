@@ -25,6 +25,7 @@ from typing import Any
 from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
 from backend.app.alan.ag_kapsami import kapsam_disi_kodlar, kapsamda_mi
+from backend.app.alan.ag_profili import hizmet_binasi_mi
 from backend.app.alan.analiz import N1_TUR_ADI, kapasite_tablosu, n1_adaylari, n1_tablosu
 from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
@@ -177,14 +178,17 @@ def ozet(m: KampusModeli) -> dict[str, Any]:
 def bina_gorunumu(b: Satir) -> dict[str, Any]:
     """Tek bina satırı → arayüz biçimi (sayılar sayı, konum float, yedek_hat bool).
     (2 Aralık'ta binalar_gorunumu'ndan ayrıldı; yazma yanıtındaki bina kaydı da bunu kullanır.)"""
+    yedekli = b["yedek"] not in ("Yok", "—")
     return {
         "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
         "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
         "bolge": b["bolge"], "yerleske": b["yerleske"],
-        "yedek_hat": b["yedek"] not in ("Yok", "—"),
+        "yedek_hat": yedekli,
         "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
         # ADR-035: ağ kapsamı (sütun yoksa kapsamda) ve adın kaynağı (yalnız haritadan kurulan kampüste; yoksa None)
         "ag_kapsaminda": kapsamda_mi(b), "ad_kaynagi": b.get("ad_kaynagi") or None,
+        # ADR-044: adı yalnız yakınlaşınca görünen küçük sosyal/teknik bina
+        "hizmet_binasi": hizmet_binasi_mi(b["ad"], str(b.get("kritik")) == "True", yedekli),
     }
 
 
@@ -222,7 +226,7 @@ def baglantilari_suz(m: KampusModeli, hepsi: bool = False) -> list[dict[str, Any
 
 def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantilar: list[str]) -> dict[str, Any]:
     """Arıza senaryosunun etkisi. Hesap alan/graf.py: Ctx.impact ile yapılır (doğrulayıcıyla aynı).
-    Bina durumu: hiç AP'si ayakta değilse 'cevrimdisi', bir kısmı ya da uç cihazı düştüyse 'kismi'.
+    Bina durumu: hiç AP'si (AP'siz binada switch'i) ayakta değilse 'cevrimdisi', bir kısmı ya da uç cihazı düştüyse 'kismi'.
     Ek (ADR-032): kopan cihazlar, yedeğe geçen binalar ve devreye giren yedek hatlar (alan/yedek_gecisi.py);
     Mantıksal ekran bunları renklendirir, kendisi hesaplamaz. Eski alanlar ve değerleri aynen kalır."""
     bad_d = [x for x in arizali_cihazlar if x not in m.ctx.dev]
@@ -232,7 +236,7 @@ def senaryo_etkisi(m: KampusModeli, arizali_cihazlar: list[str], kopan_baglantil
     imp = m.ctx.impact(drop_nodes=set(arizali_cihazlar), drop_links=set(kopan_baglantilar))
     durum = {}
     for b, v in imp["bina"].items():
-        if v["ap_n"] and v["ap_ok"] == 0:
+        if b in imp["cevrimdisi"]:
             durum[b] = "cevrimdisi"
         elif v["ap_ok"] < v["ap_n"] or v["cihaz_kayip"]:
             durum[b] = "kismi"

@@ -19,7 +19,7 @@ from backend.app.alan.ag_modeli import AgModeli
 from backend.app.alan.graf import uplinks
 from backend.app.alan.hatalar import AlanHatasi
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, denetle
-from backend.app.depo.aktarim_eslemesi import CAT6A_POE, kablo_kaydi
+from backend.app.depo.aktarim_eslemesi import CAT6A_POE, KUCUK_SWITCH, kablo_kaydi, katalog_kaydi
 from backend.app.servisler.topoloji_servisi import TopolojiServisi, YazmaSonucu
 
 ORNEK_KAMPUS = "firat"      # veri merkezinin elle değerleri (6 AP, 60 kablolu uç, 2 sunucu switch'i) buradan alınır
@@ -30,18 +30,22 @@ def _degisiklikler(servis: TopolojiServisi, ag: AgModeli):
 
 
 def planla(servis: TopolojiServisi, kampus_kod: str) -> AgModeli:
-    """Yazmadan "sonra" modeli: kampüs + kurulacak ağ + kampüse özel Cat6A kablo türü."""
+    """Yazmadan "sonra" modeli: kampüs + kurulacak ağ + kampüse özel Cat6A kablo türü ve küçük switch modeli."""
     ag = servis.onbellek.getir(kampus_kod).ag
     if all(k["ad"] != CAT6A_POE["ad"] for k in ag.kablolar):
         ag = replace(ag, kablolar=(*ag.kablolar, kablo_kaydi(CAT6A_POE) | {"genel": False}))
+    if all(k["model"] != KUCUK_SWITCH["model"] for k in ag.katalog):
+        ag = replace(ag, katalog=(*ag.katalog, katalog_kaydi(KUCUK_SWITCH) | {"genel": False}))
     return ag.uygula(_degisiklikler(servis, ag))
 
 
 def yaz(servis: TopolojiServisi, kampus_kod: str) -> YazmaSonucu:
-    """Kablo türünü (yoksa) ekler, ağı tek işlemde yazar. Önce bellekte plan: hatalı plan hiçbir şey yazmadan durur."""
+    """Kablo türünü ve küçük switch modelini (yoksa) ekler, ağı tek işlemde yazar. Önce bellekte plan: hatalı plan hiçbir şey yazmadan durur."""
     servis.koruma.denetle(kampus_kod)
     planla(servis, kampus_kod)
     servis.not_yaz(kampus_kod, lambda depo: depo.kablo_turu_ekle(CAT6A_POE))
+    servis.not_yaz(kampus_kod, lambda depo: None if any(k["model"] == KUCUK_SWITCH["model"] for k in depo.katalog())
+                   else depo.katalog_ekle(KUCUK_SWITCH))
     servis.onbellek.temizle(kampus_kod)
     return servis.uretileni_isle(kampus_kod, lambda ag: _degisiklikler(servis, ag))
 
@@ -60,6 +64,9 @@ def ozetle(ag: AgModeli) -> dict[str, Any]:
         "baglanti": dict(Counter(l["link_type"] for l in ag.baglantilar)), "baglanti_toplam": len(ag.baglantilar),
         "kablo": dict(Counter(k["ad"] if (k := ag.kablo_turu(l)) else "yok" for l in ag.baglantilar)),
         "fiber_m": {k: v for k, v in fiber.items() if v}, "fiber_toplam_m": sum(fiber.values()),
+        "switch_modeli": dict(Counter(ag.cihaz_modelleri.get(d["device_id"]) or ag.varsayilan_model(d["device_type"])
+                                      for d in ag.cihazlar if d["device_type"] == "ACCESS")),
+        "dagitim_port": {k: f"{v.kullanilan}/{v.kapasite}" for k, v in ag.port_durumu.items() if k in ag.ctx.dagitimlar},
         "yedekli": sorted(yedek), "ozet": ag.ozet, "asiri_abonelik": ag.asiri_abonelik,
         "en_uzun": [(bina[l["source_device"]], bina[l["target_device"]], l["primary_or_backup"], int(l["fiber_length_m"]))
                     for l in hatlar[:5]],

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { IKINCIL_YAKINLIK_2B, etiketYerlesimi } from '../../alan/etiket_yerlesimi.js'
+import { IKINCIL_YAKINLIK_2B, etiketYerlesimi, ikincilMi } from '../../alan/etiket_yerlesimi.js'
 import L from 'leaflet'
 import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
@@ -111,7 +111,7 @@ function BoyutIzle() {
   return null
 }
 
-// Kapsam dışı adlı binaların etiketi yalnız yakınlaşınca görünür (alan/etiket_yerlesimi.js)
+// Sosyal, teknik ve ağ dışı adlı binaların etiketi yalnız yakınlaşınca görünür (alan/etiket_yerlesimi.js)
 function YakinlikIzle({ onDegis }) {
   const map = useMapEvents({ zoomend: () => onDegis(map.getZoom() >= IKINCIL_YAKINLIK_2B) })
   useEffect(() => { onDegis(map.getZoom() >= IKINCIL_YAKINLIK_2B) }, [map, onDegis])
@@ -119,22 +119,34 @@ function YakinlikIzle({ onDegis }) {
 }
 
 // Çakışan etiketleri 3B ile aynı kuralla yerleştirir. Etiketleri Leaflet çizer ve `transform` ile konumlar; kayma ayrı bir CSS
-// özelliğiyle (`translate`) verilir, birbirlerini bozmazlar. Her çizimden ve yakınlaştırmadan sonra bir kez ölçülür.
+// özelliğiyle (`translate`) verilir, birbirlerini bozmazlar. Her çizimden, kaydırmadan ve yakınlaştırmadan sonra bir kez ölçülür.
 function EtiketYerlesimi() {
   const map = useMap()
   const yerlestir = useCallback(() => {
     const etiketler = [...map.getPane('tooltipPane').querySelectorAll('.etiket.kalici')]
-    etiketler.forEach((el) => { el.style.translate = ''; el.style.visibility = '' })
+    etiketler.forEach((el) => { el.style.translate = '' })
+    const kap = map.getContainer().getBoundingClientRect()
     const adaylar = etiketler.map((el, i) => {
       const k = el.getBoundingClientRect()
-      return { kod: i, x: k.left + k.width / 2, y: k.top + k.height / 2, genislik: k.width, yukseklik: k.height, mesafe: i,
+      return { kod: i, x: k.left - kap.left + k.width / 2, y: k.top - kap.top + k.height / 2, genislik: k.width, yukseklik: k.height, mesafe: i,
         vurgulu: el.classList.contains('secili'), ikincil: el.classList.contains('ikincil') }
     })
-    const yer = etiketYerlesimi(adaylar)
-    etiketler.forEach((el, i) => { if (yer.has(i)) el.style.translate = `0 ${-yer.get(i)}px`; else el.style.visibility = 'hidden' })
+    const yer = etiketYerlesimi(adaylar, { genislik: kap.width, yukseklik: kap.height })
+    etiketler.forEach((el, i) => {
+      el.classList.toggle('etiket-gizli', !yer.has(i))
+      if (yer.has(i)) el.style.translate = `${yer.get(i).x}px ${-yer.get(i).y}px`
+    })
   }, [map])
   useEffect(() => { const k = requestAnimationFrame(yerlestir); return () => cancelAnimationFrame(k) })
-  useMapEvents({ zoomend: () => requestAnimationFrame(yerlestir) })
+  // Etiketin metni kutusundan sonra gelir (react-leaflet): metin gelince yeniden ölç. Gizleme bu yüzden de CSS sınıfıyla:
+  // Leaflet o anda style.visibility'yi kendisi sıfırlar ve gizlenen etiket geri gelirdi.
+  useEffect(() => {
+    let k = 0
+    const g = new MutationObserver(() => { cancelAnimationFrame(k); k = requestAnimationFrame(yerlestir) })
+    g.observe(map.getPane('tooltipPane'), { childList: true, subtree: true })
+    return () => { g.disconnect(); cancelAnimationFrame(k) }
+  }, [map, yerlestir])
+  useMapEvents({ moveend: () => requestAnimationFrame(yerlestir), resize: () => requestAnimationFrame(yerlestir) })   // moveend yakınlaştırmada da gelir
   return null
 }
 
@@ -188,8 +200,9 @@ export default function Harita2B({ binalar, kablo, latLng, binaIci = null, kopan
           if (disarida && secili !== b.kod) { stil.color = KAPSAM_DISI_KENAR; stil.weight = 1 }
           const sinif = `bina-isaret bina-${b.kod} ${disarida ? 'kapsam-disi' : `durum-${etkisiz ? 'etkisiz' : d}`}`
           // Etiket her zaman ad (kod yalnız panelde); adsız yapıda etiket de ipucu da yok (ADR-038, ADR-043)
-          const etiketKalici = !adsizMi(b) && (!disarida || yakin || secili === b.kod)
-          const etiketSinifi = `etiket ${etiketKalici ? 'kalici' : ''} ${disarida ? 'ikincil' : ''} ${secili === b.kod ? 'secili' : ''}`
+          const ikincil = ikincilMi(b)
+          const etiketKalici = !adsizMi(b) && (!ikincil || yakin || secili === b.kod)
+          const etiketSinifi = `etiket ${etiketKalici ? 'kalici' : ''} ${ikincil ? 'ikincil' : ''} ${secili === b.kod ? 'secili' : ''}`
           const sekil = sekiller[b.kod]
           const aday = eslesme?.adayKod === b.kod
           if (aday) { stil.color = ADAY_RENK; stil.fillColor = ADAY_RENK; stil.weight = 5 }

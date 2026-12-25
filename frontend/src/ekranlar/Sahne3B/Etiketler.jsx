@@ -14,8 +14,8 @@ const KUTU_YUKSEKLIK = 8
 const kutuGenislik = (metin) => Math.max(13, metin.length > 10 ? metin.length * 3.6 : metin.length * 5.2)
 
 // Bütün bina etiketlerini TEK yerde yönetir: mesafeden bağımsız sabit ekran boyutu. Yerleşim kuralı alan/etiket_yerlesimi.js
-// (2B ile ortak): ağ binasının adı her zaman görünür, çakışırsa yukarı kayar ve ince çizgiyle binasına bağlı kalır; diğer adlı
-// binalar yakınlaşınca küçük ve soluk. Adsız yapının etiketi yoktur: listeye hiç girmez (alan/bina_adi.js).
+// (2B ile ortak): akademik/idari ve kritik binanın adı her zaman görünür, çakışırsa yukarı kayar, ince çizgiyle binasına bağlı
+// kalır; sosyal, teknik ve ağ dışı binalar yakınlaşınca küçük ve soluk. Adsız yapının etiketi yoktur: listeye hiç girmez (alan/bina_adi.js).
 // vurgulu: [seçili kod, üzerine gelinen kod] (null olabilir)
 // onGorunurDegis(kodlar): görünen etiket kümesi DEĞİŞİNCE çağrılır (her karede değil); sahne bunu kabın
 // data-gorunur-etiketler niteliğine yazar, Playwright oradan okur (canvas içi DOM'da görünmez).
@@ -51,12 +51,14 @@ export default function Etiketler({ liste, vurgulu = [], gece = false, onGorunur
         genislik: kutuGenislik(l.metin) * pxBirimBasi * oran, yukseklik: KUTU_YUKSEKLIK * pxBirimBasi * oran,
       })
     })
-    const yerlesim = etiketYerlesimi(adaylar)
+    const yerlesim = etiketYerlesimi(adaylar, { genislik: size.width, yukseklik: size.height })
     adaylar.forEach((e) => {
       const grup = grupRefs.current[e.i], kayan = kayanRefs.current[e.i], cizgi = cizgiRefs.current[e.i]
       const yeni = yerlesim.has(e.kod)
       if (yeni) {
-        const hedef = yerlesim.get(e.kod) / e.birimPx
+        const { x, y } = yerlesim.get(e.kod)
+        const hedef = y / e.birimPx
+        kayan.position.x = x / e.birimPx                 // kenardan taşmasın; hemen uygulanır ki kaydırırken kesilmesin
         // Yeni görünen doğrudan yerine; görünen yumuşak kayar (kamera dönerken zıplamasın)
         kayan.position.y = grup.visible ? kayan.position.y + (hedef - kayan.position.y) * 0.25 : hedef
         const boy = kayan.position.y - KUTU_YUKSEKLIK / 2

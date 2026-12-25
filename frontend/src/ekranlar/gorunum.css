@@ -63,6 +63,7 @@
 .leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: var(--metin);
   text-shadow: 0 0 3px var(--zemin), 0 0 3px var(--zemin); padding: 0; }
 .leaflet-tooltip.etiket::before { display: none; }
+.leaflet-tooltip.etiket-gizli { visibility: hidden !important; }
 .leaflet-tooltip.etiket.ikincil { font-size: 9.5px; font-weight: 500; color: var(--metin-2); }
 .leaflet-tooltip.etiket.ikincil.secili { font-size: 11px; font-weight: 650; color: var(--metin); }
 

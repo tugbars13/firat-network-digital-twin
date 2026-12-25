@@ -91,13 +91,16 @@ class Ctx:
         for d in devices:
             if d["device_type"] in EDGE_TYPES:
                 self.edge[d["building_id"]].append(d["device_id"])
+        # AP'si olmayan ama switch'i olan binalar (ADR-044; ör. santral): durumları switch'lerinden anlaşılır
+        self.apsiz = frozenset(b for b in self.edge if b not in self.aps)
 
     def impact(self, drop_nodes=(), drop_links=()):
         """Arızanın etkisi: çevrimdışı/kısmi binalar, kaybedilen AP ve uç cihaz (erişim, sunucu switch'i, AP) sayısı.
 
         Yöntem: arızalı elemanlar çıkarılmış grafikte çekirdek switch'lerinden
         ulaşılabilen düğümler bulunur. Çekirdeğe ulaşamayan cihaz "kayıp" sayılır.
-        Bütün AP'leri kopan bina çevrimdışı, bir kısmı kopan bina kısmidir.
+        Bütün AP'leri kopan bina çevrimdışı, bir kısmı kopan bina kısmidir. Hiç AP'si olmayan binada (Ctx.apsiz)
+        aynı ölçüt switch'lere uygulanır; yoksa santralın hattı kopsa kimse görmezdi (ADR-044).
         """
         g = graph(self.devices, self.links, drop_nodes, drop_links)
         reach = set()
@@ -110,20 +113,22 @@ class Ctx:
             ok = sum(1 for a in aps if a in reach)
             lost_dev = sum(1 for x in self.edge[b] if x not in reach)
             per[b] = dict(ap_ok=ok, ap_n=len(aps), cihaz_kayip=lost_dev)
-        off = sorted(b for b, v in per.items() if v["ap_n"] and v["ap_ok"] == 0)
-        part = sorted(b for b, v in per.items() if 0 < v["ap_ok"] < v["ap_n"])
+        ayakta = {b: (v["ap_ok"], v["ap_n"]) if v["ap_n"] else (len(self.edge[b]) - v["cihaz_kayip"], len(self.edge[b]))
+                  for b, v in per.items()}
+        off = sorted(b for b, (ok, n) in ayakta.items() if n and ok == 0)
+        part = sorted(b for b, (ok, n) in ayakta.items() if 0 < ok < n)
         return dict(cevrimdisi=off, kismi=part, ap_kayip=sum(v["ap_n"] - v["ap_ok"] for v in per.values()),
                     cihaz_kayip=sum(v["cihaz_kayip"] for v in per.values()), bina=per)
 
     def service(self, drop_nodes=(), drop_links=()):
-        """Her bina için çekirdeğe ulaşabilen AP oranı."""
+        """Her bina için çekirdeğe ulaşabilen AP oranı (AP'siz binada switch oranı, Ctx.apsiz)."""
         g = graph(self.devices, self.links, drop_nodes, drop_links)
         reach = set()
         for c in self.cores:
             if c in g:
                 reach |= nx.node_connected_component(g, c)
         out = {}
-        for b, aps in self.aps.items():
+        for b, aps in [*self.aps.items(), *((b, self.edge[b]) for b in self.edge if b in self.apsiz)]:
             ok = sum(1 for a in aps if a in reach)
             out[b] = (ok, len(aps))
         return out

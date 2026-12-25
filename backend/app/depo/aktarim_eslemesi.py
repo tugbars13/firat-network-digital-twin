@@ -188,6 +188,11 @@ KABLO_TURLERI: list[dict[str, Any]] = [
 CAT6A_POE: dict[str, Any] = dict(ad="Bakır Cat6A PoE 1G", ortam="bakır", hiz_gbps=Decimal(1),
                                  metre_fiyati=Decimal("35.00"), sabit_maliyet=Decimal("200.00"), azami_uzunluk_m=100)
 
+# Kampüse özel küçük switch (ADR-044): sosyal ve teknik binalara 48 port fazla. Genel tohumda değil: Fırat kataloğu değişmez.
+KUCUK_SWITCH: dict[str, Any] = dict(model="Erişim switch 24×1G + 4×10G", tur="ACCESS", port_sayisi=24, port_hizi_gbps=Decimal(1),
+                                    uplink_sayisi=4, uplink_hizi_gbps=Decimal(10), birim_fiyat=Decimal("30000.00"),
+                                    fiyat_kaynagi=FIYAT_KAYNAGI)
+
 
 KATALOG_ALANLARI = ("model", "tur", "port_sayisi", "port_hizi_gbps", "uplink_sayisi", "uplink_hizi_gbps",
                     "birim_fiyat", "para_birimi", "fiyat_kaynagi")

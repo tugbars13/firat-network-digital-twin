@@ -776,3 +776,24 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - "Adsız yapı"nın etiketi ve üzerine gelince çıkan ipucu yoktur. Seçilen binanın adı panelde yazar.
 - **Seçenekler:** çakışanı gizlemek (ad kaybolur) ya da üst üste bırakmak (okunmaz).
 - **Bedeli:** Kayan etiket binasından uzaklaşır; 2B'de bağlantı çizgisi yoktur. Eşikler görsel tercihtir.
+
+## ADR-044 · Ağ kapsamı bina türüne göre: ağ profili tablosu (25 Aralık)
+
+- **Bağlam:** `firat-osm`'de adı bilinen 35 bina ağ dışındaydı. K1–K9 her binayı fakülte gibi boyutlandırır: kafeye kat başına 48 portlu switch, santrala Wi-Fi verirdi.
+- **Seçenekler:** (a) her binaya elle değer girmek; (b) `if`'leri kuruluma dağıtmak; (c) tek tablo, her satırı bir strateji.
+- **Karar:** (c), `alan/ag_profili.py: PROFILLER` (Strategy). Bina adındaki kelimeden profil bulunur, ilk eşleşen satır kazanır.
+  - **Akademik / idari / sağlık:** K1–K9 aynen.
+  - **Sosyal / hizmet:** AP K2'den; switch kat başına değil port ihtiyacı kadar; kablolu uç %5 (en az 2).
+  - **Teknik:** 1 yönetim switch'i, 4 kablolu uç, AP yok.
+  - **Kapsam dışı:** lojman, konut, park; ilkokul ve KYK yurdu (ayrı kurum, ağını kendisi işletir).
+  - Tanınmayan ad "?" kalır, kendiliğinden bağlanmaz.
+- **Kullanıcı:** ⌈taban alanı × kat ÷ m²/kullanıcı⌉; katsayılar tasarım varsayımı (`docs/topoloji.md` bölüm 1a).
+- **MUH:** 2.200 kullanıcı bütün fakülteyi sayıyordu; bölümler ayrı bağlanınca aynı kişiler iki kez sayılırdı. Artık yalnız dekanlık binası alanından: 159. Bölgenin dağıtım switch'ini barındırdığı için **kritik** işaretlendi, K7 yedeği korunur (tasarım varsayımı). Acil Servis de kritik.
+- **Adlar:** B122 ve B155 ("Sivrice MYO") adları doğrulanamadı; dosyadan çıkarıldı, "Adsız yapı" ve kapsam dışı.
+- **Kararların yeri:** `data/firat_bina_adlari.csv`. `servisler/ag_profili_servisi.py` dosyayı doldurur, veritabanına yazmaz. Açık veriden adı gelen ama ağ kapsamına alınan bina (B106) da dosyaya girer.
+- **Küçük switch:** 24×1G + 4×10G, kampüse özel katalog kaydı (fiyatı tasarım varsayımı). Port ihtiyacına yeten en küçük model seçilir.
+- **AP'siz bina:** etki analizi binanın durumunu AP'lerinden anlıyordu; santralın hattı kopsa görünmezdi. AP'si olmayan binada switch'lere bakılır (`Ctx.apsiz`). Fırat'ın her binasında AP olduğu için sonuçları değişmedi (golden master, 22/22).
+- **Ekleme yolu yok:** ağ, CLAUDE.md'deki sıfırdan kurma sırasıyla baştan kurulur.
+- **Bedeli:** 1.500 kullanıcının altındaki yeni binalar tek hatlıdır; SPOF artar. Bütün yeni binalarda kat 2 varsayımdır, kullanıcı sayısı buna bağlıdır. Bina adı değişirse profil de değişebilir.
+- **Etiketler (ADR-043'e ek):** 40 ağ binasının adı genel bakışta kalabalık yapıyordu. Sosyal ve teknik, kritik olmayan, tek hatlı binanın adı ("hizmet binası"; kararı backend verir: `hizmet_binasi_mi`, API alanı `hizmet_binasi`) ağ dışı adlar gibi yalnız yakınlaşınca görünür. Fırat örneğinde böyle bina yok, görünümü değişmedi. Kenardan taşan etiket içeri çekilir; ortası ekran dışında kalan gizlenir.
+- **Sonuç (`firat-osm`, 25 Aralık'ta sıfırdan kuruldu):** 802 cihaz, 833 bağlantı, 41.901 m fiber, 65 SPOF, 31 yedeksiz bina, 20:1'i aşan 7 bina, 7 ortak yol uyarısı (Acil Servis'in iki hattı 603 m aynı yolda). Kullanılan 10G portlar: MUH 14, TEK 16, REK 17 / 24.
