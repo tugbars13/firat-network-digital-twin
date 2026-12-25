@@ -1,46 +1,49 @@
-// Bina etiketlerinin ekrandaki yerleşimi (ADR-043): 2B Harita ve 3B aynı kuralı kullanır. Saf: piksel alır, piksel verir.
+// Bina etiketleri (ADR-045): 2B Harita ve 3B aynı kuralı kullanır. Saf: piksel alır, görünecek kodları verir.
 //
-// Üç kural: akademik/idari ve kritik ağ binasının adı HER ZAMAN görünür (çakışırsa yukarı kayar); diğer adlı bina
-// (ikincil: sosyal, teknik ya da ağ dışı; ADR-044) yalnız yakınlaşınca, küçük ve soluk görünür, yer yoksa gizlenir;
-// "Adsız yapı"nın etiketi yoktur (listeye hiç girmez: alan/bina_adi.js).
-import { kapsamdaMi } from './ag_kapsami.js'
+// Harita uygulamalarındaki gibi: her adın bir seviyesi var (backend: alan/ag_profili.py: etiket_seviyesi). Uzakta yalnız 1,
+// yaklaştıkça 2 ve 3 görünür. Etiket binasının üstünde durur; orası doluysa altı, sağı, solu denenir. Dördü de doluysa gizlenir.
 
-export const IKINCIL_YAKINLIK_2B = 17       // Leaflet yakınlık düzeyi: bu düzeyden itibaren
-export const IKINCIL_UZAKLIK_3B = 1700      // m: kameraya bundan yakın binalar (firat-osm: genel bakış ~2.500, bölge düğmeleri ~1.100–1.450)
-export const IKINCIL_BOY = 0.75, IKINCIL_OPAKLIK = 0.7
-const ARA = 2                               // etiketler arası ve ekran kenarına boşluk, px
+// Seviyenin göründüğü yakınlık (görsel tercih). 2B: Leaflet yakınlık düzeyi, bu düzeyden itibaren.
+export const SEVIYE_YAKINLIK_2B = { 1: 0, 2: 16, 3: 17 }
+// 3B: binanın kameraya uzaklığı ÷ "Tüm kampüs" bakışının uzaklığı bundan küçükse. Neden oran? Kampüslerin büyüklüğü farklı:
+// metreyle ölçülünce Fırat'ın genel görünümü (1.743 m) firat-osm'nin bölge görünümünden (1.960 m) yakın çıkıyordu.
+export const SEVIYE_ORAN_3B = { 1: Infinity, 2: 0.8, 3: 0.4 }
+// Yazı boyu, px (2B ve 3B aynı). Kalınlık: seviye 1 yarı kalın, diğerleri orta.
+export const SEVIYE_BOY = { 1: 14, 2: 11.5, 3: 11 }
+const ARA = 3                               // iki etiket arasında kalması gereken boşluk, px
 
-/** Adı yalnız yakınlaşınca görünen bina mı? "Hizmet binası" kararını backend verir (alan/ag_profili.py).
- *  Örnek: ikincilMi({ag_kapsaminda: true, hizmet_binasi: true}) → true (Santral) */
-export const ikincilMi = (bina) => !kapsamdaMi(bina) || !!bina.hizmet_binasi
+/** Binanın etiket seviyesi; alan yoksa (eski yanıt) 1. Örnek: seviyesi({etiket_seviyesi: 2}) → 2 */
+export const seviyesi = (bina) => bina.etiket_seviyesi ?? 1
 
-const sigdir = (v, boy, sinir) => Math.max(boy / 2 + ARA, Math.min(sinir - boy / 2 - ARA, v))
+/** Etiketin binaya en çok bu kadar uzak durması için: binanın ekrandaki yarı boyu bu aralığa sıkıştırılır (px). */
+export const binaPayi = (alan, pxMetre) => Math.min(14, Math.max(5, (Math.sqrt(alan) / 2) * pxMetre))
+
+// Aday konumlar sırayla: üst, alt, sağ, sol → [etiketin ortası − çapa] (px, y aşağı)
+const konumlar = (e) => [[0, -e.pay.ust - e.yukseklik / 2], [0, e.pay.alt + e.yukseklik / 2],
+  [e.pay.yan + e.genislik / 2, 0], [-e.pay.yan - e.genislik / 2, 0]]
 
 /**
- * adaylar: [{kod, x, y (kutunun ortası), genislik, yukseklik, mesafe, vurgulu, ikincil}] (px; mesafe: 3B'de m).
- * ekran: {genislik, yukseklik} (px). Ortası ekranda olmayan etiket gizlenir; ortası ekranda olup kenardan taşan etiket
- * içeri çekilir: yarım ad görünmez.
- * Çıktı: Map(kod → {x: sağa, y: yukarı kayma, px; 0 = yerinde}). Haritada olmayan kod gizlenir.
- * Sıra: vurgulu (seçili / üzerine gelinen) yerinde kalır; sonra ağ binaları ekranda alttan üste (alttaki yerinde kalır, üstteki
- * onun üstüne çıkar: her etiket kendi binasının yukarısındadır); en son ikinciller, yakından uzağa.
+ * adaylar: [{kod, x, y (çapa: binanın ekrandaki noktası, px), pay: {ust, alt, yan} (çapadan binanın kenarına, px), genislik,
+ *   yukseklik, seviye, oncelik, alan (m², bina), secili}]; ekran: {genislik, yukseklik}.
+ * Çıktı: Map(kod → [dx, dy]): görünecek etiketlerin ortası, çapaya göre. Haritada olmayan kod gizlenir.
+ * Sıra: seçili, sonra küçük seviye, sonra küçük öncelik (çekirdek, dağıtım, diğer: backend), sonra büyük bina (eşitlikte kod:
+ * sonuç hep aynı). Her biri ilk boş konuma yerleşir; kenardan taşan konum sayılmaz. Seçili hiç gizlenmez (yer yoksa üstte).
  */
-export function etiketYerlesimi(adaylar, ekran) {
-  const sinif = (e) => (e.vurgulu ? 0 : e.ikincil ? 2 : 1)
-  const sira = adaylar
-    .filter((e) => e.x >= 0 && e.y >= 0 && e.x <= ekran.genislik && e.y <= ekran.yukseklik)
-    .map((e) => ({ ...e, x0: e.x, y0: e.y, x: sigdir(e.x, e.genislik, ekran.genislik), y: sigdir(e.y, e.yukseklik, ekran.yukseklik) }))
-    .sort((a, b) => sinif(a) - sinif(b) || (sinif(a) === 2 ? a.mesafe - b.mesafe : b.y - a.y))
-  const yerlesen = []
-  const engel = (e, y) => yerlesen.find((o) => Math.abs(e.x - o.x) < (e.genislik + o.genislik) / 2 + ARA
-    && Math.abs(y - o.y) < (e.yukseklik + o.yukseklik) / 2 + ARA - 0.01)
-  const sonuc = new Map()
+export function gorunenEtiketler(adaylar, ekran) {
+  const sira = [...adaylar].sort((a, b) => !!b.secili - !!a.secili || a.seviye - b.seviye || a.oncelik - b.oncelik
+    || b.alan - a.alan || (a.kod < b.kod ? -1 : 1))
+  const yerlesen = [], sonuc = new Map()
   for (const e of sira) {
-    let y = e.y, o = engel(e, y)
-    if (o && sinif(e) === 2) continue
-    while (o) { y = o.y - (e.yukseklik + o.yukseklik) / 2 - ARA; o = engel(e, y) }        // hep yukarı: döngü biter
-    if (y < e.yukseklik / 2) continue                                                   // üstte yer kalmadı: yarım ad yerine hiç
-    yerlesen.push({ ...e, y })
-    sonuc.set(e.kod, { x: e.x - e.x0, y: e.y0 - y })
+    const bos = ([dx, dy]) => {
+      const x = e.x + dx, y = e.y + dy
+      return x >= e.genislik / 2 && y >= e.yukseklik / 2 && x <= ekran.genislik - e.genislik / 2 && y <= ekran.yukseklik - e.yukseklik / 2
+        && !yerlesen.some((o) => Math.abs(x - o.x) < (e.genislik + o.genislik) / 2 + ARA && Math.abs(y - o.y) < (e.yukseklik + o.yukseklik) / 2 + ARA)
+    }
+    const adayKonumlar = konumlar(e)
+    const k = adayKonumlar.find(bos) ?? (e.secili ? adayKonumlar[0] : null)
+    if (!k) continue
+    yerlesen.push({ ...e, x: e.x + k[0], y: e.y + k[1] })
+    sonuc.set(e.kod, k)
   }
   return sonuc
 }

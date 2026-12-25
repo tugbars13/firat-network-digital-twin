@@ -59,13 +59,21 @@
 .harita .leaflet-control-attribution { background: rgba(17, 26, 46, 0.85); color: var(--metin-2); }
 .harita .leaflet-control-attribution a { color: var(--vurgu); }
 
-/* Bina etiketleri koyu zeminde açık renk; gölge, OSM katmanı açıkken de okunur kalsın diye */
-.leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: var(--metin);
-  text-shadow: 0 0 3px var(--zemin), 0 0 3px var(--zemin); padding: 0; }
+/* Bina adları (ADR-045, Etiketler2B.jsx): kutusuz; beyaz yazı, koyu ince kenar (halo). Boy ve seviye: alan/etiket_yerlesimi.js */
+.leaflet-bina-etiketleri-pane { z-index: 640; pointer-events: none; }
+.bina-etiketi, .leaflet-tooltip.etiket { font-family: Inter, sans-serif; font-weight: 500; line-height: 1.2; white-space: nowrap; color: #FFFFFF;
+  -webkit-text-stroke: 3px #0B1220; paint-order: stroke fill; }
+.bina-etiketi { position: absolute; left: 0; top: 0; visibility: hidden; }
+.bina-etiketi.gorunur { visibility: inherit; }          /* inherit: yakınlaşma animasyonunda bölmeyle birlikte gizlensin */
+.bina-etiketi.ana { font-weight: 600; }
+.bina-etiketi.secili { z-index: 1; }
+/* Taşıma işaretinin adı: aynı yazı, Leaflet ipucu olarak */
+.leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; padding: 0; font-weight: 600; font-size: 14px; }
 .leaflet-tooltip.etiket::before { display: none; }
-.leaflet-tooltip.etiket-gizli { visibility: hidden !important; }
-.leaflet-tooltip.etiket.ikincil { font-size: 9.5px; font-weight: 500; color: var(--metin-2); }
-.leaflet-tooltip.etiket.ikincil.secili { font-size: 11px; font-weight: 650; color: var(--metin); }
+/* Üzerine gelince tam ad */
+.leaflet-tooltip.bina-ipucu { background: rgba(11, 18, 32, 0.94); color: var(--metin); border: 1px solid var(--kenar); box-shadow: var(--golge);
+  padding: 5px 9px; border-radius: 8px; font-size: 12px; }
+.leaflet-tooltip.bina-ipucu::before { display: none; }
 
 /* Harita düzenleme (P5): araç düğmeleri (sol alt), mod şeridi (üst orta), taşınan binanın sürüklenebilir işareti */
 .harita-araclari { position: absolute; left: 12px; bottom: 24px; z-index: 1000; display: flex; gap: 6px; }

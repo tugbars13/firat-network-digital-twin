@@ -6,7 +6,7 @@ import '../gorunum.css'
 import { enlemBoylamMetre } from '../../alan/geo.js'
 import { halkaYerelMetre, sinirKutusu, kenarPencereleri, kodHash } from './geo3d.js'
 import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
-import { ikincilMi } from '../../alan/etiket_yerlesimi.js'
+import { seviyesi } from '../../alan/etiket_yerlesimi.js'
 import { binaOlcekleri, gercekSekilMi, kameraUzakligi, parcaCatiCinsi, poligonAlani, sinirHalkalari, yogunOdak } from '../../alan/sahne3b.js'
 import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
@@ -180,7 +180,7 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
 }
 
 // veriMerkezi: veri merkezi binasının kodu (3B orijini ve çatıdaki soğutma üniteleri)
-// omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka ve etiket rengi)
+// omurgaRenk: {bina kodu: renk} (veri merkezi + dağıtım binaları; halka rengi). binaAlanlari: {kod: m²} (etiket önceliği)
 // kameraKumeleri: {kumeler: [{anahtar, etiket, kodlar}], acilis} (bölgesi olmayan kampüste kumeler boş)
 // sinir: kampüs sınırı (GeoJSON Feature) ya da null; varsa zemin sınır şeklinde çizilir
 // zemin: OSM zemini (GeoJSON FeatureCollection, /zemin) ya da null; varsa yol, yeşil alan … çizilir (Seviye 2)
@@ -189,7 +189,7 @@ function gorunumHesapla(binaVerisi, kodListesi, pay) {
 // kablo.hatlar: [{hat, yol, durum}] (alan/kablo_yolu.js); 3B bunları çatıdan çatıya kemer olarak çizer (ADR-042). fiziksel: seçili
 // binanın zemindeki güzergâhı {bina, cizgiler, ortaklar} ya da null; yerel metre, orijin sahneyle aynı (veri merkezi).
 export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAktif = false, binaSekilleri, overtureAtif = null, kopan, secili, setSecili, durum,
-  veriMerkezi, omurgaRenk, kameraKumeleri, sinir = null, zemin = null }) {
+  veriMerkezi, omurgaRenk, binaAlanlari = {}, kameraKumeleri, sinir = null, zemin = null }) {
   const [ipucu, setIpucu] = useState(null)
   const [gece, setGece] = useState(true)          // ışık kemerleri koyu zeminde okunur; Gündüz düğmesi var
   const [kameraBolgesi, setKameraBolgesi] = useState(TUM) // açılış: yoğun bölgeye odaklı genel bakış (14 Aralık)
@@ -279,7 +279,7 @@ export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAk
       return {
         kod: t.b.kod, ad: t.b.ad, tur, sablon: t.f.properties.sablon, kaynak: t.f.properties.kaynak,
         durum: durum(t.b.kod), parcalar, govde, catiTuru, olcek, cepheStili,
-        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null, kapsamda, ikincil: ikincilMi(t.b), gercek: t.gercek,
+        veriMerkezi: t.b.kod === veriMerkezi, omurgaRenk: omurgaRenk[t.b.kod] ?? null, kapsamda, seviye: seviyesi(t.b), oncelik: t.b.etiket_onceligi ?? 2, gercek: t.gercek,
         etiketPos: govde.merkez, yukseklikMax, yukseklikUst,
       }
     })
@@ -304,10 +304,10 @@ export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAk
 
   const etiketListesi = useMemo(
     () => binaVerisi.filter((v) => binaEtiketi(v)).map((v) => ({
-      kod: v.kod, metin: binaEtiketi(v), ikincil: v.ikincil, renk: v.omurgaRenk,
+      kod: v.kod, metin: binaEtiketi(v), seviye: v.seviye, oncelik: v.oncelik, alan: binaAlanlari[v.kod] ?? 0,
       pos: [v.etiketPos[0], v.yukseklikUst + 6, v.etiketPos[1]],
     })),
-    [binaVerisi]
+    [binaVerisi, binaAlanlari]
   )
 
   const aglantiDislama = useMemo(
@@ -521,8 +521,11 @@ export default function Sahne3B({ binalar, hatlar, kablo, fiziksel = null, simAk
           />
         ))}
 
-        <Etiketler liste={etiketListesi} vurgulu={[secili, ipucu?.tip === 'bina' ? ipucu.kod : null]} gece={gece}
-          onGorunurDegis={(kodlar) => kapRef.current?.setAttribute('data-gorunur-etiketler', kodlar)} />
+        <Etiketler liste={etiketListesi} genelMesafe={genelBakis.mesafe} secili={secili} gece={gece}
+          onGorunurDegis={(kodlar, kutular) => {
+            kapRef.current?.setAttribute('data-gorunur-etiketler', kodlar)
+            kapRef.current?.setAttribute('data-etiket-kutulari', JSON.stringify(kutular))
+          }} />
 
         {/* Hat: tek tık seçer (sürükleme sonrası tık yok sayılır), çift tık da yalnız seçer: uçuş yok, koparma yok */}
         <Kemerler liste={kemerListesi} gece={gece} onClick={hatTikla} onDoubleClick={hatTikla}

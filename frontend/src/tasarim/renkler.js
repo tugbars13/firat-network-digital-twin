@@ -25,7 +25,7 @@ export const CEPHE_STILLERI = [
 // çatılar koyu gri; kenar çizgisi şekilleri seçtirir. Durum rengi cepheye DURUM_KARISIM oranında karışır.
 export const SAHNE_3B = {
   gokyuzu: { gunduz: '#D3E1EE', gece: '#0F1420' },
-  etiket: { gunduz: { kutu: '#FFFFFF', yazi: '#20242B' }, gece: { kutu: '#0E1624', yazi: '#E6EDF7' } },
+  etiket: { gunduz: { halo: '#FFFFFF', yazi: '#20242B' }, gece: { halo: '#0B1220', yazi: '#FFFFFF' } },
   zemin: { gunduz: '#B9C4AE', gece: '#4E5862' },
   kapsamDisiDuvar: { gunduz: '#EAE4D6', gece: '#59616D' }, // gece zemine yakın: ağ binaları ve kemerler öne çıksın
   kapsamDisiCati: { gunduz: '#A39D91', gece: '#4A515C' },   // soluk: kapsam dışı bina baştan sona sade

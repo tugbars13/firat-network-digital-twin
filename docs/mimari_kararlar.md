@@ -769,6 +769,8 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 
 ## ADR-043 · Bina etiketleri: ağ adları her zaman, diğer adlar yakınlaşınca (25 Aralık)
 
+> **Yerine geçen: ADR-045.** Kaydırma ve "her zaman görünür" kuralı kaldırıldı.
+
 - **Bağlam:** ADR-042'de 3B'de ağ binası olmayanların adı tümüyle kaldırılmıştı; elle verilen 33 ad kaybolmuş sanıldı (veritabanında tamdı). 3B çakışan ağ adlarını gizliyor, 2B üst üste çiziyordu.
 - **Karar:** 2B ve 3B aynı saf kuralı kullanır (`alan/etiket_yerlesimi.js`).
   - Ağ binasının adı her zaman görünür; çakışırsa yukarı kayar (3B'de ince çizgiyle binasına bağlı kalır).
@@ -795,7 +797,7 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **AP'siz bina:** etki analizi binanın durumunu AP'lerinden anlıyordu; santralın hattı kopsa görünmezdi. AP'si olmayan binada switch'lere bakılır (`Ctx.apsiz`). Fırat'ın her binasında AP olduğu için sonuçları değişmedi (golden master, 22/22).
 - **Ekleme yolu yok:** ağ, CLAUDE.md'deki sıfırdan kurma sırasıyla baştan kurulur.
 - **Bedeli:** 1.500 kullanıcının altındaki yeni binalar tek hatlıdır; SPOF artar. Bütün yeni binalarda kat 2 varsayımdır, kullanıcı sayısı buna bağlıdır. Bina adı değişirse profil de değişebilir.
-- **Etiketler (ADR-043'e ek):** 40 ağ binasının adı genel bakışta kalabalık yapıyordu. Sosyal ve teknik, kritik olmayan, tek hatlı binanın adı ("hizmet binası"; kararı backend verir: `hizmet_binasi_mi`, API alanı `hizmet_binasi`) ağ dışı adlar gibi yalnız yakınlaşınca görünür. Fırat örneğinde böyle bina yok, görünümü değişmedi. Kenardan taşan etiket içeri çekilir; ortası ekran dışında kalan gizlenir.
+- **Etiketler (ADR-043'e ek; ADR-045 yerine geçti, `hizmet_binasi` alanı kaldırıldı):** 40 ağ binasının adı genel bakışta kalabalık yapıyordu. Sosyal ve teknik, kritik olmayan, tek hatlı binanın adı ("hizmet binası"; kararı backend verir: `hizmet_binasi_mi`, API alanı `hizmet_binasi`) ağ dışı adlar gibi yalnız yakınlaşınca görünür. Fırat örneğinde böyle bina yok, görünümü değişmedi. Kenardan taşan etiket içeri çekilir; ortası ekran dışında kalan gizlenir.
 - **Sonuç (`firat-osm`, 25 Aralık'ta sıfırdan kuruldu):** 802 cihaz, 833 bağlantı, 41.901 m fiber, 65 SPOF, 31 yedeksiz bina, 20:1'i aşan 7 bina, 7 ortak yol uyarısı (Acil Servis'in iki hattı 603 m aynı yolda). Kullanılan 10G portlar: MUH 14, TEK 16, REK 17 / 24.
 
 ### ADR-044 ek 1 · Lojmanlar konut ağında (25 Aralık)
@@ -807,3 +809,17 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Seçenekler:** (a) ayrı fiziksel ağ: en güçlü ayrım, ama dört küçük bina için ayrı fiber ve dağıtım gerekir; (b) aynı ağ: ucuz, ayrım yok; (c) aynı kablolar üzerinde ayrı VLAN ve adres bloğu. **(c) seçildi.**
 - **Bedeli:** ayrım mantıksaldır; konut binaları aynı fiberi ve dağıtım switch'ini paylaşır, oradaki arıza ikisini de etkiler. Araç cihaz yapılandırması (VLAN, ACL, güvenlik duvarı kuralı) üretmez; bölüm bir tasarım bilgisidir. Bölüm bina adından bulunur: binanın adı değişirse ya da cihaz başka binaya taşınırsa cihazın IP'si kendiliğinden değişmez.
 - **Sonuç (`firat-osm`, önce → sonra):** cihaz 802 → 815, bağlantı 833 → 846, binalar arası fiber 41.901 → 44.423 m, SPOF 65 → 73, yedeksiz bina 31 → 35, 20:1'i aşan 7 → 7. Kullanılan 10G portlar: MUH 14 → 16, TEK 16 → 18, REK 17 → 17 / 24. Fırat örneğinde konut binası yok; çıktısı değişmedi.
+
+## ADR-045 · Bina etiketleri: üç seviye, dört konum, kutusuz yazı (25 Aralık)
+
+- **Bağlam:** ADR-043'te bütün ağ adları aynı anda görünüyor, çakışan ad yukarı kayıyordu. 44 ağ binasıyla Mühendislik bölgesinde adlar üst üste yığıldı ve binalarından uzaklaştı.
+- **Seçenekler:** (a) kaydırmayı iyileştirmek: yığılma sürer; (b) yalnız seçilen binanın adı: genel görünümde yön bulunamaz; (c) harita uygulamalarındaki gibi öncelik seviyesi ve çakışanı gizleme.
+- **Karar:** (c).
+  - **Seviye** backend'de, ağ profili tablosunun bir alanıdır (`etiket_seviyesi`, API alanı aynı adla). 1: fakülte, hastane, Rektörlük, Kütüphane, Bilgi İşlem, dağıtım switch'i olan bina. 2: bölüm, yüksekokul, enstitü, birim, tanınmayan ağ binası. 3: sosyal, teknik, konut, ağ dışı.
+  - **Görünme:** 2B'de yakınlık düzeyi 16 (seviye 2) ve 17 (seviye 3). 3B'de binanın kameraya uzaklığı ÷ genel bakış uzaklığı 0,8 ve 0,4'ün altındayken. Metre yerine oran: kampüslerin büyüklüğü farklıdır.
+  - **Sıra:** önce seçili bina, sonra küçük seviye. Aynı seviyede çekirdek binası, dağıtım binaları, sonra taban alanı büyük olan (`etiket_onceligi` 0, 1, 2; backend). Omurga adları genel görünümde hep okunsun diye.
+  - **Konum:** etiket binasının üstünde durur; orası doluysa altı, sağı, solu denenir. Dördü de doluysa gizlenir, başka yere kaymaz. Seçilinin adı her zaman görünür.
+  - **Yazı:** kutu yok; beyaz yazı ve koyu kenar, 3B gündüzde tersi. Seviye 1 daha büyük ve yarı kalın.
+  - **Kısa ad:** "Dekanlığı", "Bölümü" ve parantez içi ek haritada düşer; tam ad panelde ve üzerine gelince çıkan ipucundadır. Kayıtlı ad değişmez.
+- **Kuralın yeri:** `frontend/src/alan/etiket_yerlesimi.js` (saf; 2B ve 3B ortak). Çizim: `Harita/Etiketler2B.jsx`, `Sahne3B/Etiketler.jsx`.
+- **Bedeli:** sık yerleşimde küçük bir seviye 1 bina genel görünümde adsız kalabilir; yaklaşınca görünür. 3B'de kamera dönerken etiket bir konumdan ötekine geçebilir. Eşikler ve boylar görsel tercihtir.

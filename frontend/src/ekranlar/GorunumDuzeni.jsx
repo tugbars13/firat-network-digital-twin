@@ -15,7 +15,7 @@ import { useYazma } from '../durum/yazma.js'
 import BinaFormu from '../bilesenler/BinaFormu.jsx'
 import { ilerlemeMetni, siradaki } from '../alan/bina_eslesme.js'
 import { seciliBinasi, seciliHat } from '../alan/secim.js'
-import { binaPoligonlari, osmSekliVar, overtureAtfi } from '../alan/harita_sekli.js'
+import { binaPoligonlari, osmSekliVar, overtureAtfi, tabanAlani } from '../alan/harita_sekli.js'
 import { simulasyonAktif } from '../alan/simulasyon.js'
 import { binalarinMerkezi, kameraKumeleri, omurgaHatlari, omurgaRenkleri, veriMerkeziBinasi } from '../alan/kampus_turetme.js'
 import { useKampus, useSecili } from '../durum/kampus.js'
@@ -144,6 +144,8 @@ export default function GorunumDuzeni({ gorunum }) {
     } finally { if (kaydedilen.current === kod) kaydedilen.current = null }
   }
 
+  const sekiller = useMemo(() => binaPoligonlari(qSekiller.data), [qSekiller.data])      // kod → Leaflet çokgeni (şekilsiz bina listede yok)
+  const binaAlanlari = useMemo(() => Object.fromEntries(Object.entries(sekiller).map(([kod, p]) => [kod, tabanAlani(p)])), [sekiller])
   const turetilmis = useMemo(() => ({
     veriMerkezi: veriMerkeziBinasi(binalar),
     omurgaRenk: omurgaRenkleri(binalar, cihazlar),
@@ -153,7 +155,6 @@ export default function GorunumDuzeni({ gorunum }) {
     binaYeri: Object.fromEntries(binalar.map((b) => [b.kod, [b.enlem, b.boylam]])),
     // şekil listesi yoksa (kampüste hiç şekil yok: 404 → null) bütün binalar şekilsizdir
     sekilsiz: qSekiller.isSuccess ? sekilsizBinalar(binalar, qSekiller.data) : new Set(),
-    sekiller: binaPoligonlari(qSekiller.data),      // 2B: kod → Leaflet çokgeni (şekilsiz bina listede yok)
     osmAtif: osmSekliVar(qSekiller.data),
     overtureAtif: overtureAtfi(qSekiller.data),     // ADR-035: Overture şekilleri varsa atıf (2B ve 3B)
     sekilKaynagi: Object.fromEntries((qSekiller.data?.features ?? []).map((f) => [f.properties.kod, f.properties.kaynak])),
@@ -207,7 +208,7 @@ export default function GorunumDuzeni({ gorunum }) {
     binalar, hatlar: turetilmis.hatlar, kopan: sim.kopan, secili, setSecili,
     toggleKopan: sim.hatDegistir, durum: sim.binaDurumu, veriMerkezi: turetilmis.veriMerkezi,
     // P4: simülasyonda etkilenmeyen binalar sönük (yanıttan, hesap yok); hatların durumu kablo içinde
-    simAktif: simulasyonAktif(sim), kablo,
+    simAktif: simulasyonAktif(sim), kablo, binaAlanlari,
   }
   return (
     <div className={s.duzen}>
@@ -217,7 +218,7 @@ export default function GorunumDuzeni({ gorunum }) {
               overtureAtif={turetilmis.overtureAtif} fiziksel={fiziksel}
               kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} zemin={qZemin.data ?? null} />
           : <Harita2B key={kampus} {...ortak} binaIci={binaIci} latLng={latLng} merkez={turetilmis.merkez}
-              sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
+              sekilsiz={turetilmis.sekilsiz} sekiller={sekiller} osmAtif={turetilmis.osmAtif}
               overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen}
               eslesme={soru && { adayKod: aday?.kod ?? null, enlem: soru.enlem, boylam: soru.boylam,
                 // "Bu bina mı?" sorusu açıkken tıklama yok sayılır: önce Hayır denir, sonra doğru bina seçilir

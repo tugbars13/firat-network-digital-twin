@@ -32,6 +32,18 @@ export function geometriPoligonlari(geometri) {
   return null
 }
 
+/** Bir binanın taban alanı, m² (haritaPoligonu çıktısından; delikler çıkarılır). Etiket çakışmasında "büyük bina" ölçüsü. */
+export function tabanAlani(poligonlar) {
+  const halka = (h) => {
+    const en = 111320 * Math.cos((h[0][0] * Math.PI) / 180), boy = 110540
+    return Math.abs(h.reduce((t, [y, x], i) => {
+      const [y2, x2] = h[(i + 1) % h.length]
+      return t + (x - h[0][1]) * (y2 - h[0][0]) - (x2 - h[0][1]) * (y - h[0][0])
+    }, 0) / 2) * en * boy
+  }
+  return (poligonlar ?? []).reduce((t, [dis, ...delik]) => t + halka(dis) - delik.reduce((d, h) => d + halka(h), 0), 0)
+}
+
 /** bina-sekilleri yanıtı (FeatureCollection ya da null) → { kod: Leaflet konumları }. Şekilsiz bina listede yoktur. */
 export function binaPoligonlari(sekiller) {
   const sonuc = {}

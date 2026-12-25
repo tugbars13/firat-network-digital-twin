@@ -20,6 +20,9 @@ from backend.app.alan.kampus_ayarlari import KampusAyarlari
 
 SOSYAL_KABLOLU_ORANI = 0.05     # kasa, turnike, yazıcı; K3'ün %15'i (laboratuvar, ofis) burada fazla
 SOSYAL_EN_AZ_KABLOLU = 2
+# Harita etiketi seviyeleri: 1 genel görünümde, 2 orta yakınlıkta, 3 yakında (eşikler: frontend/src/alan/etiket_yerlesimi.js)
+ETIKET_ANA, ETIKET_BIRIM, ETIKET_HIZMET = 1, 2, 3
+ANA_BINA_KELIMELERI = ("rektorluk", "kutuphane", "bilgi islem")    # profil tablosunda olmayan ama kampüste herkesin aradığı binalar
 YONETIM_KABLOLU = 4             # santralda izleme ve kontrol uçları
 
 Donanim = Callable[[int, int, KampusAyarlari], dict[str, int]]     # (kullanıcı, kat, ayar) → K kuralı yerine geçen değerler
@@ -59,21 +62,18 @@ KONUT_AGI = AgBolumu("Konut ağı (ayrı VLAN)", 300, "10.3.{b}.0/24", "10.4.{b}
 @dataclass(frozen=True)
 class AgProfili:
     """ad: profil; kelimeler: ad anahtarındaki sözcük başları; m2: kullanıcı başına brüt m² (0: kullanıcı yok);
-    donanim: cihaz stratejisi, None = ağa bağlanmaz; bolum: kurumsal ağdan ayrı ağ bölümü (yoksa None)."""
+    donanim: cihaz stratejisi, None = ağa bağlanmaz; bolum: kurumsal ağdan ayrı ağ bölümü (yoksa None);
+    etiket: haritadaki ad seviyesi (etiket_seviyesi)."""
     ad: str
     kelimeler: tuple[str, ...]
     m2: int = 0
     donanim: Donanim | None = None
     bolum: AgBolumu | None = None
+    etiket: int = ETIKET_HIZMET
 
     @property
     def bagli(self) -> bool:
         return self.donanim is not None
-
-    @property
-    def hizmet(self) -> bool:
-        """Sosyal, teknik ya da konut: K1–K9 yerine küçük ağ."""
-        return self.donanim not in (None, _tam_ag)
 
 
 PROFILLER: tuple[AgProfili, ...] = (
@@ -84,9 +84,11 @@ PROFILLER: tuple[AgProfili, ...] = (
     AgProfili("sosyal: yeme-içme", ("yemekhane", "kafe", "cafe", "kantin"), 8, _kucuk_ag),
     AgProfili("sosyal: konaklama, bakım", ("misafirhane", "bakimevi", "universite evi"), 25, _kucuk_ag),
     AgProfili("sosyal: spor, ibadet", ("spor salonu", "cami", "mescit"), 60, _kucuk_ag),
-    AgProfili("akademik: sağlık", ("hastane", "klinig", "klinik", "morg"), 20, _tam_ag),
-    AgProfili("akademik: birim, enstitü", ("enstitu", "birim", "fubap"), 20, _tam_ag),
-    AgProfili("akademik: derslik, bölüm", ("fakulte", "yuksekokul", "myo", "konservatuvar", "muhendislig", "bolum"), 12, _tam_ag),
+    AgProfili("akademik: klinik, morg", ("klinig", "klinik", "morg"), 20, _tam_ag, etiket=ETIKET_BIRIM),      # "Hayvan Hastanesi … Kliniği" bir birimdir
+    AgProfili("akademik: hastane", ("hastane",), 20, _tam_ag, etiket=ETIKET_ANA),
+    AgProfili("akademik: birim, enstitü", ("enstitu", "birim", "fubap"), 20, _tam_ag, etiket=ETIKET_BIRIM),
+    AgProfili("akademik: fakülte", ("fakulte",), 12, _tam_ag, etiket=ETIKET_ANA),
+    AgProfili("akademik: bölüm, yüksekokul", ("yuksekokul", "myo", "konservatuvar", "muhendislig", "bolum"), 12, _tam_ag, etiket=ETIKET_BIRIM),
 )
 
 
@@ -102,11 +104,23 @@ def ag_bolumu(ad: str) -> AgBolumu | None:
     return p.bolum if p else None
 
 
-def hizmet_binasi_mi(ad: str, kritik: bool, yedekli: bool) -> bool:
-    """Sosyal/teknik/konut, kritik olmayan ve tek hatlı bina: haritada adı yalnız yakınlaşınca görünür (ADR-044).
-    Yedek hatlı olan (Fırat örneğinde 1.500 kullanıcılı Merkez Yemekhane) önemli sayılır, adı hep görünür."""
-    p = profil_bul(ad)
-    return bool(p and p.hizmet) and not kritik and not yedekli
+def etiket_seviyesi(ad: str, kapsamda: bool, dagitim: bool) -> int:
+    """Haritada adın önceliği. 1: fakülte, hastane, Rektörlük, Kütüphane, Bilgi İşlem ve dağıtım switch'i olan bina;
+    2: bölüm, yüksekokul, enstitü, birim ve tanınmayan ağ binası; 3: sosyal, teknik, konut ve ağ dışı.
+    Örnek: etiket_seviyesi("Makine Mühendisliği", True, False) → 2"""
+    if not kapsamda:
+        return ETIKET_HIZMET
+    if dagitim:
+        return ETIKET_ANA
+    if p := profil_bul(ad):
+        return p.etiket
+    return ETIKET_ANA if any(k in _anahtar(ad) for k in ANA_BINA_KELIMELERI) else ETIKET_BIRIM
+
+
+def etiket_onceligi(cekirdek: bool, dagitim: bool) -> int:
+    """Aynı seviyede hangi ad önce yerleşir? 0: çekirdek binası, 1: dağıtım binası, 2: diğerleri (kendi aralarında
+    büyükten küçüğe). Ağın omurgası genel görünümde hep okunsun diye. Örnek: etiket_onceligi(False, True) → 1"""
+    return 0 if cekirdek else 1 if dagitim else 2
 
 
 def kullanici_tahmini(profil: AgProfili, alan_m2: float, kat: int) -> int:

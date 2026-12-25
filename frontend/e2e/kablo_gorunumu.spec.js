@@ -1,28 +1,13 @@
-// Kablo görünümü (ADR-041, ADR-042): firat-osm (SQL, salt okuma; hiçbir şey yazılmaz). Harita: yalnız 15 ağ binası etiketli, hatlar
+// Kablo görünümü (ADR-041, ADR-042): firat-osm (SQL, salt okuma; hiçbir şey yazılmaz). Harita: genel görünümde seviye 1 adlar (ADR-045), hatlar
 // güzergâhlı ve nötr renkte, seçilince tür renginde, yedek kesikli; bina seçilince bina içi kablolar; simülasyonda kırmızı ve parlak yedek.
 import { expect, test } from '@playwright/test'
 import { KEMER_NOTU, KILIF_NOTU, KILIF_RENGI, KOPUK_RENGI, NOTR_RENK, PARLAK_RENGI } from '../src/alan/kablo_renkleri.js'
 
 import { ortakKanallar } from '../src/alan/kablo_yolu.js'
 import { omurgaHatlari } from '../src/alan/kampus_turetme.js'
+import { OMURGA, kodlari, kutular2B, ustUste } from './etiketler.js'
 
 const OS2 = KILIF_RENGI['tek-modlu']
-
-// Görünen etiketlerden kesişen çiftler (metin olarak)
-const ustUsteBinen = (page) => page.evaluate(() => {
-  const l = [...document.querySelectorAll('.leaflet-tooltip.etiket.kalici')].filter((e) => getComputedStyle(e).visibility !== 'hidden')
-    .map((e) => ({ ad: e.textContent, k: e.getBoundingClientRect() }))
-  return l.flatMap((a, i) => l.slice(i + 1).filter((b) => a.k.left < b.k.right && b.k.left < a.k.right && a.k.top < b.k.bottom && b.k.top < a.k.bottom)
-    .map((b) => `${a.ad} × ${b.ad}`))
-})
-
-// Harita kenarında yarım kalan görünür etiketler
-const kesilen = (page) => page.evaluate(() => {
-  const h = document.querySelector('.leaflet-container').getBoundingClientRect()
-  return [...document.querySelectorAll('.leaflet-tooltip.etiket.kalici')].filter((e) => getComputedStyle(e).visibility !== 'hidden')
-    .filter((e) => { const k = e.getBoundingClientRect(); return k.left < h.left || k.right > h.right || k.top < h.top || k.bottom > h.bottom })
-    .map((e) => e.textContent)
-})
 
 test.beforeEach(async ({ request }) => {
   const r = await request.get('/api/kampusler/firat-osm/baglantilar')
@@ -30,7 +15,7 @@ test.beforeEach(async ({ request }) => {
   test.skip(!(await r.json()).some((h) => h.guzergah), 'firat-osm hatlarında güzergâh yok')
 })
 
-test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etiketler', async ({ page, request }) => {
+test('Harita: sade görünüm, açıklama kapalı; genelde yalnız seviye 1 ad, yaklaşınca 2 ve 3', async ({ page, request }) => {
   const binalar = await (await request.get('/api/kampusler/firat-osm/binalar')).json()
   await page.goto('/firat-osm/harita')
   await expect(page.locator('path.kablo').first()).toBeVisible()
@@ -39,22 +24,27 @@ test('Harita: sade görünüm, açıklama kapalı, yakınlaşınca ikincil etike
   expect(await page.locator('path.kablo[stroke-dasharray]').count()).toBeGreaterThan(0)       // yedek kesikli
   await expect(page.locator('path.kablo-ici')).toHaveCount(0)                                 // bina içi gizli
   expect(await page.locator('path.rogar-isareti').count()).toBeGreaterThan(0)
-  await expect(page.locator('.leaflet-tooltip.etiket')).toHaveCount(binalar.filter((b) => b.ag_kapsaminda && !b.hizmet_binasi).length)
-  await expect.poll(() => kesilen(page)).toEqual([])
-  await expect.poll(() => ustUsteBinen(page)).toEqual([])                                       // ağ adlarının hepsi okunur (ADR-043)
+  const seviye = Object.fromEntries(binalar.map((b) => [b.kod, b.etiket_seviyesi]))
+  const seviyeler = async () => [...new Set(kodlari(await kutular2B(page)).map((k) => seviye[k]))].sort()
+  await expect.poll(seviyeler).toEqual([1])
+  expect(kodlari(await kutular2B(page))).toEqual(expect.arrayContaining(OMURGA))
+  expect(ustUste(await kutular2B(page))).toEqual([])
   await expect(page.locator('.lejant-kablo')).toBeHidden()
   await page.locator('.lejant summary').click()
   await expect(page.locator('.lejant-kablo')).toContainText(KILIF_NOTU)
   await page.locator('.lejant summary').click()
-  await expect.poll(async () => {                                                            // açılış yakınlığı ekran boyuna bağlı
-    const n = await page.locator('.leaflet-tooltip.etiket.ikincil').count()
-    if (!n) await page.locator('.leaflet-control-zoom-in').click()
-    return n
-  }, { intervals: [600] }).toBeGreaterThan(0)
-  await page.waitForTimeout(600)
-  expect(await ustUsteBinen(page)).toEqual([])
-  expect(await kesilen(page)).toEqual([])
-  await expect(page.locator('.leaflet-tooltip', { hasText: 'Adsız yapı' })).toHaveCount(0)
+  const yaklas = async (hedef) => {                                                           // açılış yakınlığı ekran boyuna bağlı
+    for (let i = 0; i < 6 && !(await seviyeler()).includes(hedef); i++) {
+      await page.locator('.leaflet-control-zoom-in').click()
+      await page.waitForTimeout(600)
+    }
+    expect(await seviyeler()).toContain(hedef)
+    expect(ustUste(await kutular2B(page))).toEqual([])
+  }
+  await yaklas(2)
+  expect(await seviyeler()).not.toContain(3)                                                  // önce orta, sonra yakın
+  await yaklas(3)
+  await expect(page.locator('.bina-etiketi', { hasText: 'Adsız yapı' })).toHaveCount(0)
 })
 
 test('Harita: seçili binanın kabloları görünür ve parlar; hareket azaltılınca parlama sabit', async ({ page }) => {

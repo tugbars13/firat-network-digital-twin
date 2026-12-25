@@ -23,9 +23,9 @@ from threading import Lock
 from typing import Any
 
 from backend.app.alan.ag_modeli import AgModeli
-from backend.app.alan.bina_hesabi import elle_degerleri_ayikla
+from backend.app.alan.bina_hesabi import KENDI_BINASI, VERI_MERKEZI_METNI, elle_degerleri_ayikla
 from backend.app.alan.ag_kapsami import kapsam_disi_kodlar, kapsamda_mi
-from backend.app.alan.ag_profili import ag_bolumu, hizmet_binasi_mi
+from backend.app.alan.ag_profili import ag_bolumu, etiket_onceligi, etiket_seviyesi
 from backend.app.alan.analiz import N1_TUR_ADI, kapasite_tablosu, n1_adaylari, n1_tablosu
 from backend.app.alan.katalog import kullanim_sayilari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, Bulgu, Seviye, denetle
@@ -178,17 +178,17 @@ def ozet(m: KampusModeli) -> dict[str, Any]:
 def bina_gorunumu(b: Satir) -> dict[str, Any]:
     """Tek bina satırı → arayüz biçimi (sayılar sayı, konum float, yedek_hat bool).
     (2 Aralık'ta binalar_gorunumu'ndan ayrıldı; yazma yanıtındaki bina kaydı da bunu kullanır.)"""
-    yedekli = b["yedek"] not in ("Yok", "—")
     return {
         "kod": b["kod"], "ad": b["ad"], "tur": b["tur"], "kat": _int(b["kat"]),
         "kullanici": _int(b["kullanici"]), "ap": _int(b["ap"]), "switch": _int(b["sw"]),
         "bolge": b["bolge"], "yerleske": b["yerleske"],
-        "yedek_hat": yedekli,
+        "yedek_hat": b["yedek"] not in ("Yok", "—"),
         "enlem": float(b["enlem"]), "boylam": float(b["boylam"]),
         # ADR-035: ağ kapsamı (sütun yoksa kapsamda) ve adın kaynağı (yalnız haritadan kurulan kampüste; yoksa None)
         "ag_kapsaminda": kapsamda_mi(b), "ad_kaynagi": b.get("ad_kaynagi") or None,
-        # ADR-044: adı yalnız yakınlaşınca görünen küçük sosyal/teknik/konut bina
-        "hizmet_binasi": hizmet_binasi_mi(b["ad"], str(b.get("kritik")) == "True", yedekli),
+        # ADR-045: harita etiketinin seviyesi (1 genel, 2 orta, 3 yakın görünümde) ve seviye içindeki sırası (küçük önce)
+        "etiket_seviyesi": etiket_seviyesi(b["ad"], kapsamda_mi(b), b.get("birincil") == KENDI_BINASI),
+        "etiket_onceligi": etiket_onceligi(b.get("birincil") == VERI_MERKEZI_METNI, b.get("birincil") == KENDI_BINASI),
         # ADR-044 ek 1: kurumsal ağdan ayrı bölüm ("Konut ağı (ayrı VLAN)"); yoksa None
         "ag_bolumu": bolum.ad if (bolum := ag_bolumu(b["ad"])) and kapsamda_mi(b) else None,
     }

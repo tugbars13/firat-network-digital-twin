@@ -7,7 +7,7 @@ it('adsız yapının etiketi yok', () => {
 })
 
 it('etiket her zaman ad, hiçbir zaman kod', () => {
-  expect(binaEtiketi({ kod: 'MUH', ad: 'Mühendislik Fakültesi Dekanlığı' })).toBe('Mühendislik Fakültesi Dekanlığı')
+  expect(binaEtiketi({ kod: 'MUH', ad: 'Mühendislik Fakültesi Dekanlığı' })).toBe('Mühendislik Fakültesi')
   expect(binaEtiketi({ kod: 'B151', ad: 'Kütüphane' })).toBe('Kütüphane')
 })
 
@@ -22,8 +22,18 @@ it('baştaki üniversite öneki atılır; ad yalnız önekse ya da üniversite s
   expect(e('Üniversite Evi')).toBe('Üniversite Evi')
 })
 
+it('bilgi taşımayan ekler düşer; anlamlı son sözcük kalır', () => {
+  const e = (ad) => binaEtiketi({ kod: 'B001', ad })
+  expect(e('Bilgisayar Mühendisliği Bölümü')).toBe('Bilgisayar Mühendisliği')
+  expect(e('Bilgi İşlem Daire Başkanlığı (veri merkezi)')).toBe('Bilgi İşlem Daire Başkanlığı')
+  expect(e('Fırat üniversite hastanesi Acil servisi')).toBe('Acil servisi')
+  expect(e('Enformatik Birimi')).toBe('Enformatik Birimi')
+  expect(e('Fen Bilimleri Enstitüsü')).toBe('Fen Bilimleri Enstitüsü')
+})
+
 it('uzun ad, önek atıldıktan sonra kısaltılır', () => {
-  expect(e34('İktisadi ve İdari Bilimler Fakültesi')).toBe('İktisadi ve İdari Bilimler Fakült…')
+  expect(e34('İktisadi ve İdari Bilimler Fakültesi')).toBe('İktisadi ve İdari Bilimler Fakültesi')
+  expect(e34('Hayvan Hastanesi Dölleme ve Suni Tohumlama Kliniği')).toBe('Hayvan Hastanesi Dölleme ve Suni To…')
   expect(e34('Fırat Üniversitesi İlahiyat Fakültesi')).toBe('İlahiyat Fakültesi')
 })
 const e34 = (ad) => binaEtiketi({ kod: 'IIBF', ad })

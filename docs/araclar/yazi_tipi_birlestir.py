@@ -15,12 +15,13 @@ KAYNAK = KOK / "node_modules/@fontsource/inter"
 HEDEF = KOK / "src/tasarim/yazi"
 
 if __name__ == "__main__":
-    parcalar = [str(KAYNAK / f"files/inter-{p}-500-normal.woff") for p in ("latin", "latin-ext")]
-    font = Merger(options=Options(drop_tables=["GSUB", "GPOS", "GDEF", "STAT"])).merge(parcalar)
-    eksik = [h for h in "abcçdefgğhıijklmnoöprsştuüvyzABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZâîû0123456789….,-()&'" if ord(h) not in font.getBestCmap()]
-    assert not eksik, f"eksik harf: {eksik}"
-    HEDEF.mkdir(exist_ok=True)
-    font.flavor = "woff"
-    font.save(HEDEF / "inter-500.woff")
-    (HEDEF / "LICENSE-Inter.txt").write_text((KAYNAK / "LICENSE").read_text(encoding="utf-8"), encoding="utf-8")
-    print(f"{HEDEF / 'inter-500.woff'}: {len(font.getBestCmap())} harf")
+    for kalinlik in (500, 600):          # orta: seviye 2–3 etiket; yarı kalın: seviye 1 (ADR-045)
+        parcalar = [str(KAYNAK / f"files/inter-{p}-{kalinlik}-normal.woff") for p in ("latin", "latin-ext")]
+        font = Merger(options=Options(drop_tables=["GSUB", "GPOS", "GDEF", "STAT"])).merge(parcalar)
+        eksik = [h for h in "abcçdefgğhıijklmnoöprsştuüvyzABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZâîû0123456789….,-()&'" if ord(h) not in font.getBestCmap()]
+        assert not eksik, f"eksik harf: {eksik}"
+        HEDEF.mkdir(exist_ok=True)
+        font.flavor = "woff"
+        font.save(HEDEF / f"inter-{kalinlik}.woff")
+        (HEDEF / "LICENSE-Inter.txt").write_text((KAYNAK / "LICENSE").read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"{HEDEF / f'inter-{kalinlik}.woff'}: {len(font.getBestCmap())} harf")

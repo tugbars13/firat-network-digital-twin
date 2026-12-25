@@ -1,24 +1,29 @@
 """alan/ag_profili.py (ADR-044): bina adı → ağ profili, sentetik kullanıcı, donanım; kurulumda kullanılışı."""
+from pathlib import Path
+
 import pytest
 
 from backend.app.alan.ag_kurulumu import kurulum_degisiklikleri
 from backend.app.alan.ag_modeli import AgModeli
-from backend.app.alan.ag_profili import KONUT_AGI, PROFILLER, ag_bolumu, hizmet_binasi_mi, kullanici_tahmini, profil_bul
+from backend.app.alan.ag_profili import KONUT_AGI, PROFILLER, ag_bolumu, etiket_onceligi, etiket_seviyesi, kullanici_tahmini, profil_bul
 from backend.app.alan.cihaz_onerisi import cihaz_onerisi
 from backend.app.alan.kampus_ayarlari import KampusAyarlari
 from backend.app.alan.kurallar import VARSAYILAN_KURALLAR, denetle
 from backend.app.depo.aktarim_eslemesi import CIHAZ_KATALOGU, KUCUK_SWITCH, katalog_kaydi
+from backend.app.depo.csv_deposu import CsvDeposu
+from backend.app.servisler.kampus_servisi import KampusModeli, binalar_gorunumu
 from backend.tests.alan.test_ag_kurulumu import BINALAR, ELLE, bina
 
+KOK = Path(__file__).resolve().parents[3]
 AYAR = KampusAyarlari()
 
 
 @pytest.mark.parametrize("ad, profil", [
-    ("Makine Mühendisliği", "akademik: derslik, bölüm"), ("Teknik Bilimler MYO", "akademik: derslik, bölüm"),
-    ("Yabancı Diller Yüksekokulu", "akademik: derslik, bölüm"), ("Biyomühendislik Bölümü", "akademik: derslik, bölüm"),
-    ("Spor Bilimleri Fakültesi", "akademik: derslik, bölüm"),
+    ("Makine Mühendisliği", "akademik: bölüm, yüksekokul"), ("Teknik Bilimler MYO", "akademik: bölüm, yüksekokul"),
+    ("Yabancı Diller Yüksekokulu", "akademik: bölüm, yüksekokul"), ("Biyomühendislik Bölümü", "akademik: bölüm, yüksekokul"),
+    ("Spor Bilimleri Fakültesi", "akademik: fakülte"),
     ("FÜBAP", "akademik: birim, enstitü"), ("Fen Bilimleri Enstitüsü", "akademik: birim, enstitü"),
-    ("Morg", "akademik: sağlık"), ("Fırat üniversite hastanesi Acil servisi", "akademik: sağlık"),
+    ("Morg", "akademik: klinik, morg"), ("Hayvan Hastanesi Dölleme Kliniği", "akademik: klinik, morg"), ("Fırat üniversite hastanesi Acil servisi", "akademik: hastane"),
     ("30.Yıl Cafe", "sosyal: yeme-içme"), ("Murat Camii", "sosyal: spor, ibadet"), ("ÜNİVERSİTE EVİ", "sosyal: konaklama, bakım"),
     ("Mühendislik Kampüsü Yemekhanesi", "sosyal: yeme-içme"),                # 'mühendislik'ten önce
     ("Santral", "teknik"), ("Rektörlük Lojmanları", "konut"), ("Lojman", "konut"),
@@ -43,11 +48,24 @@ def test_kullanici_tahmini_ve_donanim():
     assert len({p.ad for p in PROFILLER}) == len(PROFILLER)
 
 
-def test_hizmet_binasi_yalniz_kucuk_sosyal_ve_teknik():
-    assert hizmet_binasi_mi("Santral", False, False) and hizmet_binasi_mi("30.Yıl Cafe", False, False)
-    assert hizmet_binasi_mi("Lojman", False, False)
-    assert not hizmet_binasi_mi("Santral", True, False) and not hizmet_binasi_mi("Merkez Yemekhane", False, True)
-    assert not any(hizmet_binasi_mi(ad, False, False) for ad in ("Makine Mühendisliği", "Kültür Park", "Rektörlük"))
+@pytest.mark.parametrize("seviye, adlar", [
+    (1, ("Tıp Fakültesi", "Rektörlük", "Bilgi İşlem Daire Başkanlığı", "Merkez Kütüphanesi", "Fırat üniversite hastanesi Acil servisi")),
+    (2, ("Makine Mühendisliği", "Teknik Bilimler MYO", "Yabancı Diller Yüksekokulu", "Fen Bilimleri Enstitüsü", "FÜBAP", "Morg",
+         "Hayvan Hastanesi Dölleme Kliniği", "Kültür Merkezi (AKM)")),
+    (3, ("Murat Camii", "Santral", "Rektörlük Konutu", "Mühendislik Kampüsü Yemekhanesi"))])
+def test_etiket_seviyesi(seviye, adlar):
+    """ADR-045. Ağ dışı bina hep 3 (adı fakülte olsa da), dağıtım switch'i olan bina hep 1."""
+    assert {etiket_seviyesi(ad, True, False) for ad in adlar} == {seviye}
+    assert {etiket_seviyesi(ad, False, False) for ad in adlar} == {3}
+    assert {etiket_seviyesi(ad, True, True) for ad in adlar} == {1}
+
+
+def test_etiket_onceligi_omurga_once():
+    """Çekirdek < dağıtım < diğerleri; API'de Fırat örneğiyle: BIDB 0, dağıtım binaları 1, geri kalanı 2."""
+    assert [etiket_onceligi(True, False), etiket_onceligi(False, True), etiket_onceligi(False, False)] == [0, 1, 2]
+    m = KampusModeli.yukle("firat", CsvDeposu(KOK / "data"))
+    oncelik = {b["kod"]: b["etiket_onceligi"] for b in binalar_gorunumu(m)}
+    assert {k for k, v in oncelik.items() if v == 0} == {"BIDB"} and {k for k, v in oncelik.items() if v == 1} == {"MUH", "TEK", "REK"}
 
 
 def test_konut_agi_ayri_blokta_kurulumda_ve_yeni_cihazda():
