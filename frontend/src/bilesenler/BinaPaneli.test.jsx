@@ -97,3 +97,21 @@ it('adsız yapı (ADR-038): başlık "Adsız yapı", sistem kodu küçük yazıl
   expect(screen.getByText('sistem kodu B012')).toBeInTheDocument()
   expect(screen.queryByText('Kod')).not.toBeInTheDocument()
 })
+
+it('3B: "Fiziksel güzergahı göster" açar/kapar; güzergâh hesaplanmamışsa kapalı; hattı olmayan binada yok', () => {
+  const degistir = vi.fn()
+  const paneli = (fiziksel) => (
+    <MemoryRouter initialEntries={['/firat-osm/3b']}>
+      <Routes><Route path="/:kampus/:sekme" element={
+        <BinaPaneli binalar={BINALAR} cihazlar={CIHAZLAR} gorunum="3B" secili="SPR" fiziksel={fiziksel} />} /></Routes>
+    </MemoryRouter>)
+  const { rerender } = render(paneli({ acik: false, varMi: true, degistir }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fiziksel güzergahı göster' }))
+  expect(degistir).toHaveBeenCalledOnce()
+  rerender(paneli({ acik: true, varMi: true, degistir }))
+  expect(screen.getByRole('button', { name: 'Fiziksel güzergahı gizle' })).toHaveAttribute('aria-pressed', 'true')
+  rerender(paneli({ acik: false, varMi: false, degistir }))
+  expect(screen.getByRole('button', { name: 'Fiziksel güzergahı göster' })).toBeDisabled()
+  rerender(paneli(null))
+  expect(screen.queryByRole('button', { name: /Fiziksel güzergahı/ })).not.toBeInTheDocument()
+})

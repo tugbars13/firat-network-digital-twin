@@ -10,7 +10,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { KAPSAM_DISI_3B, SAHNE_3B } from '../../tasarim/renkler.js'
+import { SAHNE_3B } from '../../tasarim/renkler.js'
 import { catiRengiCinsi } from '../../alan/sahne3b.js'
 
 const ONBELLEK = new WeakMap()     // parça nesnesi → {renk anahtarı: dünya koordinatında, renkli geometri}
@@ -52,9 +52,9 @@ export function binaBul(birikim, ucgen) {
 
 export default function BirlesikBinalar({ binalar, gece, onClick, onDoubleClick, onHoverDegis }) {
   const { geometri, birikim } = useMemo(() => {
-    const duvar = new THREE.Color(gece ? '#A8A397' : KAPSAM_DISI_3B)
+    const duvar = new THREE.Color(SAHNE_3B.kapsamDisiDuvar[gece ? 'gece' : 'gunduz'])
     const griCati = new THREE.Color(gece ? SAHNE_3B.kapsamDisiCati.gece : SAHNE_3B.kapsamDisiCati.gunduz)
-    const kiremitCati = new THREE.Color(gece ? '#5E4A42' : SAHNE_3B.kiremitSoluk)   // türe göre (catiRengiCinsi)
+    const kiremitCati = new THREE.Color(SAHNE_3B.kiremitSoluk[gece ? 'gece' : 'gunduz'])   // türe göre (catiRengiCinsi)
     const liste = []
     const sayim = []
     binalar.forEach((v) => {

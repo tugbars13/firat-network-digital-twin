@@ -14,7 +14,21 @@
 .lejant, .bolge-kameralari, .sahne-kontrolleri button {
   background: rgba(17, 26, 46, 0.94); border: 1px solid var(--kenar); color: var(--metin); box-shadow: var(--golge);
 }
-.lejant { position: absolute; right: 12px; top: 12px; z-index: 1000; border-radius: var(--kose); padding: 10px 12px; font-size: 12px; display: grid; gap: 5px; }
+/* Varsayılan kapalı (ADR-041): yalnız "Açıklama" başlığı; açılınca kayar kutu */
+.lejant { position: absolute; right: 12px; top: 12px; z-index: 1000; border-radius: var(--kose); font-size: 12px; max-width: 250px;
+  max-height: calc(100% - 90px); overflow-y: auto; padding: 0 12px; }
+.lejant[open] { padding-bottom: 10px; }
+.lejant summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-weight: 600; }
+.lejant summary::before { content: '▸'; margin-right: 6px; color: var(--metin-2); }
+.lejant[open] summary::before { content: '▾'; }
+.lejant > div { margin-top: 5px; }
+.lejant-kablo.lejant-kablo { display: grid; gap: 5px; padding-bottom: 8px; border-bottom: 1px solid var(--kenar); }
+.lejant-kablo p { margin: 2px 0 0; font-size: 10.5px; line-height: 1.4; color: var(--metin-2); }
+.rogar { width: 9px; height: 9px; margin: 0 6px; border-radius: 50%; background: #1B2230; border: 1.5px solid #E6EDF7; flex: none; }
+/* Parlama: yalnız opaklık değişir (yeniden boyama yok); hareket istemeyende sabit */
+.kablo-hale { opacity: 0.45; animation: kablo-parlama 3.5s ease-in-out infinite; }
+@keyframes kablo-parlama { 50% { opacity: 0.18; } }
+@media (prefers-reduced-motion: reduce) { .kablo-hale { animation: none; } }
 .lejant div { display: flex; align-items: center; gap: 8px; }
 .lejant-zemin { display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 190px; font-size: 11px; color: var(--metin-2); margin-top: 2px; }
 .lejant-zemin > span { display: inline-flex; align-items: center; gap: 4px; }
@@ -22,15 +36,16 @@
 .lejant-kaynak { font-size: 10.5px; color: var(--metin-2); max-width: 190px; line-height: 1.4; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--kenar); }
 .nokta { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
 .nokta.kare { border-radius: 2px; }
-.cizgi { width: 22px; border-top: 2.5px solid #8B9BB8; display: inline-block; }
-.cizgi.kalin { border-top: 4px solid #38BDF8; }
-.cizgi.kesik { border-top: 2.5px dashed #8B9BB8; }
+.cizgi { width: 22px; border-top: 2.5px solid #8B9BB8; display: inline-block; flex: none; }
 
 .sahne-kontrolleri { position: absolute; left: 12px; bottom: 12px; z-index: 1000; display: flex; gap: 6px; }
 .sahne-kontrolleri button { font-size: 12.5px; font-weight: 600; padding: 0 14px; min-height: var(--tiklanir); border-radius: 8px; cursor: pointer; }
 .sahne-kontrolleri button:hover { border-color: var(--vurgu); }
 
-.bolge-kameralari { position: absolute; left: 12px; top: 12px; z-index: 1000; display: flex; flex-direction: column; gap: 4px; border-radius: var(--kose); padding: 6px; }
+.sahne-duzeni { display: flex; flex-direction: column; height: 100%; }
+.sahne-duzeni > .harita { flex: 1; min-height: 0; }
+.bolge-kameralari { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 12px; border-width: 0 0 1px; box-shadow: none; }
+.atif-3b { margin-left: auto; font-size: 10.5px; color: var(--metin-2); }
 .bolge-kameralari button { border: none; background: transparent; color: var(--metin-2); font-size: 12.5px; font-weight: 600;
   padding: 0 12px; min-height: 36px; border-radius: 7px; cursor: pointer; text-align: left; white-space: nowrap; }
 .bolge-kameralari button:hover { color: var(--metin); background: var(--panel-2); }
@@ -48,6 +63,8 @@
 .leaflet-tooltip.etiket { background: transparent; border: none; box-shadow: none; font-weight: 650; font-size: 11px; color: var(--metin);
   text-shadow: 0 0 3px var(--zemin), 0 0 3px var(--zemin); padding: 0; }
 .leaflet-tooltip.etiket::before { display: none; }
+.leaflet-tooltip.etiket.ikincil { font-size: 9.5px; font-weight: 500; color: var(--metin-2); }
+.leaflet-tooltip.etiket.ikincil.secili { font-size: 11px; font-weight: 650; color: var(--metin); }
 
 /* Harita düzenleme (P5): araç düğmeleri (sol alt), mod şeridi (üst orta), taşınan binanın sürüklenebilir işareti */
 .harita-araclari { position: absolute; left: 12px; bottom: 24px; z-index: 1000; display: flex; gap: 6px; }

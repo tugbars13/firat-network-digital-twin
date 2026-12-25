@@ -5,7 +5,7 @@ import { binalar } from '../test/firat_verisi.js'
 import { halkaYerelMetre } from '../ekranlar/Sahne3B/geo3d.js'
 import { enlemBoylamMetre } from './geo.js'
 import {
-  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, hatKavisi, KUTU_CATI_ESIGI, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, gorunurEtiketler, kutuDolulugu,
+  EN_KUCUK_OLCEK, HEDEF_OLCEK, catiRengiCinsi, KUTU_CATI_ESIGI, ikiBinaMesafe, yogunOdak, kameraUzakligi, binaOlcekleri, gercekSekilMi, kutuDolulugu,
   noktaIcinde, parcaCatiCinsi, sinirHalkalari,
 } from './sahne3b.js'
 
@@ -82,22 +82,6 @@ describe('çatı: sınır kutusunu doldurmayan parçada şeklin üstüne düz', 
     expect(kutuDolulugu(L)).toBeCloseTo(700 / 1600, 6)
     expect(parcaCatiCinsi(L, 'duz')).toBe('sekil')
     expect(KUTU_CATI_ESIGI).toBe(0.95)
-  })
-})
-
-describe('etiketler: itilmez, çakışan gizlenir', () => {
-  const e = (kod, x, y, ek = {}) => ({ kod, x, y, genislik: 30, yukseklik: 16, mesafe: 1000, vurgulu: false, ...ek })
-
-  it('çakışmayan etiketlerin hepsi görünür', () => {
-    expect([...gorunurEtiketler([e('A', 100, 100), e('B', 300, 100)])].sort()).toEqual(['A', 'B'])
-  })
-
-  it('çakışan etiket itilmez, gizlenir: kameraya yakın olan kalır; seçili/üzerine gelinen her zaman görünür', () => {
-    const adaylar = [e('UZAK', 100, 100, { mesafe: 900 }), e('YAKIN', 110, 105, { mesafe: 800 })]
-    expect([...gorunurEtiketler(adaylar)]).toEqual(['YAKIN'])
-    const secili = [adaylar[0], { ...adaylar[1] }, e('S', 105, 100, { vurgulu: true })]
-    expect(gorunurEtiketler(secili).has('S')).toBe(true)
-    expect(gorunurEtiketler(secili).has('YAKIN')).toBe(false)
   })
 })
 
@@ -181,16 +165,4 @@ describe('yoğunluk odağı (açılış kamerası)', () => {
 describe('çatı rengi bina türüne göre (görsel tercih)', () => {
   it.each([['Fakülte', 'kiremit'], ['Rektörlük', 'kiremit'], ['Yurt', 'kiremit'], ['İdari', 'gri'], ['Veri merkezi', 'gri'],
     ['Belirsiz', 'gri'], [undefined, 'gri']])('%s → %s', (tur, renk) => expect(catiRengiCinsi(tur)).toBe(renk))
-})
-
-describe('hatKavisi', () => {
-  it('orta nokta çatıların üstüne mesafeyle orantılı kalkar; tepe t=0,5 noktasıdır', () => {
-    const { orta, tepe } = hatKavisi([0, 10, 0], [100, 10, 0])
-    expect(orta).toEqual([50, 44, 0])          // 10 + (20 + 100 × 0,14)
-    expect(tepe).toEqual([50, 27, 0])          // 10/4 + 44/2 + 10/4
-  })
-  it('yükselme en çok 110 m; uçlar farklı yükseklikteyse yüksek olandan ölçülür', () => {
-    const { orta } = hatKavisi([0, 5, 0], [0, 30, 5000])
-    expect(orta[1]).toBe(140)
-  })
 })

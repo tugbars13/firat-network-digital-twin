@@ -8,7 +8,6 @@ export const ETKISIZ_RENK = '#8B9BB8'
 // Ağ kapsamı dışındaki bina (ADR-035): ağ ve analiz rengi taşımaz; koyu zeminde seçilir ama durum renkleriyle karışmaz
 export const KAPSAM_DISI_RENK = '#4B5563'
 export const KAPSAM_DISI_KENAR = '#6B7280'
-export const KAPSAM_DISI_3B = '#EAE4D6'      // 3B: soluk krem (zeminin adaçayı tonundan ayrı)
 // 3B binalar için daha yumuşak, pastel tonlar (3B eklemeleri P10'da tasarım diline uyarlanacak)
 export const DURUM_RENK_3B = { ayakta: '#8FCB9F', kismi: '#E8B978', cevrimdisi: '#D98A86', yedekte: '#8FCB9F' }
 
@@ -26,11 +25,13 @@ export const CEPHE_STILLERI = [
 // çatılar koyu gri; kenar çizgisi şekilleri seçtirir. Durum rengi cepheye DURUM_KARISIM oranında karışır.
 export const SAHNE_3B = {
   gokyuzu: { gunduz: '#D3E1EE', gece: '#0F1420' },
+  etiket: { gunduz: { kutu: '#FFFFFF', yazi: '#20242B' }, gece: { kutu: '#0E1624', yazi: '#E6EDF7' } },
   zemin: { gunduz: '#B9C4AE', gece: '#4E5862' },
-  kapsamDisiCati: { gunduz: '#A39D91', gece: '#5A5F66' },   // soluk: kapsam dışı bina baştan sona sade
+  kapsamDisiDuvar: { gunduz: '#EAE4D6', gece: '#59616D' }, // gece zemine yakın: ağ binaları ve kemerler öne çıksın
+  kapsamDisiCati: { gunduz: '#A39D91', gece: '#4A515C' },   // soluk: kapsam dışı bina baştan sona sade
   cati: { gunduz: '#737A82', gece: '#2A2E34' },
   kiremit: '#A9573A',                                     // kiremit türleri (alan/sahne3b.js: catiRengiCinsi)
-  kiremitSoluk: '#B98670',                                // kapsam dışı binada kiremit (soluk)
+  kiremitSoluk: { gunduz: '#B98670', gece: '#54494A' },    // kapsam dışı binada kiremit (soluk)
   kenar: '#3C424A',
 }
 export const DURUM_KARISIM = 0.38

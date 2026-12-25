@@ -13,6 +13,7 @@
 // Neden elle? Aynı veri her zaman aynı resmi verir (jüriye anlatması ve test etmesi kolay); bağımlılık yok.
 // Bedeli: kablo çakışmalarını en aza indirmez (dagre/elk bunu yapar; gerekirse grup içi için elk, ADR-027).
 import { kapsamdaMi } from './ag_kapsami.js'
+import { kabloCinsi } from './kablo_renkleri.js'
 
 export const OLCU = {
   cihaz: { g: 172, y: 52 },
@@ -283,8 +284,7 @@ function kenar(id, a, b, hatlar, apTarafi, { turu, mutlak, ebeveyn, spof }) {
  * kesikli: yedek hat; spof: tek hata noktası (kırmızı).
  */
 export function kabloStili(baglanti, spof = false) {
-  const ad = (baglanti.kablo_turu ?? '').toLocaleLowerCase('tr-TR')
-  const cins = ad.includes('tek modlu') ? 'tek-modlu' : ad.includes('çok modlu') ? 'cok-modlu' : ad.includes('bakır') ? 'bakir' : 'bilinmiyor'
+  const cins = kabloCinsi(baglanti.kablo_turu)
   const hiz = baglanti.hiz_gbps ?? 0
   const kalinlik = hiz >= 40 ? 4 : hiz >= 10 ? 2.5 : 1.25
   return { cins, kalinlik, kesikli: !!baglanti.yedek, spof }

@@ -739,3 +739,40 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
 - **Bedeli:** Yolun altında kanal olduğu varsayılır. Bina girişi bilinmediğinden en yakın yola inilir; bu yol binanın ters tarafındaysa güzergâh gereğinden uzun çıkar (EGT–TEK, KUT–TEK). Haritada çizilmemiş yaya yolları kullanılamaz. Kampüs içini yeğlemek yolları birleştirebilir: TIP'in iki hattının ortak yolu 72 m'den 586 m'ye çıktı. `srlg` sütunu ve SRLG arıza senaryoları değişmedi; ortak yol yalnız uyarıdır. Yeni eklenen kablo, servis yeniden çalıştırılana kadar K9 uzunluğundadır.
 - **Sonuç (`firat-osm`):** 24 hat, 17.266 → 22.193 m. Cezasız 5 hat 2.805 m dışarıdaydı; cezalı 3 hat 1.422 m (MUH–BIDB çifti ve MUH–TEK, her biri 474 m): yol verisinde MUH ile ana kampüs arasında kampüs içi geçiş yok.
 - **Bulgu: çekirdekler aynı binada.** İki çekirdek switch de BIDB'de olduğu için her dağıtım switch'inin birincil ve yedek çekirdek hattı aynı kanalı baştan sona paylaşır (MUH 1.405 m, TEK 1.011 m, REK 120 m). Tek bir kazı dağıtımın iki çekirdek hattını birden koparabilir; iki kablo burada gerçek yedeklilik değildir. **Senaryo B** (ikinci çekirdek Kütüphane'de) bu riski azaltır: aynı yöntemle hesaplanan ortak yol MUH'ta 850 m, TEK'te 143 m, REK'te 0 m olur. MUH'ta sıfırlanmaz, çünkü iki hat da aynı dış yoldan geçmek zorundadır.
+
+## ADR-041 · Kablo görünümü: renk = kablo türü, yol = güzergâh (25 Aralık)
+
+> 3B çizimi, varsayılan renk ve 3B'deki bina içi kablolar ADR-042 ile değişti. 2B'nin yol çizimi, kablo türü renkleri ve sade paneller geçerlidir.
+
+- **Bağlam:** 2B'de hatlar düz çizgi, 3B'de çatıdan çatıya kavisti; ADR-040'ın güzergâhı görünmüyordu. Danışman geri bildirimi: görünüm kalabalık, etiketler üst üste.
+- **Seçenekler:** (a) rengi role göre vermek (birincil mavi, yedek yeşil); (b) rengi kablo türüne göre vermek, rolü çizgi stiliyle göstermek.
+- **Karar:** (b).
+  - **Renk:** OS2 sarı, OM4 turkuaz (TIA-598), bakır gri (tasarım varsayımı). Birincil düz, yedek kesikli. Simülasyonda kopan hat kırmızı, trafiğin geçtiği yedek yol parlak. Tek kaynak `frontend/src/alan/kablo_renkleri.js`; 2B, 3B ve açıklama kutusu oradan okur.
+  - **Yol:** `alan/kablo_yolu.js` (saf) yolu, hattın durumunu, ortak parçaları ve rögarları bir kez hesaplar; 2B ve 3B aynı sonucu çizer. Güzergâhı olmayan hat (Fırat örnek kampüsü) düz çizgidir. Aynı yolu paylaşan aynı roldeki hatlar bir kez çizilir; yedek 6 m yana kaydırılır (okunurluk, gerçek konum değil).
+  - **Sadelik:** bina içi kablolar yalnız bina seçilince ve şematik görünür. Kapsam dışı binaların etiketi yalnız yakınlaşınca, küçük ve soluk. Açıklama kutusu kapalı başlar. 3B'de bölge düğmeleri sahnenin üstünde ayrı şerittedir; atıf (ODbL) da orada her zaman görünür.
+  - **Hareket:** parlama yalnız opaklık, ışık akışı yalnız konum değiştirir. `prefers-reduced-motion` açıksa ikisi de durur, 3B kamera uçmadan yerine geçer.
+- **Gerekçe:** Renk tek bir anlam taşır. Görünüm kararı saf fonksiyonda olduğu için tarayıcısız test edilir ve iki görünüm ayrışmaz.
+- **Bedeli:** TIA-598 kılıf renkleri bina içi kablolar içindir; dış ortam kabloları genelde siyahtır. Binalar arası OS2'nin sarısı bu yüzden kablonun gerçek dış rengini değil **türünü** anlatır. Ortak yolda kaç kablo olduğu çizgiden okunmaz (üzerine gelince hat bilgisi görünür). Rögarlar yol kavşağından türetilir, bina içi yerleşim şematiktir; ikisi de gerçek konum değildir. Mantıksal ekran kendi renklerini korur (tek modlu mavi, çok modlu mor).
+
+## ADR-042 · 3B'de ışık kemerleri; fiziksel güzergâh istenince (25 Aralık)
+
+- **Bağlam:** 3B'de yolu izleyen çizgiler hangi binanın hangisine bağlı olduğunu göstermiyordu: hatlar aynı yolda üst üste biniyordu. Yol bilgisi 2B'de zaten var.
+- **Seçenekler:** (a) 3B'de yol çizgisinde kalmak; (b) mantıksal bağlantıyı kemerle, yolu yalnız istenince göstermek.
+- **Karar:** (b).
+  - **Kemer:** yalnız binalar arası hatlar, çatıdan çatıya ikinci dereceden Bezier; tepe yüksekliği mesafenin 0,24'ü. Aynı iki bina arasındaki ikinci hat yana açılır. Kalınlık = kapasite (40G kalın, 10G ince). Birincil düz, yedek kesikli ve soluk.
+  - **Renk:** varsayılan nötr açık mavi. Bina seçilince onun hatları kablo türü rengini (TIA-598) alır, diğerleri solar. Simülasyonda kopan kırmızı, trafiği taşıyan yedek parlak. 2B aynı kuralı kullanır.
+  - **Fiziksel güzergâh:** seçili binada paneldeki düğmeyle zemine iner; birincil ve yedeğin ortak yolu kırmızı gölge ve "ortak N m". Güzergâhı hesaplanmamış kampüste düğme kapalıdır.
+  - **Gece** 3B'nin varsayılanıdır; kapsam dışı binalar zemine yakın tondadır (etiketleri: ADR-043).
+  - Bütün sabitler `alan/kablo_renkleri.js`'te; kemer geometrisi `alan/kemer.js`, ortak kanal `alan/kablo_yolu.js: ortakKanallar`, çizim `Sahne3B/Kemerler3B.jsx`.
+- **Gerekçe:** Mantıksal bağlantı ile fiziksel yol iki ayrı sorudur; ayrı gösterilince ikisi de okunur. Ortak kanal, iki kemer ayrı göründüğü hâlde tek kazının ikisini birden koparabileceğini gösterir.
+- **Bedeli:** Kemer çizimi küçük bir özel gölgelendirici (shader) gerektirir; hazır çizgide parlama ve saydam ek yerleri düzgün çıkmıyordu. Ortak metre arayüzde de hesaplanır (gölge için geometri gerekir): kural 18 ile aynı sonucu verdiğini `e2e/kablo_gorunumu.spec.js` altı uyarının hepsinde denetler. Gündüz görünümünde ışık açık zeminde seçilmediği için kemerler koyu mavidir. Kemer yüksekliği ve parlama görsel tercihtir, ölçü değildir.
+
+## ADR-043 · Bina etiketleri: ağ adları her zaman, diğer adlar yakınlaşınca (25 Aralık)
+
+- **Bağlam:** ADR-042'de 3B'de ağ binası olmayanların adı tümüyle kaldırılmıştı; elle verilen 33 ad kaybolmuş sanıldı (veritabanında tamdı). 3B çakışan ağ adlarını gizliyor, 2B üst üste çiziyordu.
+- **Karar:** 2B ve 3B aynı saf kuralı kullanır (`alan/etiket_yerlesimi.js`).
+  - Ağ binasının adı her zaman görünür; çakışırsa yukarı kayar (3B'de ince çizgiyle binasına bağlı kalır).
+  - Diğer adlı bina yakınlaşınca, küçük ve soluk görünür (2B: yakınlık düzeyi 17; 3B: kameraya 1.700 m); yer yoksa gizlenir. Seçilince her zaman görünür.
+  - "Adsız yapı"nın etiketi ve üzerine gelince çıkan ipucu yoktur. Seçilen binanın adı panelde yazar.
+- **Seçenekler:** çakışanı gizlemek (ad kaybolur) ya da üst üste bırakmak (okunmaz).
+- **Bedeli:** Kayan etiket binasından uzaklaşır; 2B'de bağlantı çizgisi yoktur. Eşikler görsel tercihtir.

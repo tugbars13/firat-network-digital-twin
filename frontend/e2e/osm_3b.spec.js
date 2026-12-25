@@ -1,7 +1,7 @@
 // 3B sahnesi, OSM'den aktarılan kampüs (firat-osm, SQL sunucusu 8002; hiçbir şey yazmaz). 13 Aralık düzeltmeleri:
 //   - ağ bölgeleri (ADR-039) + "Tüm kampüs"; kapsam dışı yapılar için "Diğer" düğmesi yok
 //   - zemin kampüs sınırı şeklinde (data-zemin="sinir"), dev kare değil
-//   - yalnız adlı binaların etiketi; adsız yapı seçiliyken ve yakındayken de etiketsiz (ADR-038)
+//   - ağ binalarının adı her zaman, diğer adlar yakınlaşınca (ADR-043); adsız yapı seçiliyken ve yakındayken de etiketsiz (ADR-038)
 // firat-osm geliştirme veritabanında yoksa (içe aktarılmamışsa) ya da Docker kapalıysa atlanır.
 import { expect, test } from '@playwright/test'
 
@@ -10,13 +10,14 @@ const gorunurler = async (page) => ((await page.locator('.harita[data-zemin]').g
   .split(',').filter(Boolean)
 const adli = (ad) => ad !== 'Adsız yapı'
 
-test('firat-osm 3B: ağ bölgeleri, sınır zemini, yalnız adlı binalar etiketli', async ({ page, request }) => {
+test('firat-osm 3B: ağ bölgeleri, sınır zemini, ağ binaları hep, diğer adlar yakında etiketli', async ({ page, request }) => {
   const s = await (await request.get(`${API}/saglik`)).json()
   test.skip(s.veritabani !== 'erişilebilir', 'Veritabanı kapalı (Docker): atlandı')
   const kampusler = await (await request.get(`${API}/kampusler`)).json()
   test.skip(!kampusler.some((k) => k.kod === 'firat-osm'), 'firat-osm içe aktarılmamış: atlandı')
   const binalar = await (await request.get(`${API}/kampusler/firat-osm/binalar`)).json()
   const adlilar = binalar.filter((b) => adli(b.ad)).map((b) => b.kod)
+  const agBinalari = binalar.filter((b) => b.ag_kapsaminda).map((b) => b.kod)
   const adsiz = binalar.find((b) => !adli(b.ad)).kod
   expect(adlilar.length).toBeGreaterThan(0)
 
@@ -24,14 +25,17 @@ test('firat-osm 3B: ağ bölgeleri, sınır zemini, yalnız adlı binalar etiket
   await page.goto('/firat-osm/3b')
   await expect(page.locator('.bolge-kameralari button')).toHaveText(['Doğu', 'Orta', 'Batı', 'Tüm kampüs'])
   await expect(page.locator('.harita[data-zemin]')).toHaveAttribute('data-zemin', 'sinir')
-  await expect.poll(async () => (await gorunurler(page)).length, { timeout: 15000 }).toBeGreaterThan(0)
-  const uzak = await gorunurler(page)
-  expect(uzak.every((k) => adlilar.includes(k))).toBe(true)      // adsız bina uzaktan etiketlenmez
+  // Uzaktan: ağ binalarının HEPSİ görünür (çakışan yukarı kayar), diğer adlar henüz yok (ADR-043)
+  await expect.poll(async () => (await gorunurler(page)).sort(), { timeout: 15000 }).toEqual([...agBinalari].sort())
+
+  await page.locator('.bolge-kameralari button', { hasText: 'Batı' }).click()       // bölge görünümü yeterince yakın: diğer adlar da çıkar
+  await expect.poll(async () => (await gorunurler(page)).filter((k) => !agBinalari.includes(k)).length, { timeout: 15000 }).toBeGreaterThan(5)
 
   expect(binalar.some((b) => /^Bina \d+$/.test(b.ad))).toBe(false)
 
-  await page.goto(`/firat-osm/3b?secili=${adlilar[0]}`)            // yakınlaşınca seçilenin etiketi var, adsız komşuların yok
-  await expect.poll(async () => gorunurler(page), { timeout: 15000 }).toContain(adlilar[0])
+  await page.goto(`/firat-osm/3b?secili=KUT`)            // yakınlaşınca seçilenin etiketi var, adsız komşuların yok
+  await expect.poll(async () => gorunurler(page), { timeout: 15000 }).toContain('KUT')
+  await expect.poll(async () => (await gorunurler(page)).some((k) => !agBinalari.includes(k)), { timeout: 15000 }).toBe(true)
   expect((await gorunurler(page)).every((k) => adlilar.includes(k))).toBe(true)
   await page.goto(`/firat-osm/3b?secili=${adsiz}`)                 // adsız seçilince: panelde sistem kodu, sahnede etiket yok
   await expect(page.getByText(`sistem kodu ${adsiz}`)).toBeVisible()

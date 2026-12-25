@@ -27,9 +27,9 @@ export default defineConfig({
   reporter: [['list']],
   use: { browserName: 'chromium', actionTimeout: 10_000 },
   projects: [
-    { name: 'okuma', testIgnore: /(yazma|simulasyon|osm_3b|eslesme)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
+    { name: 'okuma', testIgnore: /(yazma|simulasyon|osm_3b|eslesme|kablo_gorunumu)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5174' } },
     // SQL sunucusu: yazma testi (firat-deneme) ve simülasyon testi (korunan firat; yazmaz, 403 almadığını gösterir)
-    { name: 'yazma', testMatch: /(yazma|simulasyon|osm_3b|eslesme)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
+    { name: 'yazma', testMatch: /(yazma|simulasyon|osm_3b|eslesme|kablo_gorunumu)\.spec\.js/, use: { baseURL: 'http://127.0.0.1:5175' } },
   ],
   webServer: [
     sunucu(8001, 'csv'), vite(5174, 'http://127.0.0.1:8001'),

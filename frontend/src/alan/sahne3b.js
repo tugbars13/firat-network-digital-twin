@@ -118,24 +118,6 @@ export function parcaCatiCinsi(disYerel, binaCinsi) {
   return kutuDolulugu(disYerel) >= KUTU_CATI_ESIGI ? binaCinsi : 'sekil'
 }
 
-/**
- * Hangi etiketler görünür? Etiket hep kendi binasının üstünde durur; çakışan etiket itilmez, gizlenir.
- * Girdi: [{kod, x, y (ekran px), genislik, yukseklik (px), mesafe (m), vurgulu}] (ekran dışı olanlar ve adsız yapılar
- * verilmez: adsız yapının etiketi yoktur, alan/bina_adi.js).
- * Sıra: vurgulu (seçili ya da üzerine gelinen) her zaman görünür; sonra kameraya yakın olan önce. Önceki bir etiketle çakışan gizlenir.
- * Çıktı: görünür kodların kümesi.
- */
-export function gorunurEtiketler(adaylar) {
-  const sira = [...adaylar].sort((a, b) => Number(b.vurgulu) - Number(a.vurgulu) || a.mesafe - b.mesafe)
-  const yerlesen = []
-  for (const e of sira) {
-    const cakisir = yerlesen.some((y) => Math.abs(e.x - y.x) < (e.genislik + y.genislik) / 2
-      && Math.abs(e.y - y.y) < (e.yukseklik + y.yukseklik) / 2)
-    if (!cakisir || e.vurgulu) yerlesen.push(e)
-  }
-  return new Set(yerlesen.map((e) => e.kod))
-}
-
 /** Nokta poligonun içinde mi (ışın yöntemi). Ağaçları kampüs sınırının içine koymak için. */
 export function noktaIcinde([x, y], halka) {
   let ic = false
@@ -237,19 +219,4 @@ export const KIREMIT_TURLERI = new Set(['Fakülte', 'Rektörlük', 'Yurt'])
 /** 'kiremit' | 'gri'. Örnek: catiRengiCinsi('Fakülte') → 'kiremit'; catiRengiCinsi('Belirsiz') → 'gri' */
 export function catiRengiCinsi(tur) {
   return KIREMIT_TURLERI.has(tur) ? 'kiremit' : 'gri'
-}
-
-/**
- * 3B hattın kavisi (Hat.jsx çizer): iki çatı noktası arasında ikinci derece Bezier; orta kontrol noktası, mesafeyle
- * orantılı yükseklikte (en çok 110 m) binaların üstüne kalkar. Saf: three.js yok, Vitest ile sınanır.
- * tepe: kavisin t = 0,5 noktası (= p1/4 + orta/2 + p2/4). Test kancası (Sahne3B: hatEkranKonumlari) hattın ekrandaki yerini
- * buradan bulur: Playwright tuvalde hatta tıklayabilsin.
- * Örnek: hatKavisi([0,10,0], [100,10,0]) → { orta: [50, 44, 0], tepe: [50, 27, 0] }
- */
-export function hatKavisi(p1, p2) {
-  const uzaklik = Math.hypot(p2[0] - p1[0], p2[2] - p1[2])
-  const yukselme = Math.min(110, 20 + uzaklik * 0.14)
-  const orta = [(p1[0] + p2[0]) / 2, Math.max(p1[1], p2[1]) + yukselme, (p1[2] + p2[2]) / 2]
-  const tepe = orta.map((o, i) => p1[i] / 4 + o / 2 + p2[i] / 4)
-  return { orta, tepe }
 }

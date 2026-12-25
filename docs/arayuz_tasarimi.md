@@ -144,6 +144,7 @@ SPOF olan cihaz ya da kablo **kırmızı halka** ile işaretlenir.
 - Eklenecekler: durum renkleri, arızada kırmızı, binaya tıkla → yan panel ~~+ basit cihaz ekleme formu~~.
 - **Kırpıldı (8 Aralık, Tuğba): 3B'de basit cihaz ekleme formu.** Proje kuralı: **düzenleme yalnız 2B'de (Mantıksal, Harita); 3B görüntülemedir.** 3B yan panelinde yazma düğmesi (Düzenle / Taşı / Sil, cihaz ekleme) yoktur; yerine aynı seçimle Harita'yı açan "Harita'da düzenle" bağlantısı vardır. Gerekçe: tek düzenleme yeri kullanıcıya ve teste sadelik getirir; 3B sahnesi ağır (başsız tarayıcıda yazılımla çizilen WebGL ana iş parçacığını meşgul ediyor, P5b'de 3B'deki düzenleme e2e adımı zamanlamaya bağlı düştü). Simülasyon ("Arızalı yap") yazma değildir, 3B'de kalır.
 - Katlara ayırma: zaman kalırsa.
+- **Kablolar (25 Aralık, ADR-041, ADR-042):** 2B'de yol güzergâhı boyunca; 3B'de çatıdan çatıya ışık kemeri, yol yalnız "Fiziksel güzergahı göster" ile. Varsayılan nötr açık mavi, bina seçilince kablo türü rengi (OS2 sarı), yedek kesikli. 3B gece açılır. Mantıksal ekranın renkleri (bölüm 1) değişmedi.
 
 ### 4.7 Taslaklar (H4)
 

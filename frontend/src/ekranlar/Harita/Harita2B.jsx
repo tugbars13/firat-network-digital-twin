@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { IKINCIL_YAKINLIK_2B, etiketYerlesimi } from '../../alan/etiket_yerlesimi.js'
 import L from 'leaflet'
 import '../gorunum.css'
 import { MapContainer, TileLayer, CircleMarker, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
@@ -7,6 +8,8 @@ import { overtureAtifMetni } from '../../alan/harita_sekli.js'
 import { adsizMi, binaEtiketi } from '../../alan/bina_adi.js'
 import { kapsamdaMi } from '../../alan/ag_kapsami.js'
 import { konum, zeminTercihiOku, zeminTercihiYaz } from '../../alan/harita_duzenleme.js'
+import { BinaIci, BinalarArasi } from './Kablolar2B.jsx'
+import KabloLejanti from '../../bilesenler/KabloLejanti.jsx'
 import { geometriPoligonlari } from '../../alan/harita_sekli.js'
 
 // Zemin (K14, 7 Aralık): varsayılan karosuz koyu zemin. OSM karosu isteğe bağlı bir katmandır; CSS filtresiyle
@@ -20,9 +23,8 @@ const SEKILSIZ_RENK = '#A78BFA'
 const ADAY_RENK = '#F472B6'
 // Kampüs sınırı (ADR-034): yeşil çizgi. Durum yeşilinden (#34D399, bina dolgusu) ayrı, daha koyu bir ton: sınır binayla karışmasın
 const SINIR_RENK = '#22C55E'
-// Koyu zemin renkleri (P5; açık karo için seçilen #2F4B7C ve #111 koyu zeminde kayboluyordu). Binalar arası hatlar
-// tek modlu fiberdir: Mantıksal'daki kablo dili gibi mavi (tasarim/degiskenler.css --vurgu); bina hattı gri.
-const HAT_RENK = { cekirdek: '#38BDF8', bina: '#8B9BB8', secili: '#E6EDF7', kenar: '#0B1220' }
+// Bina kenarları. Kablo renkleri burada değil: alan/kablo_renkleri.js
+const KENAR_RENK = { veriMerkezi: '#38BDF8', secili: '#E6EDF7', kenar: '#0B1220' }
 // Taşınan binanın sürüklenebilir işareti (Leaflet DivIcon: görünüm CSS'te, .tasima-isaret)
 const TASIMA_IKONU = L.divIcon({ className: 'tasima-isaret', iconSize: [26, 26] })
 
@@ -70,14 +72,6 @@ function TiklamaDinle({ aktif, onTik }) {
   return null
 }
 
-// Aynı iki bina arasındaki yedek hat, birincilin üstüne binmesin diye biraz kaydırılır
-function kaydir([a, b], miktar) {
-  const dy = b[0] - a[0], dx = b[1] - a[1]
-  const n = Math.hypot(dx, dy) || 1
-  const oy = (-dx / n) * miktar, ox = (dy / n) * miktar
-  return [[a[0] + oy, a[1] + ox], [b[0] + oy, b[1] + ox]]
-}
-
 // Harita açılınca bütün binalar ekrana sığacak şekilde yakınlaşır. Yalnız BİR kez (bina listesi ilk geldiğinde):
 // P5'ten beri her yazma listeyi yeniler; her seferinde yeniden sığdırmak, bina ekleyen/taşıyan kullanıcının baktığı
 // yeri değiştirir (ve animasyon sürerken taşıma işareti tutulamazdı). Kampüs değişince MapContainer yeniden kurulur.
@@ -117,24 +111,54 @@ function BoyutIzle() {
   return null
 }
 
+// Kapsam dışı adlı binaların etiketi yalnız yakınlaşınca görünür (alan/etiket_yerlesimi.js)
+function YakinlikIzle({ onDegis }) {
+  const map = useMapEvents({ zoomend: () => onDegis(map.getZoom() >= IKINCIL_YAKINLIK_2B) })
+  useEffect(() => { onDegis(map.getZoom() >= IKINCIL_YAKINLIK_2B) }, [map, onDegis])
+  return null
+}
+
+// Çakışan etiketleri 3B ile aynı kuralla yerleştirir. Etiketleri Leaflet çizer ve `transform` ile konumlar; kayma ayrı bir CSS
+// özelliğiyle (`translate`) verilir, birbirlerini bozmazlar. Her çizimden ve yakınlaştırmadan sonra bir kez ölçülür.
+function EtiketYerlesimi() {
+  const map = useMap()
+  const yerlestir = useCallback(() => {
+    const etiketler = [...map.getPane('tooltipPane').querySelectorAll('.etiket.kalici')]
+    etiketler.forEach((el) => { el.style.translate = ''; el.style.visibility = '' })
+    const adaylar = etiketler.map((el, i) => {
+      const k = el.getBoundingClientRect()
+      return { kod: i, x: k.left + k.width / 2, y: k.top + k.height / 2, genislik: k.width, yukseklik: k.height, mesafe: i,
+        vurgulu: el.classList.contains('secili'), ikincil: el.classList.contains('ikincil') }
+    })
+    const yer = etiketYerlesimi(adaylar)
+    etiketler.forEach((el, i) => { if (yer.has(i)) el.style.translate = `0 ${-yer.get(i)}px`; else el.style.visibility = 'hidden' })
+  }, [map])
+  useEffect(() => { const k = requestAnimationFrame(yerlestir); return () => cancelAnimationFrame(k) })
+  useMapEvents({ zoomend: () => requestAnimationFrame(yerlestir) })
+  return null
+}
+
 // Simülasyon (P4): simAktif iken etkilenmeyen (ayakta) binalar sönük gri, yedeğe geçenler yeşil + kalın kenar,
 // devreye giren yedek hatlar (yedekHatlar, /senaryo yanıtından) yeşil ve kalın. Hesap yok: durum() yanıttan okur.
 //
 // Düzenleme (P5): duzen = {yazilabilir, ekleModu, tasima: {kod, yer} | null, ekleBasla, noktaSecildi, tasimaSurukle,
 // tasimaKaydet, vazgec} (durum GorunumDuzeni'nde). Taşırken yalnız bina noktası sürüklenir; Kaydet'e kadar gerçek veri
 // değişmez (eski yer soluk kalır, hatlar yerinde). sekilsiz: şekli olmayan binaların kodları (Set).
-export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
-  simAktif = false, yedekHatlar = [], sekilsiz = new Set(), sekiller = {}, sinir = null, osmAtif = false, overtureAtif = null,
+// kablo: {hatlar, cizgiler, rogarlar} yerel metrede (alan/kablo_yolu.js); latLng onu Leaflet'e çevirir. binaIci: seçili binanın şeması
+export default function Harita2B({ binalar, kablo, latLng, binaIci = null, kopan, secili, setSecili, toggleKopan, durum, merkez, veriMerkezi,
+  simAktif = false, sekilsiz = new Set(), sekiller = {}, sinir = null, osmAtif = false, overtureAtif = null,
   duzen = null, eslesme = null, onayKarti = null, onayDugmesi = null }) {
   const [osm, setOsm] = useState(() => zeminTercihiOku(globalThis.localStorage))
   const osmDegistir = () => { zeminTercihiYaz(globalThis.localStorage, !osm); setOsm(!osm) }
   const tasima = duzen?.tasima ?? null
+  const [yakin, setYakin] = useState(false)
   return (
     <div className={`harita ${duzen?.ekleModu ? 'ekle-modu' : ''}`}>
       <MapContainer center={merkez} zoom={16} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
         {osm && <TileLayer className="osm-koyu" attribution={OSM_ATIF} url={OSM_KARO} maxZoom={19} />}
         <Sigdir binalar={binalar} />
         <BoyutIzle />
+        <YakinlikIzle onDegis={setYakin} />
         {eslesme && <EslesmeOdagi aday={sekiller[eslesme.adayKod] ?? null} enlem={eslesme.enlem} boylam={eslesme.boylam} />}
         <TiklamaDinle aktif={!!duzen?.ekleModu} onTik={(yer) => duzen.noktaSecildi(yer)} />
         <OsmAtfi gerekli={osmAtif || !!sinir} />
@@ -143,29 +167,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           <Polygon positions={geometriPoligonlari(sinir.geometry) ?? []} interactive={false} className="kampus-siniri"
             pathOptions={{ color: SINIR_RENK, weight: 2.5, opacity: 0.9, fill: false }} />
         )}
-        {hatlar.map((l) => {
-          const k = kopan.includes(l.kod)
-          const yedek = l.yedek
-          const devrede = yedekHatlar.includes(l.kod)
-          const cekirdek = l.tur === 'DIST_CORE'
-          const yol = kaydir([binaYeri[l.a], binaYeri[l.b]], yedek ? 0.00008 : 0)
-          return (
-            <Polyline key={l.kod} positions={yol}
-              pathOptions={{
-                color: k ? '#D9534F' : devrede ? DURUM_RENK.yedekte : cekirdek ? HAT_RENK.cekirdek : HAT_RENK.bina,
-                weight: devrede ? 5 : cekirdek ? 4 : 2.5, opacity: k || devrede ? 0.95 : simAktif ? 0.35 : 0.75,
-                dashArray: k ? '2 7' : yedek ? '7 6' : null,
-              }}
-              eventHandlers={{ click: () => toggleKopan(l.kod) }}>
-              <Tooltip sticky>
-                <b>{l.kod}</b> · {l.kaynak} → {l.hedef}<br />
-                {cekirdek ? 'Dağıtım–çekirdek' : 'Bina hattı'} · {yedek ? 'yedek' : 'birincil'} · {l.hiz_gbps} Gbps
-                {l.uzunluk_m ? ` · ~${l.uzunluk_m} m (tahmini)` : ''}<br />
-                <i>{k ? 'Tıkla: hattı onar' : 'Tıkla: hattı kopar'}</i>
-              </Tooltip>
-            </Polyline>
-          )
-        })}
+        <BinalarArasi kablo={kablo} latLng={latLng} kopan={kopan} toggleKopan={toggleKopan} />
         {binalar.filter((b) => sekilsiz.has(b.kod)).map((b) => (
           <CircleMarker key={`sekilsiz-${b.kod}`} center={[b.enlem, b.boylam]} radius={Math.min(7 + b.ap / 8, 15) + 6}
             className={`sekilsiz-isaret sekilsiz-${b.kod}`} interactive={false}
@@ -179,14 +181,15 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           // bu yüzden key durumla değişir ve işaret yeni sınıfla yeniden kurulur
           // Seçim ve simülasyon renkleri şekle de nokta işaretine de aynı kuralla uygulanır (13 Aralık)
           const stil = {
-            color: secili === b.kod ? HAT_RENK.secili : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? HAT_RENK.cekirdek : HAT_RENK.kenar,
+            color: secili === b.kod ? KENAR_RENK.secili : d === 'yedekte' ? DURUM_RENK.yedekte : b.kod === veriMerkezi ? KENAR_RENK.veriMerkezi : KENAR_RENK.kenar,
             weight: secili === b.kod ? 3.5 : d === 'yedekte' ? 4 : b.kod === veriMerkezi ? 3 : 1.5,
             fillColor: disarida ? KAPSAM_DISI_RENK : etkisiz ? ETKISIZ_RENK : DURUM_RENK[d],
           }
           if (disarida && secili !== b.kod) { stil.color = KAPSAM_DISI_KENAR; stil.weight = 1 }
           const sinif = `bina-isaret bina-${b.kod} ${disarida ? 'kapsam-disi' : `durum-${etkisiz ? 'etkisiz' : d}`}`
-          // Etiket her zaman ad (kod yalnız panelde); adsız yapıda yalnız üzerine gelince (ADR-038)
-          const etiketKalici = !adsizMi(b)
+          // Etiket her zaman ad (kod yalnız panelde); adsız yapıda etiket de ipucu da yok (ADR-038, ADR-043)
+          const etiketKalici = !adsizMi(b) && (!disarida || yakin || secili === b.kod)
+          const etiketSinifi = `etiket ${etiketKalici ? 'kalici' : ''} ${disarida ? 'ikincil' : ''} ${secili === b.kod ? 'secili' : ''}`
           const sekil = sekiller[b.kod]
           const aday = eslesme?.adayKod === b.kod
           if (aday) { stil.color = ADAY_RENK; stil.fillColor = ADAY_RENK; stil.weight = 5 }
@@ -198,9 +201,9 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
               <Polygon key={`${b.kod}-${d}-${simAktif}-${aday}`} positions={sekil} className={`${sinif} bina-sekli ${aday ? 'eslesme-adayi' : ''}`}
                 pathOptions={{ ...stil, fillOpacity: disarida ? 0.55 : etkisiz ? 0.35 : 0.8 }}
                 eventHandlers={{ click: tikla }}>
-                <Tooltip key={etiketKalici ? 'k' : 'g'} direction="center" permanent={etiketKalici} className="etiket">
-                  {etiket ?? b.ad}
-                </Tooltip>
+                {etiket && <Tooltip key={etiketSinifi} direction="center" permanent={etiketKalici} className={etiketSinifi}>
+                  {etiket}
+                </Tooltip>}
               </Polygon>
             )
           }
@@ -209,11 +212,13 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
               radius={Math.min(7 + b.ap / 8, 15)} className={sinif}
               pathOptions={{ ...stil, fillOpacity: etkisiz ? 0.45 : 0.95 }}
               eventHandlers={{ click: tikla }}>
-              <Tooltip direction="top" offset={[0, -8]} permanent={etiketKalici} className="etiket">{etiket ?? b.ad}</Tooltip>
+              {etiket && <Tooltip key={etiketSinifi} direction="top" offset={[0, -8]} permanent={etiketKalici} className={etiketSinifi}>{etiket}</Tooltip>}
             </CircleMarker>
           )
         })}
-        {tasima && <TasimaIsareti tasima={tasima} ad={binaEtiketi(binalar.find((b) => b.kod === tasima.kod)) ?? 'Adsız yapı'} onSurukle={duzen.tasimaSurukle} />}
+        {binaIci && <BinaIci sema={binaIci} latLng={latLng} />}
+        <EtiketYerlesimi />
+        {tasima && <TasimaIsareti tasima={tasima} ad={binaEtiketi(binalar.find((b) => b.kod === tasima.kod)) ?? 'Yeni yer'} onSurukle={duzen.tasimaSurukle} />}
       </MapContainer>
       {onayKarti}
       <div className={`harita-araclari ${onayKarti ? 'onayda' : ''}`}>
@@ -242,15 +247,14 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
           <button onClick={duzen.vazgec}>Vazgeç</button>
         </div>
       )}
-      <div className="lejant">
+      <details className="lejant">
+        <summary>Açıklama</summary>
+        <KabloLejanti gorunum="2B" simAktif={simAktif} />
         <div><span className="nokta" style={{ background: DURUM_RENK.ayakta }} />Ayakta</div>
         <div><span className="nokta" style={{ background: DURUM_RENK.kismi }} />Kısmi</div>
         <div><span className="nokta" style={{ background: DURUM_RENK.cevrimdisi }} />Çevrimdışı</div>
         {simAktif && <div><span className="nokta" style={{ background: DURUM_RENK.yedekte, outline: `2px solid ${DURUM_RENK.yedekte}` }} />Yedeğe geçti</div>}
         {simAktif && <div><span className="nokta" style={{ background: ETKISIZ_RENK }} />Etkilenmedi</div>}
-        <div><span className="cizgi kalin" />Dağıtım–çekirdek</div>
-        <div><span className="cizgi" />Bina hattı (birincil)</div>
-        <div><span className="cizgi kesik" />Yedek hat</div>
         {Object.keys(sekiller).length > 0 && (
           <div><span className="nokta kare" style={{ background: DURUM_RENK.ayakta }} />Bina şekli (tıkla: seç)</div>
         )}
@@ -258,7 +262,7 @@ export default function Harita2B({ binalar, hatlar, binaYeri, kopan, secili, set
         {sekilsiz.size > 0 && (
           <div><span className="nokta" style={{ outline: `2px dashed ${SEKILSIZ_RENK}`, outlineOffset: 2 }} />Şekilsiz bina (3B'de kutu)</div>
         )}
-      </div>
+      </details>
     </div>
   )
 }

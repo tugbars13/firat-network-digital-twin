@@ -4,6 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBaglantilar, useBinalar, useBinaSekilleri, useBinaTurleri, useCihazlar, useEslesme, useKampusSiniri, useKampusZemini, useTumBaglantilar, useYazilabilir }
   from '../api/sorgular.js'
+import { binaIciSema, cizgiler, hatDurumu, hatYolu, ortakKanallar, rogarlar } from '../alan/kablo_yolu.js'
+import { enlemBoylamMetre, metreEnlemBoylam } from '../alan/geo.js'
+import { kapsamdaMi } from '../alan/ag_kapsami.js'
 import { uclar } from '../api/uclar.js'
 import { hataGosterimi } from '../alan/hata_esleme.js'
 import { binaBosMu, binaDegisenAlanlar, binaGovdesi, binaSilmeOnayi, sekilsizBinalar, tasimaGovdesi } from '../alan/harita_duzenleme.js'
@@ -23,6 +26,8 @@ import Harita2B from './Harita/Harita2B.jsx'
 import Sahne3B from './Sahne3B/Sahne3B.jsx'
 import s from './GorunumDuzeni.module.css'
 
+const BINA_ICI_YARICAP_M = 14      // bina içi şemasının yarıçapı (görsel tercih; gerçek yerleşim değil)
+
 export default function GorunumDuzeni({ gorunum }) {
   const kampus = useKampus()
   const [seciliKod, setSecili] = useSecili()
@@ -34,7 +39,8 @@ export default function GorunumDuzeni({ gorunum }) {
   const qCihazlar = useCihazlar(kampus)
   const qBaglantilar = useBaglantilar(kampus)
   const qSekiller = useBinaSekilleri(kampus)
-  const qTumBaglantilar = useTumBaglantilar(kampus, { yalnizOnbellek: true })
+  // Bütün bağlantılar yalnız Harita'da bina seçilince (bina içi kablolar) istenir; önbellekteyse hemen kullanılır
+  const qTumBaglantilar = useTumBaglantilar(kampus, { yalnizOnbellek: !seciliKod || gorunum === '3B' })
   const qSinir = useKampusSiniri(kampus)
   const qZemin = useKampusZemini(kampus, gorunum === '3B')
   // Şekiller 13 Aralık'tan beri Harita'da da çizilir (ADR-034): iki görünüm de şekilleri bekler. Sınır beklenmez ve
@@ -160,6 +166,35 @@ export default function GorunumDuzeni({ gorunum }) {
   const secili = useMemo(() => (hat3B ? null : seciliBinasi(seciliKod, binalar, cihazlar, qTumBaglantilar.data)),
     [hat3B, seciliKod, binalar, cihazlar, qTumBaglantilar.data])
 
+  // --- kablolar (ADR-041): yol ve durum bir kez hesaplanır; 2B yolu, 3B kemeri aynı durumla çizer. Yerel metre; orijin 3B ile aynı.
+  const orijin = useMemo(() => binalar.find((b) => b.kod === turetilmis.veriMerkezi) ?? binalar[0] ?? null, [binalar, turetilmis.veriMerkezi])
+  const yollar = useMemo(() => (orijin ? turetilmis.hatlar : [])
+    .map((hat) => ({ hat, yol: hatYolu(hat, turetilmis.binaYeri, ([boylam, enlem]) => enlemBoylamMetre(enlem, boylam, orijin)) }))
+    .filter((h) => h.yol), [turetilmis, orijin])
+  const kablo = useMemo(() => {
+    const d = { kopan: sim.kopan, arizali: sim.arizali, kopanCihazlar: sim.sonuc?.kopan_cihazlar, yedekHatlar: sim.sonuc?.devreye_giren_yedekler,
+      simAktif: simulasyonAktif(sim), secili: kapsamdaMi(binalar.find((b) => b.kod === secili)) ? secili : null, seciliHat: hat3B?.kod ?? null }
+    const hatlar = yollar.map((h) => ({ ...h, durum: hatDurumu(h.hat, d) }))
+    return { hatlar, cizgiler: cizgiler(hatlar), rogarlar: rogarlar(yollar.map((h) => h.yol)) }
+  }, [yollar, sim, binalar, secili, hat3B])
+  const binaIci = useMemo(() => {
+    const b = binalar.find((x) => x.kod === secili)
+    if (!b || !orijin || !qTumBaglantilar.data) return null
+    const sema = binaIciSema(secili, cihazlar, qTumBaglantilar.data, enlemBoylamMetre(b.enlem, b.boylam, orijin), BINA_ICI_YARICAP_M)
+    return sema.dugumler.length ? sema : null
+  }, [secili, binalar, cihazlar, qTumBaglantilar.data, orijin])
+  // 3B "Fiziksel güzergahı göster" (ADR-042): seçili binanın hatları zeminde; düğme başka bina seçilince de açık kalır
+  const [fizikselAcik, setFizikselAcik] = useState(false)
+  useEffect(() => { setFizikselAcik(false) }, [kampus])
+  const binaHatlari = useMemo(() => (secili ? kablo.hatlar.filter(({ hat }) => hat.a === secili || hat.b === secili) : []), [kablo, secili])
+  const guzergahVar = binaHatlari.some(({ hat }) => hat.guzergah)
+  const fiziksel = useMemo(() => {
+    if (!fizikselAcik || !guzergahVar) return null
+    const cizilen = binaHatlari.filter(({ hat }) => hat.guzergah)
+    return { bina: secili, cizgiler: cizgiler(cizilen), ortaklar: ortakKanallar(cizilen) }
+  }, [fizikselAcik, guzergahVar, binaHatlari, secili])
+  const latLng = useCallback((p) => metreEnlemBoylam(p, orijin), [orijin])
+
   // Senaryo hesabının hatası (ör. bilinmeyen cihaz kodu: 400) artık simülasyon şeridinde bildirilir (her sekmede, bir kez)
 
   if (hata) {
@@ -171,17 +206,17 @@ export default function GorunumDuzeni({ gorunum }) {
   const ortak = {
     binalar, hatlar: turetilmis.hatlar, kopan: sim.kopan, secili, setSecili,
     toggleKopan: sim.hatDegistir, durum: sim.binaDurumu, veriMerkezi: turetilmis.veriMerkezi,
-    // P4: simülasyonda etkilenmeyen binalar sönük, devreye giren yedek hatlar vurgulu (yanıttan, hesap yok)
-    simAktif: simulasyonAktif(sim), yedekHatlar: sim.sonuc?.devreye_giren_yedekler ?? [],
+    // P4: simülasyonda etkilenmeyen binalar sönük (yanıttan, hesap yok); hatların durumu kablo içinde
+    simAktif: simulasyonAktif(sim), kablo,
   }
   return (
     <div className={s.duzen}>
       <div className={s.gorunum}>
         {gorunum === '3B'
-          ? <Sahne3B {...ortak} seciliHat={hat3B?.kod ?? null} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
-              overtureAtif={turetilmis.overtureAtif}
+          ? <Sahne3B {...ortak} binaSekilleri={qSekiller.data} omurgaRenk={turetilmis.omurgaRenk}
+              overtureAtif={turetilmis.overtureAtif} fiziksel={fiziksel}
               kameraKumeleri={turetilmis.kameraKumeleri} sinir={qSinir.data ?? null} zemin={qZemin.data ?? null} />
-          : <Harita2B key={kampus} {...ortak} binaYeri={turetilmis.binaYeri} merkez={turetilmis.merkez}
+          : <Harita2B key={kampus} {...ortak} binaIci={binaIci} latLng={latLng} merkez={turetilmis.merkez}
               sekilsiz={turetilmis.sekilsiz} sekiller={turetilmis.sekiller} osmAtif={turetilmis.osmAtif}
               overtureAtif={turetilmis.overtureAtif} sinir={qSinir.data ?? null} duzen={duzen}
               eslesme={soru && { adayKod: aday?.kod ?? null, enlem: soru.enlem, boylam: soru.boylam,
@@ -201,6 +236,7 @@ export default function GorunumDuzeni({ gorunum }) {
       </div>
       {panelAcik && <BinaPaneli binalar={binalar} cihazlar={cihazlar} gorunum={gorunum} secili={secili} seciliHat={hat3B}
         sekilKaynagi={turetilmis.sekilKaynagi}
+        fiziksel={gorunum === '3B' && binaHatlari.length > 0 ? { acik: fizikselAcik && guzergahVar, varMi: guzergahVar, degistir: () => setFizikselAcik((a) => !a) } : null}
         yazilabilir={yazilabilir} tasiniyor={tasima?.kod ?? null} onTasi={tasimaBasla} onSil={binaSil}
         onDuzenle={(kod) => { const b = binalar.find((x) => x.kod === kod); if (b) setBinaForm({ bina: b, alanHatalari: {} }) }} />}
       {binaForm && (

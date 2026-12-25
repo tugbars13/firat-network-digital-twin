@@ -43,8 +43,9 @@ function HatBilgisi({ hat, sim }) {
   )
 }
 
+// fiziksel (yalnız 3B, hattı olan bina): {acik, varMi, degistir}; varMi false ise düğme kapalı (güzergâhı hesaplanmamış kampüs)
 export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliHat = null, sekilKaynagi = {}, yazilabilir = false, tasiniyor = null,
-  onTasi = () => {}, onSil = () => {}, onDuzenle = () => {} }) {
+  fiziksel = null, onTasi = () => {}, onSil = () => {}, onDuzenle = () => {} }) {
   const sim = useSimulasyon()
   const kampus = useKampus()
   const { sonuc, arizali, kopan } = sim
@@ -110,6 +111,13 @@ export default function BinaPaneli({ binalar, cihazlar, gorunum, secili, seciliH
               </button>
               <button className={`${s.ikincil} ${s.tehlike}`} onClick={() => onSil(bina.kod)}>Sil</button>
             </div>
+          )}
+          {fiziksel && (
+            <p className={s.eylemler}>
+              <button className={fiziksel.acik ? s.birincil : s.ikincil} aria-pressed={fiziksel.acik} disabled={!fiziksel.varMi} onClick={fiziksel.degistir}
+                title={fiziksel.varMi ? 'Bu binanın kabloları yol güzergahı boyunca zeminde gösterilir' : 'Bu kampüste kablo güzergahı hesaplanmamış'}>
+                {fiziksel.acik ? 'Fiziksel güzergahı gizle' : 'Fiziksel güzergahı göster'}</button>
+            </p>
           )}
           <dl className={s.bilgi}>
             {!adsizMi(bina) && <><dt>Kod</dt><dd><code>{bina.kod}</code></dd></>}

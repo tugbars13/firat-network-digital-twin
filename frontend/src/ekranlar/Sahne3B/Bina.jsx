@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { kodHash, sinirKutusu } from './geo3d.js'
 import { catiRengiCinsi } from '../../alan/sahne3b.js'
-import { DURUM_KARISIM, DURUM_RENK_3B, KAPSAM_DISI_3B, SAHNE_3B } from '../../tasarim/renkler.js'
+import { DURUM_KARISIM, DURUM_RENK_3B, SAHNE_3B } from '../../tasarim/renkler.js'
 
 const DURUM_HALKA = { ayakta: '#4FAE6C', kismi: '#E08E2E', cevrimdisi: '#D1453B', yedekte: '#4FAE6C' }
 const CAM_RENK = '#9FC3D9'
@@ -16,7 +16,7 @@ const TONOZ_RENK = '#6E7780'
 
 /** Cephe rengi: krem taban; kapsamdaki binada durum rengi DURUM_KARISIM oranında karışır, kapsam dışında soluk krem. */
 export function cepheRengi(veri) {
-  if (veri.kapsamda === false) return KAPSAM_DISI_3B
+  if (veri.kapsamda === false) return SAHNE_3B.kapsamDisiDuvar.gunduz
   const c = new THREE.Color(veri.cepheStili.duvar)
   c.lerp(new THREE.Color(DURUM_RENK_3B[veri.durum] ?? DURUM_RENK_3B.ayakta), DURUM_KARISIM)
   return `#${c.getHexString()}`
