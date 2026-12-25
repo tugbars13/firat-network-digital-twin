@@ -25,9 +25,16 @@ def test_hiz_metin_float_decimal_ayni_sonuc():
         assert kablo_turu_sec("ACCESS_RING", hiz, True, KABLO_TURLERI)["ad"] == "Çok modlu fiber OM4 10G (bina içi)"
 
 
-def test_ilk_eslesen_kimlik_sirasi_genel_once():
-    ozel = {**TOHUM[3], "ad": "Kampüse özel OS2 10G (binalar arası)"}
-    assert kablo_turu_sec("BUILDING_UPLINK", 10, False, TOHUM + [ozel])["ad"] == TOHUM[3]["ad"]
+def test_kampuse_ozel_tur_genelden_once_esitlikte_ilk_kayit():
+    ozel = {**TOHUM[3], "ad": "Kampüse özel OS2 10G (binalar arası)", "genel": False}
+    assert kablo_turu_sec("BUILDING_UPLINK", 10, False, TOHUM + [ozel])["ad"] == ozel["ad"]
+    ikinci_genel = {**TOHUM[3], "ad": "İkinci OS2 10G (binalar arası)"}
+    assert kablo_turu_sec("BUILDING_UPLINK", 10, False, TOHUM + [ikinci_genel])["ad"] == TOHUM[3]["ad"]
+
+
+@pytest.mark.parametrize("uzunluk, ad", [(None, "OM4"), ("", "OM4"), ("400", "OM4"), (401, "OS2")])
+def test_bina_ici_om4_sinirini_asarsa_os2(uzunluk, ad):
+    assert ad in kablo_turu_sec("ACCESS_RING", 10, True, TOHUM, uzunluk)["ad"]
 
 
 def test_uygun_tur_yoksa_hata():

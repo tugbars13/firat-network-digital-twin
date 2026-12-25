@@ -259,7 +259,7 @@ def _yaz(oturum: Session, klasor: Path, kod: str, ad: str, taslak_klasoru: Path 
         ayni_bina = cihaz_binasi[l["kaynak_kod"]] == cihaz_binasi[l["hedef_kod"]]
         baglanti_nesneleri.append(Baglanti(
             kampus_id=kampus.id, kaynak_cihaz_id=cihaz_id[l["kaynak_kod"]], hedef_cihaz_id=cihaz_id[l["hedef_kod"]],
-            kablo_turu_id=kablo_id[kablo_turu_adi(l["tur"], l["hiz_gbps"], ayni_bina)], **alanlar))
+            kablo_turu_id=kablo_id[kablo_turu_adi(l["tur"], l["hiz_gbps"], ayni_bina, l["uzunluk_m"])], **alanlar))
     oturum.add_all(baglanti_nesneleri)
     oturum.flush()
 

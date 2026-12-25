@@ -72,6 +72,8 @@ describe('genel kampüs (Fırat dışı)', () => {
     expect(kameraKumeleri(bolgesiz.map(({ bolge, ...x }) => x))).toEqual({ kumeler: [], acilis: null })
     expect(kameraKumeleri([{ ...bolgesiz[0], bolge: 'Kuzey' }, bolgesiz[2]]).kumeler.map((k) => k.anahtar))
       .toEqual(['Diğer', 'Kuzey'])
+    expect(kameraKumeleri([{ ...bolgesiz[0], bolge: 'Kuzey' }, { ...bolgesiz[2], ag_kapsaminda: false }]).kumeler)
+      .toEqual([{ anahtar: 'Kuzey', etiket: 'Kuzey', kodlar: ['A'] }])
   })
   it('renk sabitleri değişmedi', () => {
     expect(OMURGA_RENK).toEqual({ veriMerkezi: '#4A3FBF', dagitim: '#1F7A6B' })

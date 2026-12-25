@@ -53,9 +53,11 @@ const uzaklik2 = (a, b) => (a.enlem - b.enlem) ** 2 + (a.boylam - b.boylam) ** 2
  * - `acilis`: veri merkezini içeren küme (eski açılış görünümüyle aynı); veri merkezi yoksa ilk küme.
  * - Hiçbir binada bölge yoksa (ör. OSM'den aktarılan kampüs) küme yoktur: ekranda yalnız "Tüm kampüs" düğmesi
  *   kalır (eskiden bütün binalar tek bir "Diğer" kümesine düşüyor ve "Tüm kampüs"ün kopyası bir düğme çıkıyordu).
+ * - Ağ kapsamı dışındaki bölgesiz yapı kümeye girmez (25 Aralık): firat-osm'de 312 yapılık "Diğer" düğmesi çıkardı.
  * Dönüş: { kumeler: [{anahtar, etiket, kodlar}], acilis }
  */
-export function kameraKumeleri(binalar) {
+export function kameraKumeleri(hepsi) {
+  const binalar = hepsi.filter((b) => b.bolge || b.ag_kapsaminda !== false)
   if (!binalar.some((b) => b.bolge)) return { kumeler: [], acilis: null }
   const vm = veriMerkeziBinasi(binalar)
   const gruplar = new Map()

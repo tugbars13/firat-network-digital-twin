@@ -269,6 +269,15 @@ class SqlDeposu:
             s.refresh(nesne)
             return katalog_kaydi(nesne)
 
+    def kablo_turu_ekle(self, kayit: dict[str, Any]) -> None:
+        """Bu kampüse ÖZEL kablo türü (ADR-039); aynı adlı tür zaten görünüyorsa dokunmaz (tekrarı zararsız).
+        Sürüm artmaz: katalog topoloji değildir (katalog_ekle ile aynı karar)."""
+        if any(k["ad"] == kayit["ad"] for k in self.kablolar()):
+            return
+        with Session(self.motor) as s:
+            s.add(KabloTuru(kampus_id=self.kampus_id, fiyat_kaynagi=FIYAT_KAYNAGI, **kayit))
+            s.commit()
+
     def cihaz_modelleri(self) -> dict[str, str]:
         """Cihaz kodu → katalog modeli (cihaz.katalog_id üzerinden)."""
         with Session(self.motor) as s:
@@ -326,6 +335,11 @@ class SqlDeposu:
             # Hata değil yok sayma, çünkü iki CSV arasındaki farktan gelen taslakta (H4) bu sütunlar
             # bir cihaz/bağlantı değişikliğinin SONUCU olarak değişmiş görünür; asıl değişiklik oradadır.
             d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k not in HESAPLANAN_SUTUNLAR})
+        elle = None
+        if varlik == "bina" and d.veri and "elle_degerler" in d.veri:
+            # CSV sütunu değil, bina.elle_degerler (ADR-019, ADR-039); "ek"e düşmesin
+            elle = d.veri["elle_degerler"]
+            d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k != "elle_degerler"})
         model = None
         if varlik == "cihaz" and d.veri and "model" in d.veri:
             # "model" satır sütunu değil, katalog seçimi: cihaz.katalog_id'ye yazılır ("ek"e düşmesin)
@@ -344,6 +358,7 @@ class SqlDeposu:
                 # İşaret tur'dan türer (içe aktarmadaki kuralın aynısı); ikinci veri merkezini kural
                 # (TekVeriMerkezi, 409) yakalar, kısmi benzersiz indeks son savunma hattıdır (UNIQUE → 409).
                 kayit["veri_merkezi_mi"] = kayit.get("tur") == VERI_MERKEZI_TURU
+                kayit["elle_degerler"] = elle
             s.add(tablo(kampus_id=self.kampus_id, **kayit))
         elif d.islem == "guncelle":
             nesne = self._bul(s, varlik, d.kod)
@@ -367,6 +382,8 @@ class SqlDeposu:
                 nesne.sekil = sekli_yukselt(nesne.sekil, eski_kat, nesne.kat)
             if varlik == "bina" and "tur" in (d.veri or {}):
                 nesne.veri_merkezi_mi = nesne.tur == VERI_MERKEZI_TURU
+            if elle is not None:
+                nesne.elle_degerler = elle
             if model is not None:
                 nesne.katalog_id = self._katalog_id(s, nesne.tur, model)
             if varlik == "cihaz" and "building_id" in (d.veri or {}):
@@ -458,7 +475,7 @@ class SqlDeposu:
             or_(KabloTuru.kampus_id.is_(None), KabloTuru.kampus_id == self.kampus_id)).order_by(KabloTuru.id)))
         try:
             secilen = kablo_turu_sec(kayit["tur"], kayit["hiz_gbps"], len(binalar) == 1,
-                                     [{"ad": k.ad, "ortam": k.ortam, "hiz_gbps": k.hiz_gbps, "id": k.id} for k in kablolar])
+                                     [kablo_kaydi(k) | {"id": k.id} for k in kablolar], kayit.get("uzunluk_m"))
         except ValueError as h:
             raise GecersizIstek(f"kablo türü tanımlı değil: {h}") from None
         return secilen["id"]

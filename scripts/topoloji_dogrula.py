@@ -312,7 +312,8 @@ def physical_scenarios(ctxA, ctxB):
 # ---------------------------------------------------------------------------
 # 5) Yeni testler (T16–T23; T22 kaldırıldı)
 # ---------------------------------------------------------------------------
-def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
+def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC, reg=True):
+    """reg=False: Fırat'a özgü beklenen sayılar (733, 108, 8, 13.517) aranmaz, yalnız genel koşullar (genel_testler)."""
     T = []
     add = lambda name, ok, detail="": T.append(dict(test=name, sonuc="BAŞARILI" if ok else "BAŞARISIZ", ayrinti=detail))
     devs, links = ctx.devices, ctx.links
@@ -328,7 +329,7 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     srv_up = Counter(l["source_device"] for l in links if l["link_type"] == "SERVER_UPLINK")
     ss_dual = all({l["target_device"] for l in links if l["link_type"] == "SERVER_UPLINK" and l["source_device"] == d["device_id"]} == set(ctx.cores) for d in ss)
     add("T16 SERVER_SWITCH ve ACCESS ayrımı (2/3/109/2/617 = 733)",
-        got == exp and sum(types.values()) == 733 and not acc_bidb and not ss_bad and ss_dual,
+        (not reg or (got == exp and sum(types.values()) == 733)) and not acc_bidb and not ss_bad and ss_dual,
         f"bulunan: {got}, toplam {sum(types.values())}; {dc}'de ACCESS: {acc_bidb or 'yok'}; hatalı SS: {ss_bad or 'yok'}; SS iki çekirdeğe bağlı: {ss_dual}")
 
     # T17 Halka (eski STACK) bağlantı türü tutarlılığı
@@ -352,7 +353,7 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
             if not (g.number_of_nodes() == n and all(dg == 2 for _, dg in g.degree()) and nx.is_connected(g)):
                 shape_err.append(f"{b}: tek halka değil")
     add("T17 Bina içi halka tutarlılığı (STACK yok, aynı bina, n switch'te n bağlantı, tek döngü, toplam 108)",
-        not stack and not bad_end and not shape_err and len(ring) == EXPECTED_RING,
+        not stack and not bad_end and not shape_err and (not reg or len(ring) == EXPECTED_RING),
         f"STACK: {len(stack)}; ACCESS_RING: {len(ring)} (beklenen {EXPECTED_RING}); uç hatası: {bad_end or 'yok'}; biçim hatası: {shape_err or 'yok'}")
 
     # T18 Yedeklilik sınıflandırması
@@ -361,7 +362,7 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     hatdag = {x["bina"] for x in RB if x["sinif"] == "Hat + dağıtım + çekirdek yedekli"}
     robust = set(SC["S6_ikili_ariza"]["tek_arizaya_dayanikli_binalar"])
     add("T18 Yedeklilik sınıflandırması (8 yedek hatlı bina = hat+dağıtım yedekli; 9 dayanıklı = 8 + BIDB)",
-        yedek_rule == set(back) == hatdag and len(hatdag) == 8 and robust == hatdag | {ctx.veri_merkezi},
+        yedek_rule == set(back) == hatdag and (not reg or len(hatdag) == 8) and robust == hatdag | {ctx.veri_merkezi},
         f"kural (K7): {sorted(yedek_rule)}; YEDEK hattı olan: {sorted(back)}; testle yedekli: {sorted(hatdag)}; tek arızaya dayanıklı: {sorted(robust)}")
 
     # T19 Fiziksel ortak arıza senaryosu
@@ -391,8 +392,8 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     k9_missing = [l["link_id"] for l in links if l["length_basis"].startswith("K9") and not l["fiber_length_m"]]
     len_wo_k9 = [l["link_id"] for l in links if l["fiber_length_m"] and not l["length_basis"].startswith("K9")]
     ok20 = (cat["bina_birincil"] == FB["eski_bilesen"]["bina_birincil"] and cat["bina_yedek"] == FB["eski_bilesen"]["bina_yedek"]
-            and cat["bina_birincil"] + cat["bina_yedek"] == OLD_FIBER_M
-            and sum(cat.values()) == FB["toplam_m"] == OLD_FIBER_M + cat["dagitim_cekirdek_birincil"] + cat["dagitim_cekirdek_yedek"] + cat["veri_merkezi"]
+            and (not reg or cat["bina_birincil"] + cat["bina_yedek"] == OLD_FIBER_M)
+            and sum(cat.values()) == FB["toplam_m"] == cat["bina_birincil"] + cat["bina_yedek"] + cat["dagitim_cekirdek_birincil"] + cat["dagitim_cekirdek_yedek"] + cat["veri_merkezi"]
             and not k9_missing and not len_wo_k9)
     add("T20 Fiber uzunluğu bileşenleri toplamla tutarlı (13.517 + dağıtım–çekirdek = toplam; uzunluk yalnız K9 hatlarında)",
         ok20, f"birincil {cat['bina_birincil']} + yedek {cat['bina_yedek']} = {cat['bina_birincil'] + cat['bina_yedek']}; "
@@ -451,6 +452,35 @@ def audit2_tests(ctx, ctxB, FB, RB, PH, CAP, SC):
     add("T23 Senaryo B envanteri A ile aynı (yalnızca CS02'nin binası ve ilgili uzunluklar değişir)",
         ida == idb and la == lb and moved == ["BIDB-CS02"], f"cihaz: {len(idb)}, bağlantı: {len(lb)}; binası değişen: {moved}")
     return T
+
+
+# Fırat'a özgü testler: T13 toplamlar; T19 ve T23 Senaryo B karşılaştırması. Adlarında geçen Fırat sayıları
+# (733, 108, 8, 13.517) genel çalıştırmada aranmaz (reg=False).
+YALNIZ_FIRAT = ("T13", "T19", "T23")
+
+
+def genel_testler(ctx):
+    """Herhangi bir kampüse uygulanabilen testler (25 Aralık, ADR-039): 22 testin 19'u + SRLG tanımlı mı."""
+    S = scenarios(ctx)
+    yok = dict(cevrimdisi=[], transit=[])      # T19 (Senaryo B) aşağıda elenir; hesabı boş olayla geçer
+    PH = dict(olaylar=[dict(olay="BIDB binası", A=yok, B=yok)])
+    T = [dict(t, test=f"T{i} {t['test']}") for i, t in enumerate(structural_tests(ctx), 1)]
+    T += audit2_tests(ctx, ctx, fiber_breakdown(ctx), redundancy_per_building(ctx), PH, capacity_ext(ctx), S,
+                      reg=False)
+    T = [t for t in T if t["test"].split(" ")[0] not in YALNIZ_FIRAT]
+    bos = [l["link_id"] for l in ctx.links if not l["srlg"]]
+    return T + [dict(test="T19g Her bağlantının SRLG'si var", sonuc="BAŞARISIZ" if bos else "BAŞARILI", ayrinti=f"SRLG'siz: {bos or 'yok'}")]
+
+
+def genel_calistir(klasor):
+    """--genel <klasör>: başka kampüsün CSV'leri; rapor dosyası YAZMAZ (asıl rapor Fırat'ı anlatır)."""
+    depo = CsvDeposu(Path(klasor))
+    T = genel_testler(Ctx(depo.binalar(), depo.cihazlar(), depo.baglantilar()))
+    for t in T:
+        print(f"{'ok ' if t['sonuc'] == 'BAŞARILI' else 'HATA'} {t['test']} | {t['ayrinti'][:160]}")
+    kalan = sum(t["sonuc"] != "BAŞARILI" for t in T)
+    print(f"Genel test: {len(T) - kalan}/{len(T)} başarılı (Fırat'a özgü {', '.join(YALNIZ_FIRAT)} uygulanmadı)")
+    return 1 if kalan else 0
 
 
 # ---------------------------------------------------------------------------
@@ -647,6 +677,8 @@ def report(T, S, SP, ctx, FB, RB, PH, CAP, FBb):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--genel":
+        sys.exit(genel_calistir(sys.argv[2]))
     depo = CsvDeposu(ROOT / "data")
     bld, devices, links = depo.binalar(), depo.cihazlar(), depo.baglantilar()
     ctx = Ctx(bld, devices, links)

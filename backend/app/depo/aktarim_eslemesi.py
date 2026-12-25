@@ -183,6 +183,12 @@ KABLO_TURLERI: list[dict[str, Any]] = [
 ]
 
 
+# Kampüse özel eklenen kablo (ADR-039): genel tohumda DEĞİL, çünkü Fırat örnek kampüsünün AP kabloları Cat6'dır ve
+# değişmez. Sınır: 100 m kanal = 90 m kalıcı bağlantı + 10 m ara kablo (docs/kaynaklar.md). Fiyat tasarım varsayımı.
+CAT6A_POE: dict[str, Any] = dict(ad="Bakır Cat6A PoE 1G", ortam="bakır", hiz_gbps=Decimal(1),
+                                 metre_fiyati=Decimal("35.00"), sabit_maliyet=Decimal("200.00"), azami_uzunluk_m=100)
+
+
 KATALOG_ALANLARI = ("model", "tur", "port_sayisi", "port_hizi_gbps", "uplink_sayisi", "uplink_hizi_gbps",
                     "birim_fiyat", "para_birimi", "fiyat_kaynagi")
 
@@ -212,6 +218,7 @@ def kablo_kaydi(k: Any) -> dict[str, Any]:
         kayit[a] = None if kayit[a] is None else float(kayit[a])
     kayit["para_birimi"] = kayit["para_birimi"] or "TRY"
     kayit["fiyat_kaynagi"] = kayit["fiyat_kaynagi"] or FIYAT_KAYNAGI
+    kayit["genel"] = al("kampus_id") is None      # seçimde kampüse özel tür önce gelir (alan/kablo_turu.py)
     return kayit
 
 
@@ -224,10 +231,10 @@ def katalog_modeli(cihaz_turu: str) -> str:
     raise AktarimHatasi(f"'{cihaz_turu}' türü için katalogda model yok")
 
 
-def kablo_turu_adi(baglanti_turu: str, hiz_gbps: Decimal, ayni_bina: bool) -> str:
+def kablo_turu_adi(baglanti_turu: str, hiz_gbps: Decimal, ayni_bina: bool, uzunluk_m: int | None = None) -> str:
     """Bağlantının kablo türü adı, sentetik tohum listesinden (içe aktarma). Kural alan/kablo_turu.py'dedir
     (2 Aralık'ta tek kaynağa taşındı); burada yalnız tohum listesi verilir ve hata AktarimHatasi'na çevrilir."""
     try:
-        return kablo_turu_sec(baglanti_turu, hiz_gbps, ayni_bina, KABLO_TURLERI)["ad"]
+        return kablo_turu_sec(baglanti_turu, hiz_gbps, ayni_bina, KABLO_TURLERI, uzunluk_m)["ad"]
     except ValueError as h:
         raise AktarimHatasi(str(h)) from None

@@ -94,12 +94,13 @@ class AgModeli:
         if bilinmeyen:
             raise ValueError(f"bilinmeyen varlık: {sorted(bilinmeyen)}")
         modeller, degisiklikler = _modelleri_ayir(self.cihaz_modelleri, degisiklikler)
+        elle_degerler, degisiklikler = _elle_degerleri_ayir(self.elle_degerler, degisiklikler)
         yeni = {}
         for varlik, anahtar in VARLIK_ANAHTARI.items():
             bunlar = [d for v, d in degisiklikler if v == varlik]
             yeni[varlik] = farki_uygula(self.satirlar(varlik), bunlar, anahtar) if bunlar else self.satirlar(varlik)
         kodlar = {b["kod"] for b in yeni["bina"]}
-        elle = {k: v for k, v in self.elle_degerler.items() if k in kodlar}   # silinen binanınki düşer
+        elle = {k: v for k, v in elle_degerler.items() if k in kodlar}   # silinen binanınki düşer
         ara = AgModeli(yeni["bina"], yeni["cihaz"], yeni["baglanti"], self.ayar, elle, self.katalog, modeller,
                        self.kablolar)
         if self.ayar is None:
@@ -134,7 +135,8 @@ class AgModeli:
         binasi = self._cihaz_binasi
         try:
             return kablo_turu_sec(l["link_type"], l["bandwidth_gbps"],
-                                  binasi.get(l["source_device"]) == binasi.get(l["target_device"]), self.kablolar)
+                                  binasi.get(l["source_device"]) == binasi.get(l["target_device"]), self.kablolar,
+                                  l.get("fiber_length_m"))
         except (ValueError, KeyError):
             return None
 
@@ -225,6 +227,19 @@ class AgModeli:
             "asiri_abonelik_20_1": len(self.asiri_abonelik),
             "cevrimdisi_bina": sum(1 for b in self.ctx.impact()["cevrimdisi"] if b not in self.kapsam_disi),
         }
+
+
+def _elle_degerleri_ayir(elle: dict[str, dict[str, int]], degisiklikler: Sequence[VarlikDegisikligi]
+                         ) -> tuple[dict[str, dict[str, int]], list[VarlikDegisikligi]]:
+    """Bina değişikliklerindeki "elle_degerler" anahtarını satırdan ayırır (ADR-039; "model" ile aynı yaklaşım):
+    satır topoloji.csv biçiminde kalır, SqlDeposu aynı anahtarı bina.elle_degerler sütununa yazar."""
+    yeni, temiz = dict(elle), []
+    for varlik, d in degisiklikler:
+        if varlik == "bina" and d.veri and "elle_degerler" in d.veri:
+            yeni[d.kod] = d.veri["elle_degerler"]
+            d = Degisiklik(d.islem, d.kod, {k: v for k, v in d.veri.items() if k != "elle_degerler"})
+        temiz.append((varlik, d))
+    return yeni, temiz
 
 
 def _modelleri_ayir(modeller: dict[str, str], degisiklikler: Sequence[VarlikDegisikligi]

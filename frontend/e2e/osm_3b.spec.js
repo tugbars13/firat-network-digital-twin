@@ -1,5 +1,5 @@
 // 3B sahnesi, OSM'den aktarılan kampüs (firat-osm, SQL sunucusu 8002; hiçbir şey yazmaz). 13 Aralık düzeltmeleri:
-//   - bölgesi olmayan kampüste yalnız "Tüm kampüs" düğmesi
+//   - ağ bölgeleri (ADR-039) + "Tüm kampüs"; kapsam dışı yapılar için "Diğer" düğmesi yok
 //   - zemin kampüs sınırı şeklinde (data-zemin="sinir"), dev kare değil
 //   - yalnız adlı binaların etiketi; adsız yapı seçiliyken ve yakındayken de etiketsiz (ADR-038)
 // firat-osm geliştirme veritabanında yoksa (içe aktarılmamışsa) ya da Docker kapalıysa atlanır.
@@ -10,7 +10,7 @@ const gorunurler = async (page) => ((await page.locator('.harita[data-zemin]').g
   .split(',').filter(Boolean)
 const adli = (ad) => ad !== 'Adsız yapı'
 
-test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, yalnız adlı binalar etiketli', async ({ page, request }) => {
+test('firat-osm 3B: ağ bölgeleri, sınır zemini, yalnız adlı binalar etiketli', async ({ page, request }) => {
   const s = await (await request.get(`${API}/saglik`)).json()
   test.skip(s.veritabani !== 'erişilebilir', 'Veritabanı kapalı (Docker): atlandı')
   const kampusler = await (await request.get(`${API}/kampusler`)).json()
@@ -22,7 +22,7 @@ test('firat-osm 3B: yalnız Tüm kampüs, sınır zemini, yalnız adlı binalar 
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/firat-osm/3b')
-  await expect(page.locator('.bolge-kameralari button')).toHaveText(['Tüm kampüs'])
+  await expect(page.locator('.bolge-kameralari button')).toHaveText(['Doğu', 'Orta', 'Batı', 'Tüm kampüs'])
   await expect(page.locator('.harita[data-zemin]')).toHaveAttribute('data-zemin', 'sinir')
   await expect.poll(async () => (await gorunurler(page)).length, { timeout: 15000 }).toBeGreaterThan(0)
   const uzak = await gorunurler(page)

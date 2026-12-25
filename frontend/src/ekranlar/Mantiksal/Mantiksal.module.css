@@ -12,7 +12,9 @@
 :global(.react-flow__node.kaynakDolu) .cihaz { border-color: var(--durum-hata); box-shadow: 0 0 0 2px var(--durum-hata); }
 .neden { padding: 8px 14px; border-radius: var(--kose); background: var(--panel); border: 1px solid var(--durum-hata);
   color: var(--metin); font-size: 13px; box-shadow: var(--golge); }
-.palet { width: 210px; max-height: calc(100% - 260px); overflow-y: auto; padding: 8px; border-radius: var(--kose);
+/* Yükseklik ekrana göre (vh): kapsayıcı panelin yüksekliği belirsiz olduğu için % işlemiyordu; uzun katalogda palet ekrandan
+   taşıyor, modeller sekme çubuğunun altında kalıyordu (25 Aralık). 366 = üst çubuk + sekmeler + alttaki lejant. */
+.palet { width: 210px; max-height: calc(100vh - 366px); box-sizing: border-box; overflow-y: auto; padding: 8px; border-radius: var(--kose);
   background: var(--panel); border: 1px solid var(--kenar); box-shadow: var(--golge); display: flex; flex-direction: column; gap: 6px; }
 .palet summary { cursor: pointer; font-size: 12.5px; color: var(--metin); font-weight: 600; min-height: 28px; display: flex; align-items: center; }
 .palet h3 { margin: 6px 0 2px; font-size: 11px; color: var(--metin-2); text-transform: uppercase; letter-spacing: 0.04em; }

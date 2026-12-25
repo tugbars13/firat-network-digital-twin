@@ -708,3 +708,18 @@ Tek tek ADR gerektirmeyecek kadar küçük, ama "neden?" diye sorulabilecek kara
   - **Açık veride bulunamayan bina:** ECZ, MUZ, SUR (benzer ad yok), SPB (yalnız "Çok Amaçlı Spor Salonu") ve YEM (yalnız "Mühendislik Kampüsü Yemekhanesi"). Bunlara kod atanmadı; `firat-osm`'de yer almaz ve ağ kapsamına girmezler. Yanlış binaya ağ kurmaktansa eksik bırakmak yeğlendi.
   - **Etiket:** 2B ve 3B'de her zaman binanın adı; kod yalnız panelde. Baştaki "… Üniversitesi" öneki yalnız gösterimde atılır. 3B etiketi Inter'in birleştirilmiş dosyasını kullanır (`docs/araclar/yazi_tipi_birlestir.py`): Türkçe harfler tam çıkar, internet gerekmez.
   - **Bedeli:** ad koddan uzun olduğu için uzak görünümde 2B etiketleri üst üste biner, 3B'de çakışanların bir kısmı gizlenir.
+
+## ADR-039 · Haritadan kurulan kampüse ağ kurma (25 Aralık)
+
+- **Bağlam:** `firat-osm`'de 15 bina ağ kapsamında ama cihazsızdı. Üretici (`scripts/ag_modeli_uret.py`) yalnız `data/topoloji.csv`'yi okuyordu.
+- **Seçenekler:** (a) ikinci bir üretici yazmak; (b) Fırat'ın cihazlarını kopyalayıp uzunlukları düzeltmek; (c) üreticiyi `alan/`'a taşıyıp önüne uyarlayıcı koymak.
+- **Karar:** (c).
+  - `alan/ag_uretici.py`: üretim kodu aynen taşındı; betik onu çağırır (devices.csv ve links.csv bayt bayt aynı).
+  - `alan/ag_kurulumu.py` (Adapter, saf): kapsamdaki binaları üreticinin satırlarına çevirir. Bölge = **en yakın** dağıtım switch'i; K7 gerektiriyorsa yedek hat **en yakın ikinci** dağıtıma. Fırat örneğindeki boylam sınırları değişmedi.
+  - `servisler/ag_kurulum_servisi.py`: varsayılan yalnız özet; `--yaz` tek işlemde yazar. Cihazı olan kampüse kurmaz.
+  - Veri merkezinin elle değerleri (6 AP, 60 kablolu uç, 2 sunucu switch'i) örnek kampüsten alınır; `elle_degerler` bina değişikliğiyle yazılabilir.
+  - **Kablo:** AP → Cat6A PoE (kampüse özel tür; seçimde genel türden önce gelir). Bina içi 10G OM4, 400 m'yi aşarsa OS2. Binalar arası 10G OS2. Dağıtım–çekirdek K8 gereği 40G OS2 kalır.
+  - `topoloji_dogrula.py --genel <klasör>`: Fırat'a özgü T13, T19, T23 ve sabit sayılar olmadan 20 test.
+- **Gerekçe:** Üretim kuralı tek yerde kalır; "en yakın dağıtım" her kampüste çalışır.
+- **Bedeli:** Dağıtım binaları (MUH, TEK, REK) hâlâ sabit bir varsayılandır. Bina içi uzunluk bilinmediği için 100 m ve 400 m sınırları bugün hiçbir hatta tetiklenmez. Kampüs `--yeniden` kurulursa ağ silinir ve yeniden kurulmalıdır.
+- **Yan etkisi (3B):** binaların bölgesi olduğu için bölge kamera düğmeleri çıkar (Doğu, Orta, Batı); kapsam dışı bölgesiz yapılar "Diğer" düğmesi oluşturmaz (`kampus_turetme.js: kameraKumeleri`).
